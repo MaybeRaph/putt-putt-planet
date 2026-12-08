@@ -144,15 +144,27 @@ export class Game {
     else if (this.net.token) void this.connect().catch(() => undefined); // resume a dropped room
   }
 
+  private readonly frameErrors = new Set<string>();
+
   private readonly frame = (now: number): void => {
+    // Ask for the next frame first: an error below must cost one frame, not freeze the game.
+    requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    if (this.state === 'playing' && this.scene) this.scene.update(dt);
-    else this.backdrop?.update(dt);
+    try {
+      if (this.state === 'playing' && this.scene) this.scene.update(dt);
+      else this.backdrop?.update(dt);
+    } catch (e) {
+      // Once per distinct error, with its stack, so the log says where without flooding.
+      const key = String(e);
+      if (!this.frameErrors.has(key)) {
+        this.frameErrors.add(key);
+        console.error(`[frame] ${(e as Error).stack ?? key}`);
+      }
+    }
     this.renderer.render(dt);
     if (this.frames++ === 2)
       console.info(`[boot] rendering (${this.renderer.gl.info.render.calls} draw calls last pass)`);
-    requestAnimationFrame(this.frame);
   };
 
   // ------------------------------------------------------------------------------------------

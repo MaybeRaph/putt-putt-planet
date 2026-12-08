@@ -21,6 +21,13 @@ export interface Invite {
   name?: string;
 }
 
+interface Peer {
+  pc: RTCPeerConnection;
+  invite: Invite;
+  conn?: Conn;
+  stopRelink?: () => void;
+}
+
 /**
  * Browsers throttle main-thread timers in background tabs (down to ~1 Hz), which would freeze a
  * direct game whenever the host switches tabs. A tiny worker's timer keeps ticking and posts a
@@ -67,7 +74,7 @@ export class LocalHost {
     onKick: (conn) => setTimeout(() => conn.close(), 250),
   });
   readonly bus = new EventBus<{ invites: Invite[] }>();
-  private readonly peers = new Map<number, { pc: RTCPeerConnection; invite: Invite; conn?: Conn }>();
+  private readonly peers = new Map<number, Peer>();
   private nextId = 1;
   roomCode: string | null = null;
   hostName = '';
@@ -108,7 +115,7 @@ export class LocalHost {
     const dc = pc.createDataChannel('game', { ordered: true });
     const id = this.nextId++;
     const invite: Invite = { id, code: '', state: 'waiting' };
-    const peer: { pc: RTCPeerConnection; invite: Invite; conn?: Conn } = { pc, invite };
+    const peer: Peer = { pc, invite };
     this.peers.set(id, peer);
 
     // The connection and the message handler exist from the start, not from `open`: Chromium
@@ -147,6 +154,9 @@ export class LocalHost {
       this.lobby.onClose(conn);
       invite.state = 'closed';
       this.emit();
+      // A closed channel never reopens (the friend left): stop trying to bring the link back.
+      peer.stopRelink?.();
+      pc.close();
     };
 
     await pc.setLocalDescription(await pc.createOffer());
@@ -175,7 +185,7 @@ export class LocalHost {
     }
     void keepKnocking(peer.pc, answer.candidates, answer.mid, HOST_KNOCK_MS).then((ok) => {
       // Up: from now on, bring the link back if its route dies mid-game (see relinkOnDrop).
-      if (ok) return void relinkOnDrop(peer.pc, answer.candidates, answer.mid, `invite #${id}`);
+      if (ok) return void (peer.stopRelink = relinkOnDrop(peer.pc, answer.candidates, answer.mid, `invite #${id}`));
       if (peer.invite.state !== 'connecting') return;
       peer.invite.state = 'failed';
       this.emit();

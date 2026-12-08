@@ -26,11 +26,18 @@ interface Snap {
 }
 
 const MS_PER_TICK = DT * 1000;
+/** Snapshot arrivals the clock estimate looks back over: longer than a stall, short enough to follow a slow host. */
+const CLOCK_WINDOW = 2500 / MS_PER_TICK;
+/** Further behind than this, jump forward instead of speeding up (the app was suspended, say). */
+const CLOCK_JUMP_AHEAD = 120;
+/** Further ahead than this, the estimate was plain wrong: jump back. */
+const CLOCK_JUMP_BACK = 600;
 
 /**
  * Mirrors an authoritative server match.
- *  - Clock: tracks the server's monotonic tick from snapshot arrival times (earliest-arrival
- *    filter) and renders `interp` ticks in the past, adapting to measured jitter.
+ *  - Clock: tracks the server's monotonic tick from the earliest snapshot arrivals of the last
+ *    few seconds and renders `interp` ticks in the past, adapting to measured jitter. The render
+ *    clock only speeds up or slows down to follow, so a stalled link never rewinds the picture.
  *  - Balls: interpolated between the two snapshots around render time (brief extrapolation if
  *    starved), snapping on teleports/resets.
  *  - Events: queued and released when render time reaches their tick, so sounds and particles
@@ -44,7 +51,9 @@ export class RemoteSession implements Session {
   private snaps: Snap[] = [];
   private evQueue: { st: number; hole: number; events: MatchEvent[] }[] = [];
   private offset: number | null = null; // serverTick - localTick
+  private arrivals: { at: number; offset: number }[] = [];
   private jitter = 0;
+  private clockAt: number | null = null; // local tick of the last clock step
   private scoreState: ScoreState;
   private room: RoomState | null = null;
   private pendingShotUntil = 0;
@@ -91,26 +100,45 @@ export class RemoteSession implements Session {
 
   private itemsForHole(): Set<string> {
     const taken = new Set(this.scoreState.collected.map((c) => c.item));
-    return new Set(
-      this.course.holes[this.holeIndex].collectibles.filter((c) => !taken.has(c.id)).map((c) => c.id),
-    );
+    const items = this.course.holes[this.holeIndex]?.collectibles ?? [];
+    return new Set(items.filter((c) => !taken.has(c.id)).map((c) => c.id));
   }
 
   private nowTicks(): number {
     return performance.now() / MS_PER_TICK;
   }
 
+  private syncClock(st: number): void {
+    const now = this.nowTicks();
+    const sample = st - now;
+    this.arrivals.push({ at: now, offset: sample });
+    while (this.arrivals[0].at < now - CLOCK_WINDOW) this.arrivals.shift();
+    // A snapshot held up behind a lost packet arrives "late": the best recent one still stands.
+    const best = this.arrivals.reduce((m, a) => Math.max(m, a.offset), -Infinity);
+    if (this.offset !== null) this.jitter = this.jitter * 0.95 + Math.min(12, best - sample) * 0.05;
+    this.offset = best;
+  }
+
+  /** Move the render clock towards `interp` behind the server, always forwards. */
+  private stepClock(): void {
+    const now = this.nowTicks();
+    const target = now + this.offset! - this.interpTicks();
+    const elapsed = this.clockAt === null ? 0 : now - this.clockAt;
+    const next = this.renderSt + elapsed;
+    const error = target - next;
+    if (this.clockAt === null || error > CLOCK_JUMP_AHEAD || error < -CLOCK_JUMP_BACK) this.renderSt = target;
+    else {
+      // Close the gap over about half a second, running between half and 1.3 times real speed.
+      const nudge = error * Math.min(1, elapsed / 30);
+      this.renderSt = next + Math.max(-0.5 * elapsed, Math.min(0.3 * elapsed, nudge));
+    }
+    this.clockAt = now;
+  }
+
   private onMsg(m: S2CMsg): void {
     switch (m.t) {
       case 'snap': {
-        const sample = m.st - this.nowTicks();
-        if (this.offset === null || sample > this.offset + 30 || sample < this.offset - 60)
-          this.offset = sample;
-        else {
-          // Earliest-arrival tracking with slow decay; jitter = mean deviation.
-          this.jitter = this.jitter * 0.95 + Math.abs(sample - this.offset) * 0.05;
-          this.offset = Math.max(sample, this.offset - 0.02);
-        }
+        this.syncClock(m.st);
         const balls = new Map<string, { pos: Vec3; vel: Vec3; phase: BallPhase }>();
         for (const b of m.balls)
           balls.set(b[0], { pos: [b[1], b[2], b[3]], vel: [b[4], b[5], b[6]], phase: PHASES[b[7]] });
@@ -147,7 +175,11 @@ export class RemoteSession implements Session {
       case 'matchStart':
         // Resumed after a reconnect: realign the clock and hole.
         this.offset = null;
+        this.clockAt = null;
+        this.arrivals = [];
         this.holeBaseSt = m.st - m.tick;
+        // Planet Hopper: the run may have moved on while we were away.
+        if (m.hopper) syncHopperHoles(this.course, m.hopper.seed, m.hopper.stages);
         if (m.holeIndex !== this.holeIndex) {
           this.holeIndex = m.holeIndex;
           this.snaps = [];
@@ -170,9 +202,12 @@ export class RemoteSession implements Session {
 
   update(_dt: number): void {
     if (this.offset === null) return;
-    this.renderSt = this.nowTicks() + this.offset - this.interpTicks();
+    this.stepClock();
     // Release events whose time has come (or that are badly behind).
     while (this.evQueue.length && (this.evQueue[0].st <= this.renderSt || this.evQueue.length > 40)) {
+      // Planet Hopper: a new stage is built from the scorecard that follows its events. If that
+      // is still on its way, wait for it.
+      if (this.evQueue[0].events.some((e) => e.type === 'holeStart' && !this.course.holes[e.hole])) break;
       const batch = this.evQueue.shift()!;
       for (const ev of batch.events) {
         if (ev.type === 'holeStart') {
