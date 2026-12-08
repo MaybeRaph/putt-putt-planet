@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildSticker } from './stickers';
 import { COSMETIC_BY_ID, PHYSICS, type Loadout } from '@ppp/shared';
 import { canvasTexture, dimpleTexture, toon } from './materials';
@@ -11,7 +12,10 @@ export function skinTexture(id: string): THREE.Texture | null {
   if (!c || !c.pattern || c.pattern === 'solid') return null;
   let t = skinCache.get(id);
   if (t) return t;
-  t = canvasTexture(128, (ctx, s) => {
+  // Painted on a 128 grid, rendered at 256 so stripes and speckles stay crisp up close.
+  t = canvasTexture(256, (ctx) => {
+    const s = 128;
+    ctx.scale(2, 2);
     const a = c.color,
       b = c.color2 ?? '#ffffff';
     ctx.fillStyle = a;
@@ -592,8 +596,11 @@ export function buildPutter(id: string): THREE.Group {
   const grp = new THREE.Group();
   // Neon, star wands and the rarer case putters (v1.11) glow.
   const glow = id === 'putter.neon' || shape === 'star' ? 0.55 : c.rarity === 'legendary' ? 0.8 : c.rarity === 'epic' ? 0.4 : 0;
+  // Heads are lacquered metal; wooden and candy ones keep a softer shine.
+  const natural = id === 'putter.wood' || shape === 'cane' || shape === 'flamingo';
+  let finish = { roughness: natural ? 0.45 : 0.24, metalness: id === 'putter.gold' ? 0.8 : natural ? 0 : 0.45 };
   const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, emissive = 0) => {
-    const m = new THREE.Mesh(geo, toon(color, { emissive, metalness: id === 'putter.gold' ? 0.6 : 0 }));
+    const m = new THREE.Mesh(geo, toon(color, { emissive, ...finish }));
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
     m.castShadow = true;
@@ -611,6 +618,9 @@ export function buildPutter(id: string): THREE.Group {
             ? '#a1887f'
             : '#eceff1';
   // Shaft (striped for the candy cane) and grip.
+  const head = finish;
+  const steel = shaftColor === '#eceff1';
+  finish = steel ? { roughness: 0.16, metalness: 0.9 } : { roughness: 0.4, metalness: 0.1 };
   if (shape === 'cane') {
     for (let k = 0; k < 8; k++) {
       const f = (k + 0.5) / 8;
@@ -624,7 +634,16 @@ export function buildPutter(id: string): THREE.Group {
       );
     }
   } else add(g('shaft', () => new THREE.CylinderGeometry(0.018, 0.018, 1.0, 8)), shaftColor, 0, 0.55, -0.12, -0.25);
-  if (shape !== 'cane') add(g('grip', () => new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8)), shape === 'hockey' ? '#212121' : col2, 0, 1.02, -0.24, -0.25);
+  if (shape !== 'cane') {
+    finish = { roughness: 0.92, metalness: 0 };
+    const grip = shape === 'hockey' ? '#212121' : col2;
+    add(g('grip', () => new THREE.CylinderGeometry(0.032, 0.027, 0.24, 14)), grip, 0, 1.02, -0.24, -0.25);
+    add(g('gripcap', () => new THREE.SphereGeometry(0.033, 12, 8)), grip, 0, 1.136, -0.27);
+    // A bright band where the shaft meets the head.
+    finish = { roughness: 0.2, metalness: 0.8 };
+    add(g('ferrule', () => new THREE.CylinderGeometry(0.025, 0.025, 0.045, 12)), col2, 0, 0.17, -0.022, -0.25);
+  }
+  finish = head;
   switch (shape) {
     case 'mallet':
       // Half-moon mallet with a sight line on top.
@@ -705,9 +724,35 @@ export function buildPutter(id: string): THREE.Group {
       add(g('rocketwin', () => new THREE.CylinderGeometry(0.018, 0.018, 0.01, 12).rotateX(Math.PI / 2)), '#4fc3f7', 0.03, 0.05, -0.024, 0, 0, 0, 0.3);
       break;
     default:
-      add(g('head', () => new THREE.BoxGeometry(0.28, 0.09, 0.08)), col, 0, 0.05, -0.08, 0, 0, 0, glow);
+      // Rounded blade with an inset striking face and a sight line.
+      add(g('head', () => new RoundedBoxGeometry(0.29, 0.09, 0.085, 3, 0.028)), col, 0, 0.05, -0.08, 0, 0, 0, glow);
+      add(g('headface', () => new RoundedBoxGeometry(0.2, 0.05, 0.012, 2, 0.005)), col2, 0, 0.05, -0.037, 0, 0, 0, glow);
+      add(g('headsight', () => new THREE.BoxGeometry(0.014, 0.006, 0.062)), '#ffffff', 0, 0.095, -0.082, 0, 0, 0, 0.35);
   }
   return grp;
+}
+
+/** A bright edge on the side turned away from the camera, in the ball's own colour. */
+function rimLight(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <emissivemap_fragment>',
+    `#include <emissivemap_fragment>
+    float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+    totalEmissiveRadiance += (diffuseColor.rgb * 0.45 + 0.1) * rim;`,
+  );
+}
+
+let contactTex: THREE.Texture | null = null;
+function contactTexture(): THREE.Texture {
+  contactTex ??= canvasTexture(64, (c, s) => {
+    const shade = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    shade.addColorStop(0, 'rgba(0,0,0,0.6)');
+    shade.addColorStop(0.45, 'rgba(0,0,0,0.34)');
+    shade.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = shade;
+    c.fillRect(0, 0, s, s);
+  });
+  return contactTex;
 }
 
 /** Visual for one ball: rolling skinned sphere, upright hat, trail ribbon, putter, squash & stretch. */
@@ -719,6 +764,7 @@ export class BallView {
   private readonly trail: TrailRibbon;
   private readonly bodyMat: THREE.MeshPhysicalMaterial;
   private readonly sticker: THREE.Mesh | null;
+  private contact: THREE.Mesh | null = null;
   private squash = 0;
   private squashDir = new THREE.Vector3(0, 1, 0);
   private putterSwing = 0;
@@ -767,9 +813,25 @@ export class BallView {
       transparent: ghost,
       opacity: ghost ? 0.5 : 1,
     });
-    this.body = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 24), this.bodyMat);
+    this.bodyMat.onBeforeCompile = rimLight;
+    this.bodyMat.customProgramCacheKey = () => 'ball-rim';
+    this.body = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 28), this.bodyMat);
     this.body.castShadow = !ghost;
     this.root.add(this.body);
+    if (!ghost) {
+      this.contact = new THREE.Mesh(
+        g('contact', () => new THREE.PlaneGeometry(R * 3.1, R * 3.1).rotateX(-Math.PI / 2)),
+        new THREE.MeshBasicMaterial({
+          map: contactTexture(),
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+        }),
+      );
+      this.contact.position.y = -R + 0.006;
+      this.root.add(this.contact);
+    }
     // v1.12 sticker: a decal on the ball's side that rolls with it.
     this.sticker = buildSticker(loadout.sticker ?? 'sticker.none', ghost);
     if (this.sticker) this.body.add(this.sticker);
@@ -933,6 +995,11 @@ export class BallView {
       }
     }
     this.root.visible = this.visibleBall && (!holed || this.hopT >= 0);
+    if (this.contact) {
+      // Only under a ball that is on something: gone in a jump, a fall or a victory hop.
+      const grounded = this.hopT >= 0 ? 0 : 1 - Math.min(1, Math.max(0, (Math.abs(vel.y) - 0.35) / 0.9));
+      (this.contact.material as THREE.MeshBasicMaterial).opacity = grounded;
+    }
     this.trail.update(this.root.position, speed, dt, this.root.visible && !holed);
     if (this.mythic) {
       // The stardust wake lives in world space, beside the trail.
@@ -950,6 +1017,7 @@ export class BallView {
     this.root.removeFromParent();
     this.body.geometry.dispose();
     this.bodyMat.dispose();
+    (this.contact?.material as THREE.Material | undefined)?.dispose();
     this.trail.dispose();
     this.mythic?.dispose();
     (this.glow?.material as THREE.Material | undefined)?.dispose();

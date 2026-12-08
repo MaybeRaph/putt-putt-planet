@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Theme } from '@ppp/shared';
 import { fbm, noise2, ridged, smoothstep } from './noise';
 import { natureActive, rockMaterial, rockModels } from './nature';
-import { addTranslucency } from './lighting';
+import { GroundCover } from './GroundCover';
 
 type Kit = Theme['decorKit'];
 
@@ -47,7 +47,7 @@ const PALETTE: Record<
     rock: '#6f8296',
     rock2: '#8fa2b5',
     peak: '#ffffff',
-    grassBase: '#9fb7c4',
+    grassBase: '#5f84ab',
     grassTip: '#f2f8fc',
   },
   clockwork: {
@@ -57,8 +57,8 @@ const PALETTE: Record<
     rock: '#55473d',
     rock2: '#6e5c4f',
     peak: '#a07b5c',
-    grassBase: '#6b5a3a',
-    grassTip: '#b49a62',
+    grassBase: '#8a6c30',
+    grassTip: '#e6c06a',
   },
   space: {
     g1: '#2f2a50',
@@ -72,6 +72,31 @@ const PALETTE: Record<
   },
 };
 
+/** GLSL run on the terrain colour; `p` is the spot on the ground, `near` fades it with distance. */
+const GROUND_PAINT: Record<Kit, string> = {
+  // Clumps of darker and sunnier turf.
+  meadow: `diffuseColor.rgb *= 1.0 + near * (gNoise(p * 0.9) - 0.5) * 0.28 + near * (gNoise(p * 7.0) - 0.5) * 0.14;`,
+  // Wind-packed snow with soft blue hollows.
+  frozen: `float drift = smoothstep(0.35, 0.75, gNoise(vec2(p.x * 0.55 + gNoise(p * 0.2) * 3.0, p.y * 1.5)));
+    diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.88, 1.04), vec3(1.07), drift), near);`,
+  // Marbled icing.
+  candy: `float swirl = sin(p.x * 1.4 + gNoise(p * 0.6) * 7.0) * sin(p.y * 1.1 + gNoise(p * 0.5 + 9.0) * 7.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.95), near * smoothstep(0.1, 0.45, swirl) * 0.8);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.42, 0.68), near * smoothstep(0.35, 0.8, -swirl) * 0.45);`,
+  // Riveted floor plates, scuffed and oily.
+  clockwork: `vec2 plate = p / 1.7; plate.x += step(1.0, mod(plate.y, 2.0)) * 0.5;
+    vec2 f = fract(plate), id = floor(plate);
+    float seam = 1.0 - smoothstep(0.0, 0.035, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+    float rivet = 1.0 - smoothstep(0.025, 0.04, length(abs(f - 0.5) - 0.41));
+    vec3 steel = vec3(0.25, 0.19, 0.15) * (0.8 + 0.45 * gHash(id)) * (0.85 + 0.3 * gNoise(p * 3.0));
+    steel = mix(steel, vec3(0.06, 0.045, 0.035), seam);
+    steel = mix(steel, vec3(0.62, 0.44, 0.22), rivet);
+    diffuseColor.rgb = mix(diffuseColor.rgb, steel, near);`,
+  // Moon dust with the odd pale fleck.
+  space: `diffuseColor.rgb *= 1.0 + near * ((gNoise(p * 1.3) - 0.5) * 0.4 + (gNoise(p * 9.0) - 0.5) * 0.3);
+    diffuseColor.rgb += near * step(0.985, gHash(floor(p * 9.0))) * 0.12;`,
+};
+
 export interface LandscapeOpts {
   center: THREE.Vector2;
   /** Half extents of the course footprint. */
@@ -81,7 +106,10 @@ export interface LandscapeOpts {
   seed: number;
   /** True if (x, z) is within `margin` of the course footprint. */
   keepOut: (x: number, z: number, margin: number) => boolean;
-  grass: number; // number of grass blades (0 = none)
+  /** Metres from (x, z) to the course (0 = on it). */
+  distance: (x: number, z: number) => number;
+  /** Ground detail budget, in grass blades (0 = none). */
+  grass: number;
   /** Gale holes: push on the ball [x, z]; the grass leans the same way. */
   wind?: readonly [number, number];
   /** Horizon haze colours for the distant mountain layers (omit to leave them out, e.g. in thick fog). */
@@ -142,8 +170,7 @@ function shelves(h: number, step: number): number {
 export class Landscape {
   readonly group = new THREE.Group();
   private readonly owned: { dispose(): void }[] = [];
-  private grassMat: THREE.MeshStandardMaterial | null = null;
-  private grassShader: { uniforms: Record<string, { value: unknown }> } | null = null;
+  private cover: GroundCover | null = null;
 
   /** Per-hole character: how strong each landform is and which way ridges and dunes run. */
   private readonly style: {
@@ -172,7 +199,61 @@ export class Landscape {
     this.buildTerrain();
     if (o.haze) this.buildBackdrop(o.haze);
     this.buildRocks();
-    if (o.grass > 0) this.buildGrass();
+    if (o.grass > 0) this.buildCover();
+  }
+
+  /** Grass, snow, sprinkles, cogs or pebbles: what lies on this planet's ground. */
+  private buildCover(): void {
+    const P = PALETTE[this.o.kit];
+    this.cover = new GroundCover({
+      kit: this.o.kit,
+      center: this.o.center,
+      half: this.o.half,
+      groundY: this.o.groundY,
+      seed: this.o.seed,
+      amount: this.o.grass,
+      distance: this.o.distance,
+      heightAt: this.heightAt,
+      grassBase: P.grassBase,
+      grassTip: P.grassTip,
+      wind: this.o.wind,
+    });
+    this.group.add(this.cover.group);
+  }
+
+  /** Paints each planet's bare ground in its own way (shader detail on top of vertex colours). */
+  private paintGround(mat: THREE.MeshStandardMaterial): void {
+    const { kit, center, half, groundY } = this.o;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uMid = { value: center };
+      shader.uniforms.uHalf = { value: half };
+      shader.uniforms.uGround = { value: groundY };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vAt; uniform vec2 uMid; uniform vec2 uHalf; uniform float uGround;
+          float gHash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+          float gNoise(vec2 p){
+            vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x),
+                       mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          // Fades out up the hills and into the distance, where it would only shimmer.
+          float near = (1.0 - smoothstep(0.4, 2.0, abs(vAt.y - uGround)))
+            * (1.0 - smoothstep(14.0, 34.0, length(max(abs(vAt.xz - uMid) - uHalf, 0.0))));
+          vec2 p = vAt.xz;
+          ${GROUND_PAINT[kit]}`,
+        );
+    };
+    mat.customProgramCacheKey = () => `ground-${kit}`;
   }
 
   /** Distance (XZ) from the course footprint rectangle. */
@@ -287,6 +368,7 @@ export class Landscape {
       roughness: 0.95,
       flatShading: !this.stylized,
     });
+    this.paintGround(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
@@ -458,121 +540,13 @@ export class Landscape {
     return true;
   }
 
-  /** Thousands of instanced grass blades with GPU wind sway. */
-  private buildGrass(): void {
-    const { center, half, kit, keepOut } = this.o;
-    const P = PALETTE[kit];
-    // One tapered blade, 7 verts. Colour gradient base -> tip via vertex colours; uv.y = height.
-    const w = 0.035,
-      hgt = 1;
-    const verts = [-w, 0, w, 0, -w * 0.75, 0.4, w * 0.75, 0.4, -w * 0.4, 0.75, w * 0.4, 0.75, 0, 1];
-    const pos = new Float32Array(7 * 3);
-    const uv = new Float32Array(7 * 2);
-    const col = new Float32Array(7 * 3);
-    const base = new THREE.Color(P.grassBase),
-      tip = new THREE.Color(P.grassTip);
-    for (let i = 0; i < 7; i++) {
-      const y = verts[i * 2 + 1] * hgt;
-      pos.set([verts[i * 2], y, 0], i * 3);
-      uv.set([0, y], i * 2);
-      const c = base.clone().lerp(tip, y);
-      col.set([c.r, c.g, c.b], i * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute(
-      'normal',
-      new THREE.BufferAttribute(
-        new Float32Array(7 * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)),
-        3,
-      ),
-    );
-    geo.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
-    this.owned.push(geo);
-
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.9,
-      side: THREE.DoubleSide,
-    });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = { value: 0 };
-      // Gale holes: the blades lean downwind (world space, so undo each blade's own turn).
-      shader.uniforms.uLean = { value: new THREE.Vector2(...(this.o.wind ?? [0, 0])) };
-      this.grassShader = shader as unknown as { uniforms: Record<string, { value: unknown }> };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec2 uLean;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec3 ip = instanceMatrix[3].xyz;
-        #else
-          vec3 ip = vec3(0.0);
-        #endif
-        float bend = uv.y * uv.y;
-        float gust = sin(uTime * 1.6 + ip.x * 0.35 + ip.z * 0.22) * 0.5 + sin(uTime * 2.7 + ip.x * 1.3) * 0.25;
-        transformed.x += gust * 0.18 * bend;
-        transformed.z += cos(uTime * 1.2 + ip.z * 0.5) * 0.08 * bend;
-        #ifdef USE_INSTANCING
-          float push = (0.75 + 0.25 * sin(uTime * 5.0 - dot(ip.xz, uLean) * 2.0)) * bend * 0.55;
-          vec3 lean = vec3(uLean.x, 0.0, uLean.y) * push;
-          // inverse of the instance rotation and scale
-          transformed.x += dot(lean, instanceMatrix[0].xyz) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
-          transformed.z += dot(lean, instanceMatrix[2].xyz) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz);
-        #endif`,
-        );
-      // Low sun behind the blades: they glow as the light shines through them.
-      addTranslucency(shader, 0.6);
-    };
-    this.grassMat = mat;
-    this.owned.push(mat);
-
-    const n = this.o.grass;
-    const im = new THREE.InstancedMesh(geo, mat, n);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3();
-    const p = new THREE.Vector3();
-    const tint = new THREE.Color();
-    let seed = this.o.seed + 101;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const blocked = (x: number, z: number) => keepOut(x, z, 0.16);
-    const extent = 18;
-    let placed = 0;
-    for (let tries = 0; placed < n && tries < n * 4; tries++) {
-      // Bias towards the course: more grass near the rails, sparser further out.
-      const t = Math.pow(rand(), 1.6);
-      const x = center.x + (rand() * 2 - 1) * (half.x + extent * t + 0.5);
-      const z = center.y + (rand() * 2 - 1) * (half.y + extent * t + 0.5);
-      if (blocked(x, z)) continue;
-      const y = this.heightAt(x, z);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI);
-      const hh = 0.13 + rand() * 0.22;
-      s.set(0.8 + rand() * 0.6, hh, 1);
-      p.set(x, y - 0.02, z);
-      m.compose(p, q, s);
-      im.setMatrixAt(placed, m);
-      // Clumpy variation (natural patches) plus a little per-blade noise.
-      tint.setScalar(0.72 + fbm(x * 0.18, z * 0.18, 3, 77) * 0.45 + rand() * 0.12);
-      im.setColorAt(placed, tint);
-      placed++;
-    }
-    im.count = placed;
-    im.receiveShadow = true;
-    im.frustumCulled = false;
-    this.group.add(im);
-    this.owned.push({ dispose: () => im.dispose() });
-  }
-
   update(time: number): void {
-    if (this.grassShader) this.grassShader.uniforms.uTime.value = time;
-    void this.grassMat;
+    this.cover?.update(time);
   }
 
   dispose(): void {
+    this.cover?.dispose();
+    this.cover = null;
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;

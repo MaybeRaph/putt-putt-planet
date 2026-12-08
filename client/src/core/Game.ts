@@ -174,6 +174,7 @@ export class Game {
   // ------------------------------------------------------------------------------------------
 
   private showBackdrop(): void {
+    this.renderer.setSoft(true);
     if (!this.backdrop) {
       this.backdrop = new MenuBackdrop(this.renderer);
       // Dev: ?backdrop=meadow:3 picks the hole behind the menus, &orbit=1.2 freezes the camera angle.
@@ -190,6 +191,7 @@ export class Game {
   }
 
   private hideBackdrop(): void {
+    this.renderer.setSoft(false);
     this.backdrop?.dispose();
     this.backdrop = null;
   }

@@ -32,7 +32,7 @@
 | v1.11.0 cases: hidden Planet Hopper cases, stardust keys, opening reel, 40 case-only skins with rarities, stardust on the menu | ✅ done (see below) |
 | v1.12.0 Planet Hopper prestige, rest-stop shop, curses, combos, 6 trinkets, host-only keepsake, 1/13 cases; ball stickers; stat awards; ace replays; photo mode; HUD size | ✅ released ([v1.12.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.0)) |
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
-| v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode | ✅ done, not released (see below) |
+| v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ done, not released (see below) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -328,7 +328,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - The host re-dialled departed friends every minute until the app closed.
 - No protocol or course change. Tests: `client/test/v1121.test.ts`, `v1121-run.test.ts`.
 
-## v1.13.0 — diegetic UI and a safe tee (done, not released yet)
+## v1.13.0 — diegetic UI, a safe tee, richer and faster graphics (done, not released yet)
 
 - Main menu: the island is the whole menu (`ui/menuPlaces.ts`, `MenuHero.ts`). The old buttons
   are gone on purpose: one way into each screen.
@@ -341,5 +341,12 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Results podium (`ui/Podium.ts`, `ui/standings.ts`); the result buttons stay at the bottom.
 - Chaos: balls within `SAFE_TEE_RADIUS` of the tee pass through each other (`Simulation`'s
   `safeTee`), and a ball is never made solid while overlapping another. Decided by the host.
-- Not yet tried: real phones, the desktop app, a direct (app-hosted) game.
+- World: per-planet grass and ground (`GroundCover.ts`, tiled so off-screen tiles are culled),
+  dressed rails and corner posts (`rails.ts`), mown turf with downhill bands (`turf.ts`), tinted
+  water, a flag that stays readable from the tee, polished balls and putters.
+- Speed: screen effects folded into `post.ts` (glow, one composite pass, one finish pass), GTAO
+  removed, Ultra shadows 3072, one smoothing method per preset, menu backdrop blurred and drawn
+  30 times a second. Resolution is never lowered automatically, on purpose. Ultra at 1080p on an
+  M2: 14.6-16.4 ms a frame before the post-processing rework, 5.9-9.7 ms after it.
+- Not yet tried: real phones, Windows graphics hardware, a direct (app-hosted) game.
 

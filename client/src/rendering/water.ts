@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Theme, Zone } from '@ppp/shared';
 import { liveSun } from './lighting';
+import { clearAir } from './turf';
 
 /**
  * Ponds, brooks and lagoons (v1.8.5).
@@ -289,15 +290,20 @@ function buildBody(zones: Zone[], y: number, o: WaterOpts, out: WaterBuild): voi
           // Deep in the middle, lighter towards the banks, ripples catching the light.
           float depth = smoothstep(0.05, 1.6, shore);
           vec3 body = mix(uShallow, uDeep, depth) * (0.88 + 0.22 * smoothstep(0.6, 1.5, w0));
-          vec3 c = mix(body, sky, clamp(0.12 + fres * 1.1, 0.0, 0.8));
+          // Seen from the tee the surface is nearly edge-on: tint the reflection with the water's own
+          // colour and hold it back, or a pond turns into a sheet of white paper.
+          vec3 mirrored = sky * mix(vec3(1.0), uShallow / max(max(uShallow.r, uShallow.g), max(uShallow.b, 0.001)), 0.75);
+          vec3 c = mix(body, mirrored, clamp(0.04 + fres * 0.55, 0.0, 0.34));
+          // Dark under the near bank, so the pond reads as sunk into the ground.
+          c *= mix(0.72, 1.0, smoothstep(0.02, 0.34, shore));
           // Painted bands along the ripple crests.
           float band = fract(w0 * 2.2);
           c += vec3(0.07) * smoothstep(0.55, 0.6, band) * smoothstep(0.66, 0.6, band);
           // Shore foam: a broken frothy line hugging the bank, and a ripple ring that laps in and out.
           float fn = vn(p * 5.0 + vec2(uTime * 0.35, -uTime * 0.2)) * 0.6 + vn(p * 11.0 - uTime * 0.5) * 0.4;
-          float foam = smoothstep(0.12, 0.04, shore + (fn - 0.5) * 0.12);
+          float foam = smoothstep(0.075, 0.02, shore + (fn - 0.5) * 0.09);
           float lap = 0.2 + 0.07 * sin(uTime * 1.3 + fn * 3.0);
-          foam = max(foam, smoothstep(0.03, 0.0, abs(shore - lap)) * smoothstep(0.35, 0.65, fn) * 0.75);
+          foam = max(foam, smoothstep(0.022, 0.0, abs(shore - lap)) * smoothstep(0.4, 0.7, fn) * 0.5);
           c = mix(c, vec3(0.96, 0.99, 1.0), foam * 0.85);
           float sp = max(dot(r, uSunDir), 0.0);
           c += uSun * (pow(sp, 260.0) * 2.4 + pow(sp, 18.0) * 0.12) * (1.0 - foam);
@@ -311,6 +317,8 @@ function buildBody(zones: Zone[], y: number, o: WaterOpts, out: WaterBuild): voi
         }`,
     }),
   );
+  // Like the rest of the course, ponds take only part of the haze.
+  clearAir(mat);
   out.animated.push(mat);
   const surf = new THREE.Mesh(quad(y), mat);
   surf.name = 'water-surface';

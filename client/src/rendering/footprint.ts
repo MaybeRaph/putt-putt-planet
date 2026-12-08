@@ -44,6 +44,16 @@ export class Footprint {
     return this.dist[j * this.nx + i] < margin + this.cell * 0.5;
   }
 
+  /** Metres from (x, z) to the course (0 = on it). */
+  distance(x: number, z: number): number {
+    const i = Math.floor((x - this.x0) / this.cell),
+      j = Math.floor((z - this.z0) / this.cell);
+    const ci = Math.max(0, Math.min(this.nx - 1, i)),
+      cj = Math.max(0, Math.min(this.nz - 1, j));
+    const off = Math.hypot((i - ci) * this.cell, (j - cj) * this.cell);
+    return this.dist[cj * this.nx + ci] + off;
+  }
+
   private fill(grid: Uint8Array, poly: P2[]): void {
     if (poly.length < 3) return;
     let a = Infinity,

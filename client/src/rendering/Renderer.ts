@@ -1,18 +1,14 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
 import { SKY, SKY_FRAG, SKY_VERT } from './sky';
 import { GOLDEN, liveSun, sunAt } from './lighting';
-import { GodRaysPass, RAYS_PARS, raysUniforms } from './GodRays';
+import { GodRaysPass } from './GodRays';
+import { CompositePass, FinishPass, GlowPass } from './post';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** Anti-aliasing setting: the preset's own choice, or a fixed method. */
@@ -44,8 +40,7 @@ interface Tier {
   /** Scenery density and grass blades on the courses. */
   decor: number;
   grass: number;
-  /** Ambient occlusion resolution scale (0 = off). */
-  ao: number;
+  /** Soft glow round bright things. */
   bloom: boolean;
   grade: boolean;
   /** Miniature tilt-shift blur at the top and bottom of the screen. */
@@ -68,12 +63,12 @@ interface Tier {
  * Tuned for v1.8 on an Apple M2 at 1440x810 (Retina), meadow hole 6 (frame times, GPU-synced):
  *  - Low     ~2 ms   classic procedural props, no shadows or post effects (weak/mobile GPUs).
  *  - Medium  ~13 ms  stylised models, painted sky, shadows; no AO or bloom.
- *  - High    ~21 ms  + 4x MSAA, softer shadows, bloom, motes, denser grass. Screen-space AO cost
- *                    ~12 ms here and was nearly invisible under the stylised shading (the
- *                    canopies carry baked depth), so High leaves it out.
- *  - Ultra   2x pixel ratio, half-res AO, 4096 shadows, tilt-shift: for big desktop GPUs.
- * "Auto" anti-aliasing per tier: Low 2x MSAA, Medium 2x MSAA + FXAA, High and Ultra 4x MSAA +
- * SMAA (the edge filter smooths the alpha-tested leaves, which MSAA alone leaves jagged).
+ *  - High    + softer shadows, glow, motes, denser grass.
+ *  - Ultra   2x pixel ratio, sharper shadows, more grass and motes, tilt-shift.
+ * v1.13: no screen-space ambient occlusion on any tier (on Ultra it drew the whole scene a second
+ * time, 4.6 ms of a 14 ms frame at 1080p on the M2, and could not be told apart with it off), and
+ * "Auto" anti-aliasing is one method per tier: Low 2x MSAA, Medium and High FXAA, Ultra SMAA.
+ * The MSAA and SMAA choices remain in Settings.
  */
 export const TIERS: Record<Quality, Tier> = {
   low: {
@@ -84,7 +79,6 @@ export const TIERS: Record<Quality, Tier> = {
     filter: 'none',
     decor: 0.5,
     grass: 0,
-    ao: 0,
     bloom: false,
     grade: false,
     tilt: false,
@@ -98,11 +92,10 @@ export const TIERS: Record<Quality, Tier> = {
     dpr: 1.5,
     shadow: 2048,
     shadowRadius: 1,
-    samples: 2,
+    samples: 0,
     filter: 'fxaa',
     decor: 1,
     grass: 16000,
-    ao: 0,
     bloom: false,
     grade: true,
     tilt: false,
@@ -116,132 +109,50 @@ export const TIERS: Record<Quality, Tier> = {
     dpr: 1.5,
     shadow: 2048,
     shadowRadius: 2,
-    samples: 4,
-    filter: 'smaa',
+    samples: 0,
+    filter: 'fxaa',
     decor: 1,
     grass: 40000,
-    ao: 0,
     bloom: true,
     grade: true,
     tilt: false,
     motes: 260,
     models: true,
     skyDetail: 5,
-    rays: 20,
-    rayScale: 0.5,
+    rays: 16,
+    rayScale: 0.4,
   },
   ultra: {
     dpr: 2,
-    shadow: 4096,
-    shadowRadius: 3,
-    samples: 4,
+    shadow: 3072,
+    shadowRadius: 2,
+    samples: 0,
     filter: 'smaa',
     decor: 1.3,
     grass: 70000,
-    ao: 0.5,
     bloom: true,
     grade: true,
     tilt: true,
     motes: 700,
     models: true,
     skyDetail: 6,
-    rays: 24,
-    rayScale: 0.5,
+    rays: 20,
+    rayScale: 0.45,
   },
 };
 
-/** Tilt-shift: blur grows away from a horizontal focus band (a poisson disc, one pass). */
-const TiltShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uRes: { value: new THREE.Vector2(1, 1) },
-    uRadius: { value: 3 },
-    uFocus: { value: 0.47 },
-    uBand: { value: 0.2 },
-  },
-  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uRadius; uniform float uFocus; uniform float uBand; varying vec2 vUv;
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv);
-      float k = smoothstep(uBand, uBand + 0.38, abs(vUv.y - uFocus));
-      if (k < 0.02) { gl_FragColor = c; return; }
-      vec4 acc = c; float n = 1.0;
-      for (int i = 0; i < 12; i++) {
-        float a = float(i) * 2.39996;
-        float r = sqrt((float(i) + 0.5) / 12.0);
-        acc += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * r * k * uRadius / uRes);
-        n += 1.0;
-      }
-      gl_FragColor = acc / n;
-    }`,
-};
-
-/**
- * Cinematic colour grade + vignette, applied in linear space before tone mapping (OutputPass):
- * saturation and contrast, then a golden-hour split tone (shadows pushed towards cool teal-blue,
- * highlights towards warm amber) and a soft vignette.
- */
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uVignette: { value: 0.34 },
-    uSaturation: { value: 1.08 },
-    uContrast: { value: 1.12 },
-    uWarm: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
-    uShadowTint: { value: new THREE.Vector3(0.86, 0.95, 1.12) },
-    uHighTint: { value: new THREE.Vector3(1.08, 1.0, 0.88) },
-    uSplit: { value: 1 },
-    ...raysUniforms(),
-  },
-  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVignette; uniform float uSaturation; uniform float uContrast; uniform vec3 uWarm;
-    uniform vec3 uShadowTint; uniform vec3 uHighTint; uniform float uSplit; varying vec2 vUv;
-    ${RAYS_PARS}
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv);
-      c.rgb = applyRays(c.rgb, vUv);
-      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-      c.rgb = mix(vec3(l), c.rgb, uSaturation);
-      c.rgb = max(vec3(0.0), (c.rgb - 0.18) * uContrast + 0.18);
-      // Split tone by brightness (linear light: 0.04 is deep shade, 0.6 is sunlit).
-      float k = smoothstep(0.03, 0.55, l);
-      c.rgb *= mix(vec3(1.0), mix(uShadowTint, uHighTint, k), uSplit);
-      c.rgb *= uWarm;
-      float v = smoothstep(0.95, 0.25, length(vUv - 0.5) * 1.3);
-      c.rgb *= mix(1.0 - uVignette, 1.0, v);
-      gl_FragColor = c;
-    }`,
-};
-
-/**
- * Film grain, applied last on the display image (after tone mapping) so it reads like real
- * film: a fresh pattern every frame (uTime is a frame counter; v1.8.0 held each pattern for
- * several frames, which strobed), about one screen pixel big, strongest in the midtones.
- */
-const GrainShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uAmount: { value: 0 },
-    uTime: { value: 0 },
-    uRes: { value: new THREE.Vector2(1, 1) },
-    uSize: { value: 1 },
-  },
-  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAmount; uniform float uTime; uniform vec2 uRes; uniform float uSize; varying vec2 vUv;
-    float hash(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv);
-      vec2 px = floor(vUv * uRes / uSize);
-      float t = uTime;
-      float n = hash(vec3(px, t)) + hash(vec3(px + 17.0, t + 3.0)) - 1.0;
-      float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-      c.rgb += n * uAmount * (0.4 + 0.6 * (1.0 - abs(l - 0.5) * 1.5));
-      gl_FragColor = c;
-    }`,
-};
+/** Time between backdrop frames (a hair under 1/30 s, so a 60 Hz screen draws every other one). */
+const SOFT_FRAME = 0.031;
 
 /** Owns the WebGL renderer, scene, camera, lights, sky, environment lighting and post-processing. */
 export class Renderer {
+  /** Backdrop mode (see setSoft). */
+  private soft = false;
+  /** Seconds since the backdrop was last drawn. */
+  private pending = 0;
+  /** SMAA, when chosen (FXAA lives in the finish pass). */
+  private smaa: SMAAPass | null = null;
+  private fxaa = false;
   readonly gl: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -252,12 +163,10 @@ export class Renderer {
   private readonly pmrem: THREE.PMREMGenerator;
   private envTex: THREE.Texture | null = null;
   private composer: EffectComposer | null = null;
-  private bloom: UnrealBloomPass | null = null;
-  private gtao: GTAOPass | null = null;
-  private tilt: ShaderPass | null = null;
-  private grain: ShaderPass | null = null;
+  private bloom: GlowPass | null = null;
+  private finish: FinishPass | null = null;
   private rays: GodRaysPass | null = null;
-  private grade: ShaderPass | null = null;
+  private grade: CompositePass | null = null;
   /** Lets the sun drift slowly across the sky while you play. */
   private dynamicSun = true;
   /** Centre and radius the shadow camera is fitted to (the sun is re-aimed every frame). */
@@ -370,9 +279,8 @@ export class Renderer {
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;
-    this.gtao = null;
-    this.tilt = null;
-    this.grain = null;
+    this.finish = null;
+    this.smaa = null;
     this.rays = null;
     this.grade = null;
     const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
@@ -390,58 +298,42 @@ export class Renderer {
       const depth = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
       this.composer.renderTarget2.depthTexture = depth;
     }
-    if (T.ao) {
-      const gtao = new GTAOPass(this.scene, this.camera, size.x * T.ao, size.y * T.ao);
-      gtao.updateGtaoMaterial({
-        radius: 0.9,
-        distanceExponent: 1.4,
-        thickness: 1.2,
-        scale: 1.1,
-        samples: q === 'ultra' ? 16 : 10,
-      });
-      gtao.blendIntensity = 0.85;
-      if (T.ao < 1) {
-        const full = gtao.setSize.bind(gtao);
-        gtao.setSize = (w: number, h: number) => full(Math.round(w * T.ao), Math.round(h * T.ao));
-      }
-      this.gtao = gtao;
-      this.composer.addPass(gtao);
-    }
     if (T.bloom) {
-      // Subtle: low strength and a threshold above 1, so only emissive bits (cups, coins, pads)
-      // glow and large pale lit surfaces (ice, snow, sky) never wash out.
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.12, 0.3, 1.2);
+      // Only things brighter than the threshold glow (lamps, coins, neon), so large pale lit
+      // surfaces (ice, snow, sky) never wash out.
+      this.bloom = new GlowPass(1.2);
       this.composer.addPass(this.bloom);
     }
-    if (T.tilt) {
-      this.tilt = new ShaderPass(TiltShader);
-      this.composer.addPass(this.tilt);
+    this.fxaa = aa.filter === 'fxaa';
+    const smaa = aa.filter === 'smaa';
+    this.grade = new CompositePass({
+      grade: T.grade,
+      tilt: T.tilt,
+      glow: this.bloom?.texture ?? null,
+      // SMAA reads the composer's buffers; otherwise a small 8-bit one will do.
+      ownTarget: !smaa,
+    });
+    if (raysOn) {
+      // The shafts are drawn early (before the glow) but laid on by the composite pass.
+      this.rays = new GodRaysPass(
+        this.camera,
+        this.sun,
+        this.composer.renderTarget2.depthTexture!,
+        this.grade.uniforms,
+        { steps: T.rays, scale: T.rayScale },
+      );
+      this.composer.insertPass(this.rays, 1);
+      this.configureRays();
     }
-    if (T.grade) {
-      this.grade = new ShaderPass(GradeShader);
-      if (raysOn) {
-        // The shafts are drawn early (before bloom) but composited by the grade pass.
-        this.rays = new GodRaysPass(
-          this.camera,
-          this.sun,
-          this.composer.renderTarget2.depthTexture!,
-          this.grade.uniforms,
-          {
-            steps: T.rays,
-            scale: T.rayScale,
-          },
-        );
-        this.composer.insertPass(this.rays, 1 + (this.gtao ? 1 : 0));
-        this.configureRays();
-      }
-      this.composer.addPass(this.grade);
+    this.composer.addPass(this.grade);
+    // Edge filters work on the finished picture (after tone mapping), before the grain.
+    if (smaa) {
+      this.smaa = new SMAAPass();
+      this.smaa.enabled = !this.soft;
+      this.composer.addPass(this.smaa);
     }
-    this.composer.addPass(new OutputPass());
-    // Edge filters work on the final display image (after tone mapping), before the grain.
-    if (aa.filter === 'fxaa') this.composer.addPass(new FXAAPass());
-    else if (aa.filter === 'smaa') this.composer.addPass(new SMAAPass());
-    this.grain = new ShaderPass(GrainShader);
-    this.composer.addPass(this.grain);
+    this.finish = new FinishPass(this.grade.output);
+    this.composer.addPass(this.finish);
     this.setGrain(this.grainLevel);
     this.ambience.setCount(T.motes);
     this.resize();
@@ -469,13 +361,22 @@ export class Renderer {
     }
   }
 
+  /** The finish pass smooths edges (not behind menus: the blur does it) and adds grain. */
+  private setUpFinish(): void {
+    const f = this.finish;
+    if (!f) return;
+    const fxaa = this.fxaa && !this.soft;
+    f.uniforms.uFxaa.value = fxaa ? 1 : 0;
+    // With nothing to do it is switched off, and the pass before it draws to the screen itself.
+    f.enabled = fxaa || this.grainLevel > 0;
+  }
+
   /** Film grain strength, 0 (off) to 100. */
   setGrain(level: number): void {
     this.grainLevel = Math.max(0, Math.min(100, level || 0));
-    if (!this.grain) return;
-    this.grain.enabled = this.grainLevel > 0;
     // v1.8.0 topped out at 0.17, far too strong; 100 is now a clearly visible but tasteful grain.
-    this.grain.uniforms.uAmount.value = Math.pow(this.grainLevel / 100, 1.2) * 0.055;
+    if (this.finish) this.finish.uniforms.uAmount.value = Math.pow(this.grainLevel / 100, 1.2) * 0.055;
+    this.setUpFinish();
   }
 
   applyTheme(theme: Theme): void {
@@ -580,7 +481,22 @@ export class Renderer {
     this.rays.configure(look.rayColor, dense ? look.rays * 0.4 : look.rays, this.groundY);
   }
 
+  /**
+   * Behind the menus the course is only a backdrop: it is blurred, so it needs no edge smoothing,
+   * and it is drawn about 30 times a second. The resolution is left alone.
+   */
+  setSoft(on: boolean): void {
+    if (this.soft === on) return;
+    this.soft = on;
+    this.pending = Infinity;
+    if (this.smaa) this.smaa.enabled = !on;
+    this.setUpFinish();
+    this.gl.domElement.classList.toggle('soft', on);
+  }
+
   resize(): void {
+    // A resized canvas is blank until the next frame is drawn.
+    this.pending = Infinity;
     const w = window.innerWidth,
       h = window.innerHeight;
     this.gl.setSize(w, h);
@@ -588,13 +504,7 @@ export class Renderer {
     this.camera.fov = w < h ? 68 : 52;
     this.camera.updateProjectionMatrix();
     this.composer?.setSize(w, h);
-    const pr = this.gl.getPixelRatio();
-    // Bloom works at half resolution: it is a blur anyway.
-    this.bloom?.setSize((w * pr) / 2, (h * pr) / 2);
-    this.tilt?.uniforms.uRes.value.set(w * pr, h * pr);
-    if (this.tilt) this.tilt.uniforms.uRadius.value = 3.2 * pr;
-    this.grain?.uniforms.uRes.value.set(w * pr, h * pr);
-    if (this.grain) this.grain.uniforms.uSize.value = Math.max(1, pr * 0.9);
+    if (this.finish) this.finish.uniforms.uSize.value = Math.max(1, this.gl.getPixelRatio() * 0.9);
   }
 
   /**
@@ -624,6 +534,12 @@ export class Renderer {
 
   render(dt = 1 / 60): void {
     if (this.contextLost) return;
+    if (this.soft) {
+      this.pending += dt;
+      if (this.pending < SOFT_FRAME) return;
+      dt = Math.min(0.1, this.pending);
+      this.pending = 0;
+    }
     this.time += dt;
     this.skyMat.uniforms.uTime.value = this.time;
     if (this.dynamicSun && this.lastTheme) {
@@ -632,7 +548,7 @@ export class Renderer {
     }
     tickNature(this.time);
     this.frame = (this.frame + 1) % 100000;
-    if (this.grain) this.grain.uniforms.uTime.value = this.frame;
+    if (this.finish) this.finish.uniforms.uTime.value = this.frame;
     this.sky.position.copy(this.camera.position);
     this.ambience.update(
       this.time,
@@ -642,7 +558,7 @@ export class Renderer {
     );
     if (this.composer) {
       // The composer ping-pongs two buffers and only renderTarget2 is multisampled. With an odd
-      // number of swapping passes (Low's single OutputPass, or any tier plus the grain) the
+      // number of swapping passes (such as the finish pass alone) the
       // scene landed in the plain buffer every other frame, so edges flickered between smooth
       // and jagged. Always start the frame from the multisampled buffer.
       const c = this.composer;

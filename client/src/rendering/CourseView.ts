@@ -26,6 +26,8 @@ import {
   type Zone,
 } from '@ppp/shared';
 import { canvasTexture, checkerMaterial, darken, mottleTexture, toon, woodTexture } from './materials';
+import { buildPosts, railGeometry, railMaterial } from './rails';
+import { turfClock, turfMaterial } from './turf';
 import { buildDecor } from './decor';
 import { setSceneryFade } from './fade';
 import { buildWater } from './water';
@@ -90,6 +92,8 @@ export class CourseView {
 
     for (const s of hole.solids) this.addSolid(s);
     this.flushStatic();
+    const posts = this.own(buildPosts(hole.solids, theme.decorKit));
+    this.root.add(posts.group);
     for (const o of hole.obstacles) this.addObstacle(o);
     for (const z of hole.zones) this.addZone(z);
     this.courseCover = new Footprint(all, [], b.min, b.max);
@@ -144,7 +148,7 @@ export class CourseView {
       (Math.abs(x - bx) < 3 + margin && Math.abs(z - bz) < 3 + margin) ||
       hidesSign(x, z, margin);
     const onCourse = (x: number, z: number, margin: number) => solidFoot.near(x, z, margin);
-    this.scenery = { nearCourse, keepOut, onCourse };
+    this.scenery = { nearCourse, keepOut, onCourse, distance: (x, z) => foot.distance(x, z) };
     this.buildScenery(opts.decorDensity ?? 1, opts.grass ?? 40000);
   }
 
@@ -153,6 +157,7 @@ export class CourseView {
     nearCourse: (x: number, z: number, margin: number) => boolean;
     keepOut: (x: number, z: number, margin: number) => boolean;
     onCourse: (x: number, z: number, margin: number) => boolean;
+    distance: (x: number, z: number) => number;
   };
   private decor: THREE.Group | null = null;
   /** The tee sign (in-world HUD), when there was room for one. */
@@ -182,8 +187,9 @@ export class CourseView {
       kit: theme.decorKit,
       seed: hashString(hole.id) % 100000,
       keepOut: this.scenery.nearCourse,
+      distance: this.scenery.distance,
       wind: hole.wind,
-      grass: theme.decorKit === 'space' ? 0 : grass,
+      grass,
       // No far mountains in thick fog (the Fog Bank omen hides everything past the course).
       haze: theme.fogFar < 40 ? undefined : { fog: theme.fog, sky: theme.skyBottom },
     });
@@ -379,14 +385,10 @@ export class CourseView {
       geo.dispose();
       return;
     } else if (s.role === 'wall') {
-      const geo = this.solidGeometry(s, true);
-      if (!s.color) {
-        // Bake the plank repeat into the rail's UVs so every rail shares one material.
-        const uv = geo.attributes.uv as THREE.BufferAttribute;
-        const rx = Math.max(1, s.size[0] / 1.4);
-        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * rx);
-      }
-      mesh = new THREE.Mesh(geo, s.color ? toon(s.color) : this.woodMaterial());
+      // Plain rails get the planet's dressing (cap and all); painted ones stay as authored.
+      const dressed = !s.color && s.shape === 'box';
+      const geo = dressed ? this.own(railGeometry(s.size, true)) : this.solidGeometry(s, true);
+      mesh = new THREE.Mesh(geo, s.color ? toon(s.color) : dressed ? this.railMat() : this.woodMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.colliders.push(mesh);
@@ -505,6 +507,12 @@ export class CourseView {
       }),
     );
     return this.woodMat;
+  }
+
+  private railMaterialCache: THREE.Material | null = null;
+  private railMat(): THREE.Material {
+    this.railMaterialCache ??= this.own(railMaterial(this.theme.decorKit, this.theme.wall));
+    return this.railMaterialCache;
   }
 
   /** Static geometry waiting to be merged, by material. */
@@ -642,6 +650,13 @@ export class CourseView {
     );
   }
 
+  /** The way the hole sets off, snapped to 45 degrees: the turf is mown across it. */
+  private playAxis(): number {
+    const [t0, t1] = [this.hole.tee, this.hole.path[1] ?? this.hole.cup];
+    const a = Math.atan2(t1[2] - t0[2], t1[0] - t0[0]);
+    return Math.round(a / (Math.PI / 4)) * (Math.PI / 4);
+  }
+
   private readonly iceMats = new Map<string, THREE.Material>();
   private ribbonSideMat: THREE.Material | null = null;
   private floorTopMaterial(s: Solid): THREE.Material {
@@ -673,7 +688,7 @@ export class CourseView {
       case 'rubber':
         return toon('#ff6f91');
       default: // grass, candy, metal: themed checker
-        return checkerMaterial(t.floorA, t.floorB, 1);
+        return turfMaterial(t.floorA, t.floorB, t.decorKit, this.playAxis());
     }
   }
 
@@ -1306,7 +1321,13 @@ export class CourseView {
     );
     disc.rotation.x = -Math.PI / 2;
     disc.position.set(x, y + 0.004, z);
-    const rim = new THREE.Mesh(this.own(new THREE.RingGeometry(r, r + 0.04, 32)), toon('#ffffff'));
+    // The cup's lip and the flag ignore the scenery haze, so the goal can be found from the tee.
+    // Not in real fog (the Fog Bank omen): there, barely seeing the cup is the point.
+    const foggy = this.theme.fogFar < 40;
+    const rim = new THREE.Mesh(
+      this.own(new THREE.RingGeometry(r, r + 0.055, 32)),
+      this.own(new THREE.MeshBasicMaterial({ color: '#ffffff', fog: foggy, polygonOffset: true, polygonOffsetFactor: -4 })),
+    );
     rim.rotation.x = -Math.PI / 2;
     rim.position.set(x, y + 0.005, z);
     this.root.add(disc, rim);
@@ -1324,7 +1345,7 @@ export class CourseView {
     poleTex.repeat.set(1, 2);
     const pole = new THREE.Mesh(
       this.own(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 8)),
-      this.own(new THREE.MeshToonMaterial({ map: poleTex })),
+      this.own(new THREE.MeshToonMaterial({ map: poleTex, fog: foggy })),
     );
     pole.position.y = 1.05;
     pole.castShadow = true;
@@ -1332,11 +1353,35 @@ export class CourseView {
     clothGeo.translate(0.35, 0, 0);
     this.flagCloth = new THREE.Mesh(
       clothGeo,
-      this.own(new THREE.MeshToonMaterial({ color: '#ff3d3d', side: THREE.DoubleSide })),
+      this.own(
+        new THREE.MeshToonMaterial({
+          color: '#ff3030',
+          emissive: '#a80c0c',
+          side: THREE.DoubleSide,
+          fog: foggy,
+        }),
+      ),
     );
     this.flagCloth.position.y = 1.85;
     this.flagCloth.castShadow = true;
-    this.flag.add(pole, this.flagCloth);
+    // A far-off flag flies a little bigger, and in calm air it hangs broadside to the camera
+    // (edge-on it vanished from the tee). In wind it points downwind, which is information.
+    const at = new THREE.Vector3(),
+      right = new THREE.Vector3();
+    const calm = windStrength(this.hole.wind ?? [0, 0]) <= 0;
+    this.flagCloth.onBeforeRender = (_r, _s, camera) => {
+      const far = camera.position.distanceTo(this.flagCloth.getWorldPosition(at));
+      this.flagCloth.scale.setScalar(THREE.MathUtils.clamp(far / 11, 1, 1.55));
+      if (!calm) return;
+      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      this.flagCloth.rotation.y = Math.atan2(-right.z, right.x);
+    };
+    const knob = new THREE.Mesh(
+      this.own(new THREE.SphereGeometry(0.075, 12, 8)),
+      this.own(new THREE.MeshBasicMaterial({ color: '#ffd34a', fog: foggy })),
+    );
+    knob.position.y = 2.13;
+    this.flag.add(pole, this.flagCloth, knob);
     this.root.add(this.flag);
   }
 
@@ -1444,6 +1489,9 @@ export class CourseView {
             const orig = mesh.material;
             const fadeOne = (x: THREE.Material) => {
               const c = x.clone();
+              // clone() drops shader tweaks (turf bands, rail caps): carry them over.
+              c.onBeforeCompile = x.onBeforeCompile;
+              c.customProgramCacheKey = x.customProgramCacheKey;
               c.transparent = true;
               c.depthWrite = false;
               this.owned.push(c);
@@ -1481,6 +1529,7 @@ export class CourseView {
    */
   update(simTime: number, dt: number, balls: THREE.Vector3[]): void {
     this.clock += dt;
+    turfClock.value = this.clock;
     this.landscape?.update(this.clock);
     for (const m of this.movers) {
       const p = obstaclePose(m.o, simTime);
