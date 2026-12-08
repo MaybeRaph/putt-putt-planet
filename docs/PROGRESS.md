@@ -31,7 +31,7 @@
 | v1.10.0 UI visual overhaul: toybox identity for every screen and the HUD, 3D ball, hat and putter on the main menu, world-map Play Solo | ✅ done (see below) |
 | v1.11.0 cases: hidden Planet Hopper cases, stardust keys, opening reel, 40 case-only skins with rarities, stardust on the menu | ✅ done (see below) |
 | v1.12.0 Planet Hopper prestige, rest-stop shop, curses, combos, 6 trinkets, host-only keepsake, 1/13 cases; ball stickers; stat awards; ace replays; photo mode; HUD size | ✅ released ([v1.12.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.0)) |
-| v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ done, not released (see below) |
+| v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -314,7 +314,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Rapier's `-compat` build inlines its WASM (1.67 MB gzipped); the boot splash covers the download.
 - Pars are designer estimates; the greedy solver is superhuman (it aces many holes), so it only proves completability, not difficulty.
 
-## v1.12.1 — connection fixes (done, not released yet)
+## v1.12.1 — connection fixes (released)
 
 - Freeze: a guest's `game.log` showed `Cannot read properties of undefined (reading 'collectibles')`.
   The host sends a new stage's events before the scorecard that carries the stage; if a frame
