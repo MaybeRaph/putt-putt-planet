@@ -32,7 +32,7 @@
 | v1.11.0 cases: hidden Planet Hopper cases, stardust keys, opening reel, 40 case-only skins with rarities, stardust on the menu | ✅ done (see below) |
 | v1.12.0 Planet Hopper prestige, rest-stop shop, curses, combos, 6 trinkets, host-only keepsake, 1/13 cases; ball stickers; stat awards; ace replays; photo mode; HUD size | ✅ released ([v1.12.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.0)) |
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
-| v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ done, not released (see below) |
+| v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ released ([v1.13.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.13.0)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -328,7 +328,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - The host re-dialled departed friends every minute until the app closed.
 - No protocol or course change. Tests: `client/test/v1121.test.ts`, `v1121-run.test.ts`.
 
-## v1.13.0 — diegetic UI, a safe tee, richer and faster graphics (done, not released yet)
+## v1.13.0 — diegetic UI, a safe tee, richer and faster graphics (released)
 
 - Main menu: the island is the whole menu (`ui/menuPlaces.ts`, `MenuHero.ts`). The old buttons
   are gone on purpose: one way into each screen.
