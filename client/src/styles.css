@@ -459,12 +459,6 @@ input[type='checkbox'] {
 .main-menu > * {
   max-width: 1280px;
 }
-.mm-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
 .logo {
   text-align: left;
   line-height: 0.82;
@@ -503,123 +497,6 @@ input[type='checkbox'] {
     transform: rotate(-1deg) translateY(-5px);
   }
 }
-.mm-body {
-  display: grid;
-  grid-template-columns: minmax(300px, 430px) minmax(0, 1fr);
-  grid-template-areas: 'actions hero';
-  gap: 12px 28px;
-  align-items: center;
-  min-height: 0;
-  width: 100%;
-}
-.mm-actions {
-  grid-area: actions;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.btn.mega {
-  justify-content: flex-start;
-  gap: 14px;
-  width: 100%;
-  padding: 9px 18px 10px 10px;
-  border-radius: 22px;
-  text-align: left;
-  animation: popIn 0.55s var(--spring) backwards;
-  animation-delay: calc(0.15s + var(--i, 0) * 0.06s);
-}
-.mega-ico {
-  flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.45);
-  border: var(--line) solid var(--ink);
-  display: grid;
-  place-items: center;
-  font-size: 28px;
-  transform: rotate(-6deg);
-  box-shadow: 0 3px 0 var(--ink);
-  transition: transform 0.25s var(--spring);
-}
-.btn.mega:hover .mega-ico {
-  transform: rotate(6deg) scale(1.1);
-}
-.mega-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1;
-  flex: 1;
-  min-width: 0;
-}
-.mega-text b {
-  font-weight: 400;
-  font-size: 25px;
-}
-.mega-text small {
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 0;
-  margin-top: 4px;
-  opacity: 0.85;
-}
-.mega-go {
-  font-size: 15px;
-  opacity: 0.6;
-}
-.btn.mega.sun {
-  background: linear-gradient(180deg, #ffe36b, var(--sun) 45%, var(--sun-2));
-  padding-block: 14px 15px;
-}
-.btn.mega.sun .mega-text b {
-  font-size: 32px;
-}
-.btn.mega.sun .mega-ico {
-  width: 60px;
-  height: 60px;
-  font-size: 34px;
-}
-.btn.mega.grape,
-.btn.mega.sky,
-.btn.mega.pink {
-  color: #fff;
-  text-shadow: 0 2px 0 rgba(42, 31, 92, 0.6);
-}
-.btn.mega.grape {
-  background: linear-gradient(180deg, #b892ff, var(--grape-2));
-}
-.btn.mega.sky {
-  background: linear-gradient(180deg, #7fdcff, var(--sky-2));
-}
-.btn.mega.pink {
-  background: linear-gradient(180deg, #ff9cc6, var(--pink-2));
-}
-.mm-tiles {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.btn.tile {
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 4px 9px;
-  font-size: 14px;
-  border-radius: 18px;
-  animation: popIn 0.5s var(--spring) backwards;
-  animation-delay: calc(0.15s + var(--i, 0) * 0.05s);
-}
-.tile-ico {
-  font-size: 26px;
-  line-height: 1.1;
-}
-.mm-hero {
-  grid-area: hero;
-  position: relative;
-  height: min(64vh, 580px);
-  min-height: 260px;
-  animation: popIn 0.7s var(--spring) backwards 0.1s;
-}
 .hero-canvas {
   position: absolute;
   inset: 0;
@@ -648,66 +525,6 @@ input[type='checkbox'] {
   mask: radial-gradient(circle, #000 25%, transparent 66%);
   animation: spin 60s linear infinite;
   pointer-events: none;
-}
-.hero-plate {
-  position: absolute;
-  left: 50%;
-  bottom: 4%;
-  transform: translateX(-50%) rotate(-2deg);
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  background: var(--paper);
-  border: var(--line) solid var(--ink);
-  border-radius: 16px;
-  padding: 4px 16px 6px;
-  box-shadow: var(--shadow);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.hero-plate b {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 22px;
-}
-.hero-plate span {
-  font-weight: 800;
-  font-size: 13px;
-  color: var(--grape-2);
-}
-.hero-edit {
-  position: absolute;
-  right: 6%;
-  top: 8%;
-  transform: rotate(3deg);
-}
-.hero-hint {
-  position: absolute;
-  left: 50%;
-  top: 14%;
-  transform: translateX(-140%) rotate(-8deg);
-  background: var(--ink);
-  color: #fff;
-  font-family: var(--display);
-  font-size: 15px;
-  border-radius: 12px;
-  padding: 2px 10px 4px;
-  pointer-events: none;
-  animation: hintWobble 2.2s ease-in-out infinite;
-}
-.hero-hint::after {
-  content: '';
-  position: absolute;
-  right: 8px;
-  bottom: -7px;
-  border: 7px solid transparent;
-  border-bottom: 0;
-  border-top-color: var(--ink);
-}
-@keyframes hintWobble {
-  50% {
-    transform: translateX(-140%) rotate(-3deg) translateY(-4px);
-  }
 }
 .menu-foot {
   display: grid;
@@ -3135,20 +2952,7 @@ input[type='checkbox'] {
   pointer-events: none !important;
   transition: opacity 0.3s;
 }
-
 /* ---------------------------------------------------------------- responsive */
-@media (max-width: 900px) {
-  .mm-body {
-    grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
-    gap: 12px 16px;
-  }
-  .mega-text b {
-    font-size: 21px;
-  }
-  .btn.mega.sun .mega-text b {
-    font-size: 27px;
-  }
-}
 @media (max-width: 760px) {
   .hop-bar {
     top: auto;
@@ -3179,46 +2983,16 @@ input[type='checkbox'] {
   .hop-choice-title {
     font-size: 24px;
   }
-  /* Phone main menu: logo, character, then the buttons, all in one scrolling column. */
+  /* Phone main menu: title and profile, then the island fills the screen. */
   .main-menu {
-    display: flex;
-    gap: 10px;
+    gap: 8px;
     padding-top: max(12px, env(safe-area-inset-top));
-  }
-  .mm-top {
-    flex-direction: column-reverse;
-    align-items: center;
-    gap: 10px;
-  }
-  .mm-top .profile-chip {
-    align-self: stretch;
-    justify-content: space-between;
   }
   .logo {
     text-align: center;
   }
   .logo .l2 {
     margin-left: 0;
-  }
-  .mm-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .mm-hero {
-    width: 100%;
-    height: 225px;
-    min-height: 0;
-  }
-  .hero-edit {
-    right: 0;
-    top: 4%;
-  }
-  .hero-hint {
-    top: 6%;
-  }
-  .mm-actions {
-    width: 100%;
   }
   .menu-foot {
     grid-template-columns: 1fr auto;
@@ -3345,22 +3119,6 @@ input[type='checkbox'] {
   }
   .xpbar {
     width: 80px;
-  }
-  .btn.mega {
-    padding: 7px 14px 8px 8px;
-  }
-  .btn.mega.sun {
-    padding-block: 10px 11px;
-  }
-  .mega-ico {
-    width: 44px;
-    height: 44px;
-    font-size: 24px;
-  }
-  .btn.mega.sun .mega-ico {
-    width: 50px;
-    height: 50px;
-    font-size: 28px;
   }
   .room-code .code {
     font-size: 44px;
@@ -3872,5 +3630,291 @@ input[type='checkbox'] {
 @keyframes flash {
   to {
     opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- menu island */
+.place-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  padding: 1px 10px 2px 7px;
+  font-family: var(--display);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  transition:
+    translate 0.2s var(--spring),
+    background 0.15s;
+}
+/* Front-row tags hang below their spot. */
+.place-tag.under {
+  transform: translate(-50%, 0);
+}
+.place-tag.p-play {
+  background: linear-gradient(180deg, #ffe36b, var(--sun) 55%, var(--sun-2));
+  font-size: 19px;
+  padding: 3px 16px 5px 12px;
+}
+.place-tag.on,
+.place-tag:focus-visible {
+  background: var(--sun);
+  translate: 0 -5px;
+  z-index: 1;
+}
+.pt-count {
+  position: absolute;
+  top: -9px;
+  right: -7px;
+  min-width: 19px;
+  height: 19px;
+  border-radius: 99px;
+  background: var(--pink-2);
+  color: #fff;
+  border: 2px solid var(--ink);
+  font-style: normal;
+  font-size: 12px;
+  line-height: 15px;
+  text-align: center;
+}
+/* Title and profile along the top, the island filling the rest. */
+.main-menu {
+  overflow: hidden;
+  /* Without this the column grows to its longest line and pushes things off narrow screens. */
+  grid-template-columns: minmax(0, 1fr);
+}
+.main-menu > .mm-top,
+.main-menu > .mm-hero {
+  max-width: none;
+  width: 100%;
+}
+.mm-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.mm-corner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.btn.mm-settings {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 24px;
+}
+.mm-top .logo .l1 {
+  font-size: clamp(40px, 5.4vw, 78px);
+}
+.mm-top .logo .l2 {
+  font-size: clamp(36px, 4.9vw, 70px);
+}
+.mm-hero {
+  position: relative;
+  min-height: 0;
+  animation: popIn 0.7s var(--spring) backwards 0.1s;
+}
+.hero-plate {
+  position: absolute;
+  left: 50%;
+  bottom: 2%;
+  transform: translateX(-50%) rotate(-2deg);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: 16px;
+  padding: 4px 16px 6px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: translate 0.2s var(--spring);
+}
+.hero-plate:hover,
+.hero-plate:focus-visible {
+  translate: 0 -4px;
+}
+.hero-plate b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 22px;
+}
+.hero-plate span {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--grape-2);
+}
+.hero-plate i {
+  font-style: normal;
+  font-family: var(--display);
+  font-size: 13px;
+  border-left: 2px solid rgba(42, 31, 92, 0.2);
+  padding-left: 8px;
+}
+@media (max-width: 760px) {
+  .mm-top {
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 6px;
+  }
+  .mm-corner {
+    align-self: stretch;
+  }
+  .mm-corner .profile-chip {
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .mm-corner .xpbar {
+    width: 100%;
+  }
+  .mm-corner .pc-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .mm-corner .pc-stats {
+    gap: 3px;
+    font-size: 14px;
+  }
+  .mm-corner .pc-stats span {
+    padding: 2px 6px;
+  }
+  .mm-top .logo {
+    text-align: center;
+  }
+  .mm-top .logo .l2 {
+    margin-left: 0;
+  }
+  .place-tag {
+    font-size: 13px;
+    padding: 2px 8px 3px 6px;
+  }
+  .place-tag.p-play {
+    font-size: 16px;
+  }
+}
+/* Short windows (a phone on its side): smaller title and tags, and no controls line. */
+@media (max-height: 520px) {
+  .main-menu {
+    gap: 2px;
+    padding-block: 8px;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  /* The corners float over the island, so it gets the full height. */
+  .main-menu > .mm-top {
+    position: absolute;
+    top: 8px;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    width: auto;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .mm-top > * {
+    pointer-events: auto;
+  }
+  .mm-corner,
+  .hero-plate {
+    zoom: 0.72;
+  }
+  .main-menu .footer-hint {
+    visibility: hidden;
+    height: 0;
+  }
+  .mm-top .logo .l1,
+  .mm-top .logo .l2 {
+    font-size: 28px;
+  }
+  .place-tag,
+  .place-tag.p-play {
+    font-size: 12px;
+    padding: 0 7px 1px 5px;
+  }
+}
+
+/* ---------------------------------------------------------------- results podium */
+.res-podium {
+  position: relative;
+  height: clamp(170px, 30vh, 270px);
+  flex-shrink: 0;
+}
+/* Play again / Back to lobby stay in reach however long the results run. */
+.results .res-actions {
+  position: sticky;
+  /* Reach down into the screen's bottom padding, so nothing scrolls past underneath. */
+  bottom: -18px;
+  z-index: 3;
+  margin-top: auto;
+  padding: 10px;
+  border-radius: 24px;
+  background: rgba(42, 31, 92, 0.72);
+  border: var(--line) solid var(--ink);
+}
+.podium-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pd-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  width: max-content;
+  max-width: 150px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 1px 9px 2px;
+  box-shadow: 0 3px 0 var(--ink);
+  pointer-events: none;
+}
+.pd-tag b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 15px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-tag small {
+  font-weight: 800;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.pd-tag.me {
+  background: var(--sun);
+}
+@media (max-width: 760px) {
+  .pd-tag {
+    max-width: 112px;
+    padding: 0 6px 1px;
+    border-radius: 10px;
+  }
+  .pd-tag b {
+    font-size: 12px;
+  }
+  .pd-tag small {
+    font-size: 9.5px;
   }
 }

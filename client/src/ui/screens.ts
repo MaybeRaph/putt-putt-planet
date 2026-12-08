@@ -44,6 +44,9 @@ import { scorecard } from './Hud';
 import { audio } from '../audio/Audio';
 import { LockerPreview } from './LockerPreview';
 import { MenuHero } from './MenuHero';
+import { Podium } from './Podium';
+import { standings } from './standings';
+import type { PlaceId } from './menuPlaces';
 import { WorldMap, type WorldInfo } from './WorldMap';
 import type { LocalHost } from '../net/LocalHost';
 import { LINK_QUIET_MS } from '../net/NetClient';
@@ -122,92 +125,66 @@ export class Screens {
 
   mainMenu(): void {
     const g = this.game;
-    const holes = COURSES.reduce((a, c) => a + c.holes.length, 0);
-    const mega = (cls: string, icon: string, label: string, sub: string, onclick: () => void, i: number) =>
-      h(
-        'button',
-        { class: `btn mega ${cls}`, style: `--i:${i}`, onclick },
-        h('span', { class: 'mega-ico' }, icon),
-        h('span', { class: 'mega-text' }, h('b', {}, label), h('small', {}, sub)),
-        h('span', { class: 'mega-go', 'aria-hidden': 'true' }, '▶'),
-      );
-    const tile = (icon: string, label: string, onclick: () => void, i: number) =>
-      h(
-        'button',
-        { class: 'btn tile', style: `--i:${i}`, onclick },
-        h('span', { class: 'tile-ico' }, icon),
-        h('span', {}, label),
-      );
-
-    // Your ball, hat and putter from the Locker, live on a little green.
-    const hero = new MenuHero();
+    // The island is the menu: your ball in the middle, and a place for everywhere you can go.
+    const p = this.p;
+    const hero = new MenuHero({
+      cases: casesToOpen(g),
+      dailyWaiting: !(p.daily.date === dateKey() && p.daily.best !== null),
+      trophies: COURSES.filter((c) => p.stars[c.id]?.[0]).length,
+    });
     hero.reducedMotion = g.settings.reducedMotion;
     hero.setLoadout(g.profile.loadout());
     hero.onPoke = () => audio.emote();
-    const p = this.p;
+    const places: Record<PlaceId, () => void> = {
+      play: () => this.courseSelect(),
+      friends: () => this.multiplayer(),
+      rocket: () => this.clubhouse(),
+      mailbox: () => this.daily(),
+      capsules: () => this.cases(),
+      shed: () => this.locker(),
+      shelf: () => this.collection(),
+    };
+    hero.onOpen = (id) => places[id]();
     const el = h(
       'div',
       { class: 'screen main-menu' },
-      h('div', { class: 'mm-top' }, this.profileChip()),
       h(
         'div',
-        { class: 'mm-body' },
+        { class: 'mm-top' },
         h(
           'div',
-          { class: 'mm-hero' },
-          h('div', { class: 'hero-glow' }),
-          hero.canvas,
-          h('div', { class: 'hero-plate' }, h('b', {}, p.name), h('span', {}, `Level ${p.level}`)),
-          h('button', { class: 'btn small hero-edit', onclick: () => this.locker() }, '🎽 Customise'),
-          h('div', { class: 'hero-hint' }, matchMedia('(pointer: coarse)').matches ? 'tap me!' : 'click me!'),
+          { class: 'logo', 'aria-label': 'Putt-Putt Planet' },
+          h('span', { class: 'l1' }, 'Putt-Putt'),
+          h('span', { class: 'l2' }, 'Planet'),
         ),
         h(
           'div',
-          { class: 'mm-actions' },
-          // The title sits right above the buttons (v1.11), not up in the corner.
+          { class: 'mm-corner' },
+          this.profileChip(),
           h(
-            'div',
-            { class: 'logo', 'aria-label': 'Putt-Putt Planet' },
-            h('span', { class: 'l1' }, 'Putt-Putt'),
-            h('span', { class: 'l2' }, 'Planet'),
+            'button',
+            {
+              class: 'btn mm-settings',
+              title: 'Settings',
+              'aria-label': 'Settings',
+              onclick: () => this.settings(() => this.mainMenu()),
+            },
+            '⚙️',
           ),
-          mega(
-            'sun',
-            '⛳',
-            'Play Solo',
-            `${COURSES.length} worlds · ${holes} holes`,
-            () => this.courseSelect(),
-            0,
-          ),
-          mega('grape hopper-btn', '🪐', 'Planet Hopper', 'roguelike run', () => this.clubhouse(), 1),
-          (() => {
-            const n = casesToOpen(g);
-            return mega(
-              'amber cases-btn',
-              '💼',
-              'Cases',
-              n ? `${n} case${n === 1 ? '' : 's'} to open!` : 'keys · skins · stardust',
-              () => this.cases(),
-              2,
-            );
-          })(),
-          mega(
-            'sky',
-            '👥',
-            'Play with Friends',
-            `up to ${RULES.maxPlayers} players`,
-            () => this.multiplayer(),
-            3,
-          ),
-          mega('pink', '📅', 'Daily Challenge', 'a new hole every day', () => this.daily(), 4),
-          h(
-            'div',
-            { class: 'mm-tiles' },
-            tile('🎽', 'Locker', () => this.locker(), 5),
-            tile('💎', 'Collection', () => this.collection(), 6),
-            tile('🏅', 'Profile', () => this.profileScreen(), 7),
-            tile('⚙️', 'Settings', () => this.settings(() => this.mainMenu()), 8),
-          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'mm-hero' },
+        h('div', { class: 'hero-glow' }),
+        hero.canvas,
+        ...hero.tags,
+        h(
+          'button',
+          { class: 'hero-plate', title: 'Your profile', onclick: () => this.profileScreen() },
+          h('b', {}, p.name),
+          h('span', {}, `Level ${p.level}`),
+          h('i', {}, '🏅 Profile'),
         ),
       ),
       h(
@@ -935,6 +912,8 @@ export class Screens {
     if (this.readyWant !== null && meP?.ready === this.readyWant) this.readyWant = null;
     // Until the host confirms a Ready click, show what was asked for (it is retried meanwhile).
     const meReady = this.readyWant ?? !!meP?.ready;
+    // With the practice green running behind it, the lobby is a panel down the side.
+    const green = !!g.scene?.session.practice;
     // The host re-sends the room every few seconds (fresh pings). Rebuilding the whole screen each
     // time swallowed clicks that straddled a rebuild and closed open menus, so when nothing but
     // the pings changed, just update those in place.
@@ -947,6 +926,7 @@ export class Screens {
       !!g.localHost,
       this.p.level,
       starsTotal(this.p),
+      green,
     ]);
     const shown = g.ui.screenLayer.querySelector('.screen.lobby');
     if (shown && key === this.lobbyKey) {
@@ -1052,119 +1032,124 @@ export class Screens {
     );
     const allReady = room.players.every((p) => p.id === room.hostId || p.ready || !p.connected);
     const refresh = !!g.ui.screenLayer.querySelector('.screen.lobby');
-    g.ui.showScreen(
+    const dock = h(
+      'div',
+      {
+        class: 'lobby-dock',
+        // A focused button would also "click" on the next Space, which is the putt key.
+        onclick: (e: Event) => (e.target as HTMLElement).closest('button')?.blur(),
+      },
+      this.header('Lobby', () => g.leaveOnline()),
+      g.localHost
+        ? this.invitePanel(g.localHost)
+        : h(
+            'div',
+            { class: 'room-code panel' },
+            h(
+              'div',
+              { class: 'muted' },
+              g.lanAddresses.length ? 'Local network game — friends use "Join by address"' : 'Room code',
+            ),
+            h('div', { class: 'code' }, room.code),
+            g.lanAddresses.length
+              ? h('div', { class: 'lan-addr' }, 'Address: ', h('b', {}, g.lanAddresses.join('  or  ')))
+              : g.net.kind === 'peer'
+                ? h('div', { class: 'muted small' }, 'Direct game')
+                : h(
+                    'button',
+                    {
+                      class: 'btn small',
+                      onclick: () => {
+                        void navigator.clipboard?.writeText(link).then(
+                          () => g.ui.toast('Invite link copied!', 'good'),
+                          () => g.ui.toast(link),
+                        );
+                      },
+                    },
+                    '🔗 Copy invite link',
+                  ),
+          ),
+      players,
       h(
         'div',
-        { class: 'screen lobby' },
-        this.header('Lobby', () => g.leaveOnline()),
-        g.localHost
-          ? this.invitePanel(g.localHost)
-          : h(
-              'div',
-              { class: 'room-code panel' },
-              h(
-                'div',
-                { class: 'muted' },
-                g.lanAddresses.length ? 'Local network game — friends use "Join by address"' : 'Room code',
-              ),
-              h('div', { class: 'code' }, room.code),
-              g.lanAddresses.length
-                ? h('div', { class: 'lan-addr' }, 'Address: ', h('b', {}, g.lanAddresses.join('  or  ')))
-                : g.net.kind === 'peer'
-                  ? h('div', { class: 'muted small' }, 'Direct game')
-                  : h(
-                      'button',
-                      {
-                        class: 'btn small',
-                        onclick: () => {
-                          void navigator.clipboard?.writeText(link).then(
-                            () => g.ui.toast('Invite link copied!', 'good'),
-                            () => g.ui.toast(link),
-                          );
-                        },
-                      },
-                      '🔗 Copy invite link',
-                    ),
-            ),
-        players,
+        { class: 'panel lobby-config' },
+        h('h3', {}, isHost ? 'Game settings' : 'Game settings (host decides)'),
+        hopper ? null : h('label', { class: 'setting' }, h('span', {}, 'Course'), courseSel),
+        h('div', { class: 'modes' }, ...modeBtns),
+        chaos,
         h(
           'div',
-          { class: 'panel lobby-config' },
-          h('h3', {}, isHost ? 'Game settings' : 'Game settings (host decides)'),
-          hopper ? null : h('label', { class: 'setting' }, h('span', {}, 'Course'), courseSel),
-          h('div', { class: 'modes' }, ...modeBtns),
-          chaos,
-          h(
-            'div',
-            { class: 'muted' },
-            hopper
-              ? `🪐 ${SKELETON.length} procedurally generated stages across 4 planets · shared hearts · the host's Clubhouse upgrades and keepsake apply · prestige to go round again`
-              : `${course.holes.length} holes · Par ${course.holes.reduce((a, x) => a + x.par, 0)}`,
-          ),
-        ),
-        // Pinned to the bottom of the window: on short windows (laptops with display scaling) the
-        // Ready button used to sit below the fold, where a guest could miss it entirely.
-        h(
-          'div',
-          { class: 'row center lobby-actions' },
-          isHost
-            ? [
-                h(
-                  'button',
-                  {
-                    class: 'btn primary big',
-                    disabled: !allReady,
-                    onclick: () => g.net.send({ t: 'start' }),
-                  },
-                  allReady ? '▶ Start game' : 'Waiting for players to ready up…',
-                ),
-                allReady
-                  ? null
-                  : h(
-                      'button',
-                      {
-                        class: 'btn big force-start',
-                        title: 'Start now without waiting for everyone to ready up',
-                        onclick: () => this.confirmForceStart(),
-                      },
-                      '⚡ Force start',
-                    ),
-              ]
-            : h(
-                'button',
-                {
-                  class: `btn big ready-btn ${meReady ? '' : 'primary'}`,
-                  onclick: (e: Event) => {
-                    // Decide from the latest state (a pending click counts, so a second click
-                    // undoes it), and ignore the second half of a double-click.
-                    const now = performance.now();
-                    if (now - this.lastReadyClick < 400) return;
-                    this.lastReadyClick = now;
-                    const cur = g.room?.players.find((p) => p.id === g.profile.profile.id);
-                    const ready = !(this.readyWant ?? !!cur?.ready);
-                    const btn = e.currentTarget as HTMLButtonElement;
-                    btn.textContent = ready ? 'Not ready' : '✓ Ready!';
-                    btn.classList.toggle('primary', !ready);
-                    this.sendReady(ready);
-                  },
-                },
-                meReady ? 'Not ready' : '✓ Ready!',
-              ),
-          h(
-            'button',
-            {
-              class: 'btn',
-              onclick: () => {
-                this.locker(() => g.returnToLobby());
-                this.inLobbySub = true;
-              },
-            },
-            '🎽 Locker',
-          ),
+          { class: 'muted' },
+          hopper
+            ? `🪐 ${SKELETON.length} procedurally generated stages across 4 planets · shared hearts · the host's Clubhouse upgrades and keepsake apply · prestige to go round again`
+            : `${course.holes.length} holes · Par ${course.holes.reduce((a, x) => a + x.par, 0)}`,
         ),
       ),
-      !refresh,
+      // Pinned to the bottom of the window: on short windows (laptops with display scaling) the
+      // Ready button used to sit below the fold, where a guest could miss it entirely.
+      h(
+        'div',
+        { class: 'row center lobby-actions' },
+        green && !isHost && !meReady
+          ? h('div', { class: 'lobby-hint' }, 'Sink a putt on the green to ready up, or:')
+          : null,
+        isHost
+          ? [
+              h(
+                'button',
+                {
+                  class: 'btn primary big',
+                  disabled: !allReady,
+                  onclick: () => g.net.send({ t: 'start' }),
+                },
+                allReady ? '▶ Start game' : 'Waiting for players to ready up…',
+              ),
+              allReady
+                ? null
+                : h(
+                    'button',
+                    {
+                      class: 'btn big force-start',
+                      title: 'Start now without waiting for everyone to ready up',
+                      onclick: () => this.confirmForceStart(),
+                    },
+                    '⚡ Force start',
+                  ),
+            ]
+          : h(
+              'button',
+              {
+                class: `btn big ready-btn ${meReady ? '' : 'primary'}`,
+                onclick: (e: Event) => {
+                  // Decide from the latest state (a pending click counts, so a second click
+                  // undoes it), and ignore the second half of a double-click.
+                  const now = performance.now();
+                  if (now - this.lastReadyClick < 400) return;
+                  this.lastReadyClick = now;
+                  const cur = g.room?.players.find((p) => p.id === g.profile.profile.id);
+                  const ready = !(this.readyWant ?? !!cur?.ready);
+                  const btn = e.currentTarget as HTMLButtonElement;
+                  btn.textContent = ready ? 'Not ready' : '✓ Ready!';
+                  btn.classList.toggle('primary', !ready);
+                  this.sendReady(ready);
+                },
+              },
+              meReady ? 'Not ready' : '✓ Ready!',
+            ),
+        h(
+          'button',
+          {
+            class: 'btn',
+            onclick: () => {
+              this.locker(() => g.returnToLobby());
+              this.inLobbySub = true;
+            },
+          },
+          '🎽 Locker',
+        ),
+      ),
     );
+    g.ui.showScreen(h('div', { class: `screen lobby ${green ? 'green' : ''}` }, dock), !refresh);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1583,7 +1568,10 @@ export class Screens {
           ...opts.map(([v, l]) => h('option', { value: v, selected: s[key] === v }, l)),
         ),
       );
-    const toggle = (label: string, key: 'reducedMotion' | 'invertY' | 'showFps' | 'showPing' | 'movingSun') =>
+    const toggle = (
+      label: string,
+      key: 'reducedMotion' | 'invertY' | 'showFps' | 'showPing' | 'movingSun' | 'worldHud',
+    ) =>
       h(
         'label',
         { class: 'setting' },
@@ -1674,6 +1662,7 @@ export class Screens {
         toggle('Show ping (online)', 'showPing'),
         h('h3', {}, 'Accessibility'),
         toggle('Reduced motion', 'reducedMotion'),
+        toggle('In-world HUD', 'worldHud'),
         select('Aim colours', 'palette', [
           ['default', 'Default'],
           ['colorblind', 'Colour-blind friendly'],
@@ -1812,22 +1801,22 @@ export class Screens {
     const bar = h('i', { style: `width:${grant ? (grant.startXp / xpToNext(grant.startLevel)) * 100 : 0}%` });
     const lines = h('div', { class: 'res-lines' });
     const unlocks = h('div', { class: 'res-unlocks' });
-    const winner =
-      score.mode === 'versus'
-        ? [...score.entrants].sort(
-            (a, b) =>
-              (score.card[a] ?? []).reduce<number>((x, y) => x + (y ?? 0), 0) -
-              (score.card[b] ?? []).reduce<number>((x, y) => x + (y ?? 0), 0),
-          )[0]
-        : null;
+    const stand = standings(score, players, me);
+    const winners = stand.kind === 'ranked' ? stand.list.filter((x) => x.place === 1) : [];
+    const stage = this.podium(score, players);
     const el = h(
       'div',
       { class: 'screen results' },
       h('h1', { class: 'res-title' }, score.phase === 'courseEnd' ? 'Course complete!' : 'Results'),
       h('div', { class: 'res-sub' }, `${course.name} · ${MODE_INFO[score.mode].label}`),
-      winner
-        ? h('div', { class: 'res-winner' }, `🏆 ${players.find((p) => p.id === winner)?.name ?? '?'} wins!`)
+      winners.length
+        ? h(
+            'div',
+            { class: 'res-winner' },
+            `🏆 ${winners.map((w) => w.name).join(' & ')} ${winners.length > 1 ? 'tie!' : 'wins!'}`,
+          )
         : null,
+      stage.el,
       h(
         'div',
         { class: 'res-total' },
@@ -1865,7 +1854,7 @@ export class Screens {
       ),
       h(
         'div',
-        { class: 'row center' },
+        { class: 'row center res-actions' },
         online
           ? h('button', { class: 'btn primary', onclick: () => g.returnToLobby() }, '↩ Back to lobby')
           : isDaily
@@ -1884,6 +1873,8 @@ export class Screens {
       ),
     );
     g.ui.showScreen(el);
+    // After showScreen: it runs the previous screen's leave hooks.
+    g.ui.onLeave(stage.dispose);
     if (grant) void this.animateGrant(grant, starsEl, xpNum, coinNum, levelEl, bar, lines, unlocks);
   }
 
@@ -2031,6 +2022,16 @@ export class Screens {
     return e === 'team' ? 'The team' : (players.find((p) => p.id === e)?.name ?? '?');
   }
 
+  /** The podium for a finished game, and what to call when its screen is gone. */
+  private podium(score: ScoreState, players: SessionPlayer[]): { el: HTMLElement; dispose(): void } {
+    const stand = standings(score, players, this.game.profile.profile.id);
+    const view = new Podium(stand, this.game.settings.reducedMotion);
+    return {
+      el: h('div', { class: 'res-podium' }, view.canvas, ...view.tags),
+      dispose: () => view.dispose(),
+    };
+  }
+
   private hopperResults(
     score: ScoreState,
     players: SessionPlayer[],
@@ -2065,6 +2066,7 @@ export class Screens {
         h('b', {}, `${tot} strokes (${relScore(tot, par)})`),
       );
     });
+    const stage = this.podium(score, players);
     g.ui.showScreen(
       h(
         'div',
@@ -2081,6 +2083,7 @@ export class Screens {
             ? `${cleared} stages cleared${laps > 1 ? ` · Prestige ${hs.prestige}` : ''}`
             : `Reached stage ${pos} of ${SKELETON.length}${hs.prestige ? ` on prestige ${hs.prestige}` : ''} · ${WORLD_LABEL[spec?.world ?? 'meadow'] ?? ''} sector`,
         ),
+        stage.el,
         h(
           'div',
           { class: 'panel hop-summary' },
@@ -2177,7 +2180,7 @@ export class Screens {
         ),
         h(
           'div',
-          { class: 'row center' },
+          { class: 'row center res-actions' },
           online
             ? h('button', { class: 'btn primary', onclick: () => g.returnToLobby() }, '↩ Back to lobby')
             : h('button', { class: 'btn primary', onclick: () => g.startHopper() }, '🔁 New run'),
@@ -2198,6 +2201,7 @@ export class Screens {
         ),
       ),
     );
+    g.ui.onLeave(stage.dispose);
     if (grant) void this.animateGrant(grant, starsEl, xpNum, coinNum, levelEl, bar, lines, unlocks);
   }
 

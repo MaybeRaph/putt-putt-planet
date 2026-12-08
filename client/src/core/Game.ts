@@ -22,6 +22,7 @@ import { LINK_DEAD_MS, LINK_QUIET_MS, NetClient } from '../net/NetClient';
 import { LocalHost } from '../net/LocalHost';
 import { answerInvite } from '../net/p2p';
 import { RemoteSession } from '../net/RemoteSession';
+import { GreenSession } from '../net/GreenSession';
 import type { SessionPlayer } from './Session';
 import { Renderer } from '../rendering/Renderer';
 import { MenuBackdrop } from '../rendering/MenuBackdrop';
@@ -152,7 +153,8 @@ export class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     try {
-      if (this.state === 'playing' && this.scene) this.scene.update(dt);
+      // The lobby has a scene too once the host's practice green arrives.
+      if (this.scene && (this.state === 'playing' || this.state === 'lobby')) this.scene.update(dt);
       else this.backdrop?.update(dt);
     } catch (e) {
       // Once per distinct error, with its stack, so the log says where without flooding.
@@ -540,7 +542,14 @@ export class Game {
         this.room = null;
         this.joinCode = null;
         this.screens.inLobbySub = false;
-        if (this.state === 'lobby') this.screens.multiplayer();
+        if (this.state === 'lobby') {
+          this.endScene();
+          this.showBackdrop();
+          this.screens.multiplayer();
+        }
+        break;
+      case 'green':
+        this.onGreen(m);
         break;
       case 'matchStart': {
         let course = m.daily ? dailyCourse(m.daily) : getCourse(m.courseId);
@@ -549,7 +558,8 @@ export class Game {
           syncHopperHoles(course, m.hopper.seed, m.hopper.stages);
         }
         if (!course) return;
-        if (this.scene?.session instanceof RemoteSession) return; // resume: the session realigns itself
+        // Resume: the session realigns itself. (The lobby's practice green is replaced.)
+        if (this.scene?.session instanceof RemoteSession && !this.scene.session.practice) return;
         const session = new RemoteSession(this.net, course, m.mode, this.profile.profile.id, m, this.room);
         this.beginPlaying(session);
         break;
@@ -576,6 +586,14 @@ export class Game {
       default:
         break;
     }
+  }
+
+  /** First word from the host's practice green: move the lobby onto it. */
+  private onGreen(first: Extract<S2CMsg, { t: 'green' }>): void {
+    if (this.state !== 'lobby' || !this.room || this.scene) return;
+    this.hideBackdrop();
+    this.scene = new PlayScene(this, new GreenSession(this.net, this.profile.profile.id, this.room, first));
+    if (!this.screens.inLobbySub) this.screens.lobby();
   }
 
   private pendingGrant: Grant | null = null;

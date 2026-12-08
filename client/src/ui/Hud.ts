@@ -197,7 +197,7 @@ export class Hud {
         this.rescueBtn,
         h(
           'button',
-          { class: 'btn hud-btn', title: 'Overview camera (T)', onclick: () => cb.onOverview() },
+          { class: 'btn hud-btn b-overview', title: 'Overview camera (T)', onclick: () => cb.onOverview() },
           '🗺',
         ),
         h('button', { class: 'btn hud-btn', title: 'Emotes (G)', onclick: () => this.toggleWheel() }, '😀'),
@@ -208,7 +208,7 @@ export class Hud {
               '💬',
             )
           : null,
-        h('button', { class: 'btn hud-btn', title: 'Pause (Esc)', onclick: () => cb.onPause() }, '⏸'),
+        h('button', { class: 'btn hud-btn b-pause', title: 'Pause (Esc)', onclick: () => cb.onPause() }, '⏸'),
       ),
     );
     parent.appendChild(this.root);
@@ -225,6 +225,18 @@ export class Hud {
   private readonly spectatePrev: HTMLElement;
   private readonly spectateNext: HTMLElement;
   private spectateKey = '';
+  private countersTimer = 0;
+
+  /** The lobby's practice green: only names, chat, emotes and messages. */
+  setPractice(): void {
+    this.root.classList.add('practice');
+  }
+
+  /** In-world HUD styling; `signed`: the hole has a tee sign, so the top-left card can go. */
+  setWorld(on: boolean, signed: boolean): void {
+    this.root.classList.toggle('world', on);
+    this.root.classList.toggle('signed', on && signed);
+  }
 
   /** Who you're watching once you've finished the hole (null hides the bar). */
   setSpectate(name: string | null, canSwitch: boolean): void {
@@ -403,6 +415,11 @@ export class Hud {
     this.counts[kind]++;
     void tweenNumber(el, from, this.counts[kind], 300);
     pulse(el.parentElement!, 'pop');
+    // In-world HUD: the pouch only shows for a moment after you pick something up.
+    const pouch = el.parentElement!.parentElement!;
+    pouch.classList.add('show');
+    clearTimeout(this.countersTimer);
+    this.countersTimer = window.setTimeout(() => pouch.classList.remove('show'), 3000);
   }
 
   setCounts(c: Partial<Record<'coin' | 'gem' | 'golden' | 'crate', number>>): void {
@@ -586,7 +603,8 @@ export function scorecard(course: Course, score: ScoreState, players: SessionPla
                 : v > score.pars[i]
                   ? 'over'
                   : 'even';
-        return h('td', { class: cls }, v == null ? '·' : String(v));
+        const far = v != null && Math.abs(v - score.pars[i]) >= 2 ? ' far' : '';
+        return h('td', { class: cls + far }, v == null ? '·' : h('span', {}, String(v)));
       }),
         h('td', { class: 'tot' }, `${total} (${relScore(total, parPlayed)})`),
       online ? pingCell(e) : null,

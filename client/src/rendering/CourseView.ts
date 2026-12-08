@@ -41,6 +41,9 @@ const isFrozen = (s: Solid['surface']): boolean =>
  * Turns a Hole (schema data) into a Three.js scene graph. Owns every geometry/material/texture
  * it creates and frees them in dispose(). Moving parts and collectibles are animated in update().
  */
+import { TeeSign, signSpot } from './TeeSign';
+import { WindViz, windStrength } from './WindViz';
+
 export class CourseView {
   readonly root = new THREE.Group();
   /** Meshes the camera must not pass through, and the aim preview reflects off. */
@@ -73,7 +76,7 @@ export class CourseView {
   constructor(
     readonly hole: Hole,
     readonly theme: Theme,
-    opts: { decorDensity?: number; ownedItems?: Set<string>; grass?: number } = {},
+    opts: { decorDensity?: number; ownedItems?: Set<string>; grass?: number; teeSign?: boolean; signAhead?: number[] } = {},
   ) {
     this.root.name = `hole:${hole.id}`;
     const all: Solid[] = [...hole.solids];
@@ -107,8 +110,39 @@ export class CourseView {
     const bx = t0[0] - ((t1[0] - t0[0]) / tl) * 3.5,
       bz = t0[2] - ((t1[2] - t0[2]) / tl) * 3.5;
     const nearCourse = (x: number, z: number, margin: number) => foot.near(x, z, margin);
+    // In-world HUD: the tee sign and the windsock need clear ground and a clear view.
+    const spot = opts.teeSign
+      ? signSpot(t0, t1, (x, z, m) => foot.near(x, z, m), hole.decor, opts.signAhead && { ahead: opts.signAhead })
+      : null;
+    if (spot) {
+      this.sign = new TeeSign(spot, t0[1], this.groundY);
+      this.root.add(this.sign.root);
+      this.sign.root.traverse((o) => (o as THREE.Mesh).isMesh && this.occluders.push(o));
+    }
+    const [wx, wz] = hole.wind ?? [0, 0];
+    let sockAt: { x: number; z: number } | null = null;
+    if (wx || wz) {
+      // The sock stands across the fairway from the sign.
+      sockAt = signSpot(t0, t1, (x, z, m) => foot.near(x, z, m), hole.decor, {
+        half: 0.4,
+        first: spot?.side === 1 ? -1 : 1,
+      });
+      this.wind = new WindViz([wx, wz], sockAt ? new THREE.Vector3(sockAt.x, t0[1], sockAt.z) : null);
+      this.root.add(this.wind.root);
+    }
+    /** Within `margin` of a sight line from the tee camera to the sign or the windsock. */
+    const hidesSign = (x: number, z: number, margin: number) =>
+      [spot, sockAt].some((to) => {
+        if (!to) return false;
+        const vx = to.x - bx,
+          vz = to.z - bz;
+        const k = Math.min(1, Math.max(0, ((x - bx) * vx + (z - bz) * vz) / (vx * vx + vz * vz || 1)));
+        return Math.hypot(x - bx - vx * k, z - bz - vz * k) < 1.3 + margin;
+      });
     const keepOut = (x: number, z: number, margin: number) =>
-      foot.near(x, z, margin) || (Math.abs(x - bx) < 3 + margin && Math.abs(z - bz) < 3 + margin);
+      foot.near(x, z, margin) ||
+      (Math.abs(x - bx) < 3 + margin && Math.abs(z - bz) < 3 + margin) ||
+      hidesSign(x, z, margin);
     const onCourse = (x: number, z: number, margin: number) => solidFoot.near(x, z, margin);
     this.scenery = { nearCourse, keepOut, onCourse };
     this.buildScenery(opts.decorDensity ?? 1, opts.grass ?? 40000);
@@ -121,6 +155,16 @@ export class CourseView {
     onCourse: (x: number, z: number, margin: number) => boolean;
   };
   private decor: THREE.Group | null = null;
+  /** The tee sign (in-world HUD), when there was room for one. */
+  sign: TeeSign | null = null;
+  /** Windsock and drifting streaks, on windy holes. */
+  wind: WindViz | null = null;
+
+  /** Show or hide the in-world HUD pieces (the Classic HUD setting). */
+  setWorldHud(on: boolean): void {
+    if (this.sign) this.sign.root.visible = on;
+    if (this.wind) this.wind.root.visible = on;
+  }
 
   /** Terrain, grass and decor round the course. */
   private buildScenery(decorDensity: number, grass: number): void {
@@ -138,6 +182,7 @@ export class CourseView {
       kit: theme.decorKit,
       seed: hashString(hole.id) % 100000,
       keepOut: this.scenery.nearCourse,
+      wind: hole.wind,
       grass: theme.decorKit === 'space' ? 0 : grass,
       // No far mountains in thick fog (the Fog Bank omen hides everything past the course).
       haze: theme.fogFar < 40 ? undefined : { fog: theme.fog, sky: theme.skyBottom },
@@ -1490,9 +1535,12 @@ export class CourseView {
     }
     // Flag: waves, and lifts when a ball approaches the cup.
     const pos = this.flagCloth.geometry.attributes.position as THREE.BufferAttribute;
+    const [wx, wz] = this.hole.wind ?? [0, 0];
+    const blow = windStrength([wx, wz]);
+    if (blow > 0) this.flagCloth.rotation.y = -Math.atan2(wz, wx);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
-      pos.setZ(i, Math.sin(x * 6 - now * 5) * 0.06 * x);
+      pos.setZ(i, Math.sin(x * 6 - now * (5 + blow * 7)) * (0.06 + blow * 0.03) * x);
     }
     pos.needsUpdate = true;
     const cup = new THREE.Vector3(...this.hole.cup);
@@ -1540,6 +1588,8 @@ export class CourseView {
   }
 
   dispose(): void {
+    this.sign?.dispose();
+    this.wind?.dispose();
     setSceneryFade(null);
     this.toggleColliderDebug(false);
     this.root.removeFromParent();

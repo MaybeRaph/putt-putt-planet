@@ -3,12 +3,15 @@ import {
   CASES,
   DEFAULT_LOADOUT,
   PHYSICS,
+  RULES,
+  OMENS,
   caseOfItem,
   REST_CRATES,
   REWARDS,
   skeletonAt,
   type MatchEvent,
   type RewardId,
+  type ScoreState,
   type Vec3,
 } from '@ppp/shared';
 import type { Game } from './Game';
@@ -19,13 +22,17 @@ import { goldenTheme } from '../rendering/lighting';
 import { BallView } from '../rendering/BallView';
 import { CameraRig } from '../rendering/CameraRig';
 import { AimView } from '../rendering/AimView';
+import { BallTag } from '../rendering/BallTag';
+import type { SignInfo } from '../rendering/TeeSign';
 import { HoleIntro, introBlockers, introPlan } from '../rendering/HoleIntro';
 import { Particles } from '../rendering/Particles';
 import { Controls, type HostAction } from '../input/Controls';
-import { Hud } from '../ui/Hud';
+import { Hud, touchify } from '../ui/Hud';
 import { ShotRecorder, ReplayPlayer } from '../rendering/Replay';
 import { PHOTO_FILTERS, composePhoto, photoBar, savePhoto, type PhotoOptions } from '../ui/PhotoMode';
 import { pingReadout } from '../ui/ping';
+import type { GreenSession } from '../net/GreenSession';
+import { dropHeight, DROP_SECONDS, viewShift } from './practice';
 import { h, scoreName } from '../ui/dom';
 import { audio } from '../audio/Audio';
 
@@ -42,6 +49,10 @@ export class PlayScene {
   /** After a splash or out of bounds: where the camera holds before following the ball again. */
   private hazardHold: { pos: THREE.Vector3; until: number } | null = null;
   private readonly aim = new AimView();
+  /** In-world HUD: shot / power tag, stroke dots and wind arrow beside my ball. */
+  private readonly ballTag = new BallTag();
+  /** Last scores seen (a local session clones them on every read). */
+  private lastScore: ScoreState | null = null;
   private readonly particles = new Particles();
   private readonly controls: Controls;
   readonly hud: Hud;
@@ -81,7 +92,7 @@ export class PlayScene {
     this.rig = new CameraRig(r.camera);
     this.rig.reducedMotion = game.settings.reducedMotion;
     this.particles.scale = game.settings.quality === 'low' ? 0.5 : 1;
-    r.scene.add(this.aim.root, this.particles.points);
+    r.scene.add(this.aim.root, this.ballTag.root, this.particles.points);
     this.aim.palette = game.settings.palette;
 
     this.hud = new Hud(
@@ -106,10 +117,16 @@ export class PlayScene {
       session.kind === 'remote',
     );
     this.hud.palette = game.settings.palette;
+    if (this.practice) this.hud.setPractice();
 
     this.controls = new Controls(r.gl.domElement, r.camera, this.rig, game.settings, {
       canAim: () =>
-        this.session.canShoot() && !this.game.paused && !this.intro && !this.replay && !this.photo,
+        this.session.canShoot() &&
+        !this.game.paused &&
+        !this.intro &&
+        !this.replay &&
+        !this.photo &&
+        !this.lobbyBusy(),
       ballPos: () => this.myBallView()?.pos ?? null,
       onShoot: (angle, power) => this.shoot(angle, power),
       onAction: (a) => this.onAction(a),
@@ -129,13 +146,70 @@ export class PlayScene {
         this.emoteTimers.set(e.from, { emote: e.emote, until: performance.now() + 2500 });
         audio.emote();
       }),
-      session.bus.on('players', () => this.refreshScore()),
+      session.bus.on('players', () => {
+        this.refreshScore();
+        if (this.practice) this.followRoom();
+      }),
       session.bus.on('disconnected', ({ reason }) => this.hud.message(reason, 'bad', 4000)),
     );
     this.renderer.gl.domElement.addEventListener('pointerdown', this.onDebugClick);
     window.addEventListener('keydown', this.onIntroKey, true);
     window.addEventListener('pointerdown', this.onIntroTap, true);
     this.loadHole();
+  }
+
+  private get practice(): boolean {
+    return !!this.session.practice;
+  }
+
+  /** Lobby only: the locker or a dialog is open over the green. */
+  private lobbyBusy(): boolean {
+    return this.practice && (this.game.screens.inLobbySub || this.game.ui.overlayOpen);
+  }
+
+  /** When each ball appeared (practice green: they drop in), and what it was wearing. */
+  private readonly born = new Map<string, number>();
+  private readonly worn = new Map<string, string>();
+  private greenLook = '';
+  private wasReady = false;
+  private offsetKey = '';
+
+  private roomPlayer(id: string) {
+    return this.game.room?.players.find((p) => p.id === id);
+  }
+
+  /** The room changed: new colours, new outfits, or I became ready. */
+  private followRoom(): void {
+    const look = (this.session as GreenSession).look;
+    if (this.greenLook && look !== this.greenLook) this.reloadHole();
+    this.greenLook = look;
+    for (const p of this.session.players()) {
+      const bv = this.balls.get(p.id);
+      if (!bv || this.worn.get(p.id) === JSON.stringify(p.loadout)) continue;
+      bv.dispose();
+      this.balls.delete(p.id);
+    }
+    const ready = !!this.roomPlayer(this.session.localPlayerId)?.ready;
+    if (ready && !this.wasReady) {
+      this.hud.message("You're ready!", 'good', 1800);
+      audio.ui('buy');
+      const mine = this.myBallView();
+      if (mine && !this.game.settings.reducedMotion) mine.celebrate();
+    }
+    this.wasReady = ready;
+  }
+
+  /** Centre the green in the part of the window the lobby panel leaves free. */
+  private frameBesidePanel(): void {
+    const dock = document.querySelector('.lobby.green .lobby-dock')?.getBoundingClientRect() ?? null;
+    const w = innerWidth,
+      h = innerHeight;
+    const [x, y] = viewShift(w, h, dock);
+    const key = `${w}:${h}:${x}:${y}`;
+    if (key === this.offsetKey) return;
+    this.offsetKey = key;
+    if (x || y) this.renderer.camera.setViewOffset(w, h, x, y, w, h);
+    else this.renderer.camera.clearViewOffset();
   }
 
   private get renderer() {
@@ -171,6 +245,9 @@ export class PlayScene {
       decorDensity: tier.decor,
       grass: tier.grass,
       ownedItems: this.game.profile.ownedCollectibles(),
+      teeSign: true,
+      // The wide lobby green: stand the sign further up it, clear of the screen's edge.
+      signAhead: this.session.practice ? [4.4, 3.6, 5.2] : undefined,
     });
     this.view.syncItems(this.session.activeItems());
     this.renderer.scene.add(this.view.root);
@@ -192,6 +269,13 @@ export class PlayScene {
     for (let i = 0; i < 3; i++) this.hud.removeLabel(`crate:${i}`);
     this.renderer.warmUp();
     this.introDt = 1 / 60;
+    if (this.practice) {
+      // Higher and further back, so the whole green and everyone on it is in view.
+      this.rig.pitch = 0.6;
+      this.rig.dist = 6.2;
+      this.greenLook = (this.session as GreenSession).look;
+      return;
+    }
     this.startIntro();
   }
 
@@ -288,8 +372,11 @@ export class PlayScene {
     const owner =
       id === 'team' ? (players.find((p) => p.isHost) ?? players[0]) : players.find((p) => p.id === id);
     const mine = id === this.session.myEntrant();
-    const ghost = !mine && this.session.mode !== 'relay';
+    // On the practice green balls bump each other, so everyone's is solid.
+    const ghost = !mine && this.session.mode !== 'relay' && !this.practice;
     b = new BallView(id, owner?.loadout ?? DEFAULT_LOADOUT, ghost);
+    this.worn.set(id, JSON.stringify(owner?.loadout ?? DEFAULT_LOADOUT));
+    if (!this.born.has(id)) this.born.set(id, performance.now());
     this.balls.set(id, b);
     this.renderer.scene.add(b.root, b.trailMesh);
     return b;
@@ -297,6 +384,7 @@ export class PlayScene {
 
   private refreshScore(): void {
     const score = this.session.score();
+    this.lastScore = score;
     this.hud.updateScore(score, this.session.myEntrant(), this.session.players());
     // Laser Sight stretches the aim preview.
     const hs = score.hopper;
@@ -329,8 +417,77 @@ export class PlayScene {
     this.controls.cancelAim();
   }
 
+  private readonly backRay = new THREE.Raycaster();
+
+  /** Space behind the ball for the backswing before the putter head would poke through a wall. */
+  private roomBehind(ball: THREE.Vector3, angle: number, view: CourseView): number {
+    this.backRay.set(ball, new THREE.Vector3(-Math.cos(angle), 0, -Math.sin(angle)));
+    this.backRay.far = 1.2;
+    const hit = this.backRay.intersectObjects(view.colliders, false)[0];
+    return hit ? hit.distance - PHYSICS.ballRadius - 0.1 : Infinity;
+  }
+
+  /** The tee sign in the lobby: the room code and who is ready. */
+  private lobbySign(): SignInfo | null {
+    const room = this.game.room;
+    if (!room) return null;
+    const guests = room.players.filter((p) => p.id !== room.hostId);
+    const byCode = this.game.net.kind === 'server' && !this.game.lanAddresses.length;
+    return {
+      badge: '⛳',
+      name: byCode ? room.code : 'Practice Green',
+      meta: byCode ? 'Room code' : this.game.lanAddresses.length ? 'Local network game' : 'Direct game',
+      par: 0,
+      strokes: 0,
+      tiles: [
+        ['PLAYERS', `${room.players.length}/${RULES.maxPlayers}`],
+        ['READY', `${guests.filter((p) => p.ready).length}/${guests.length}`],
+      ],
+      tip:
+        room.hostId === this.session.localPlayerId
+          ? 'Knock about while friends join. Start when they are ready.'
+          : 'Sink a putt to ready up!',
+      warn: null,
+    };
+  }
+
+  /** What the tee sign says about the loaded hole. */
+  private signInfo(): SignInfo | null {
+    const course = this.session.course;
+    const idx = this.loadedHole;
+    const hole = course.holes[idx];
+    if (!hole) return null;
+    if (this.practice) return this.lobbySign();
+    const hs = this.lastScore?.hopper;
+    const spec = hs?.stages[idx];
+    const omen = spec?.omen ? OMENS[spec.omen] : null;
+    const daily = this.session.mode === 'daily';
+    return {
+      badge: course.id === 'hopper' ? String(idx + 1) : daily ? '★' : String(idx + 1),
+      name: hole.name,
+      meta: hs
+        ? `Planet Hopper · Sector ${(spec?.sector ?? 0) + 1} of 4`
+        : daily
+          ? 'Daily Challenge'
+          : `${course.name} · Hole ${idx + 1} of ${course.holes.length}`,
+      par: hole.par,
+      strokes: this.lastScore?.strokesThisHole[this.session.myEntrant()] ?? 0,
+      tip: hole.tip ? touchify(hole.tip) : null,
+      warn: omen ? `${omen.name}: ${omen.desc}` : null,
+    };
+  }
+
   private onAction(a: HostAction): void {
+    // Nothing to pause, score, rescue or photograph while waiting in the lobby.
+    if (this.practice && !['overview', 'emote', 'chat', 'debug'].includes(a)) return;
     switch (a) {
+      case 'hudStyle': {
+        const s = this.game.settings;
+        s.worldHud = !s.worldHud;
+        this.game.applySettings();
+        this.game.ui.toast(s.worldHud ? 'In-world HUD' : 'Classic HUD');
+        break;
+      }
       case 'overview':
         this.overviewOn = !this.overviewOn;
         this.rig.overview = this.overviewOn;
@@ -769,7 +926,8 @@ export class PlayScene {
   // ------------------------------------------------------------------------------------------
 
   update(dt: number): void {
-    this.controls.enabled = !this.game.paused;
+    this.controls.enabled = !this.game.paused && !this.lobbyBusy();
+    if (this.practice) this.frameBesidePanel();
     this.controls.update(dt);
     // Solo games freeze while paused; online games keep running for everyone else.
     // Solo games also hold still for photo mode and while an ace replay is coming up or playing
@@ -791,6 +949,7 @@ export class PlayScene {
       seen.add(b.id);
       const bv = this.ensureBallView(b.id);
       const pos = v3(b.pos);
+      if (this.practice && !rm) pos.y += dropHeight((performance.now() - this.born.get(b.id)!) / 1000);
       bv.visibleBall = !this.photo?.state.hideBalls;
       bv.update(pos, v3(b.vel), dt, b.phase === 'holed', rm);
       if (b.phase !== 'holed') positions.push(pos);
@@ -804,7 +963,11 @@ export class PlayScene {
       if (b.id !== myId && b.id !== 'team')
         this.hud.label(
           `n:${b.id}`,
-          this.nameOf(b.id),
+          this.practice
+            ? `${b.id === this.game.room?.hostId ? '👑 ' : ''}${this.nameOf(b.id)}${this.roomPlayer(b.id)?.ready ? ' ✓' : ''}`
+            : this.game.settings.worldHud
+              ? `${this.nameOf(b.id)} · ${this.lastScore?.strokesThisHole[b.id] ?? 0}`
+              : this.nameOf(b.id),
           b.phase === 'holed' ? null : pos.clone().setY(pos.y + 0.45),
           this.renderer.camera,
         );
@@ -813,6 +976,7 @@ export class PlayScene {
       if (!seen.has(id)) {
         bv.dispose();
         this.balls.delete(id);
+        this.born.delete(id); // rejoining drops in again
         this.hud.removeLabel(`n:${id}`);
       }
     // Emote bubbles above the emoting player's ball
@@ -835,6 +999,12 @@ export class PlayScene {
     }
 
     const t = this.session.obstacleTime();
+    // The practice green is part of the new lobby, whichever HUD style is picked for play.
+    const world = this.game.settings.worldHud || this.practice;
+    view.setWorldHud(world);
+    this.hud.setWorld(world, !!view.sign);
+    const info = view.sign && this.signInfo();
+    if (info) view.sign!.set(info);
     view.update(t, dt, positions);
     this.particles.update(dt);
     this.view?.syncItems(this.session.activeItems());
@@ -843,7 +1013,7 @@ export class PlayScene {
     const me = balls.find((b) => b.id === myId);
     let focus: THREE.Vector3;
     if (this.hazardHold && performance.now() < this.hazardHold.until) focus = this.hazardHold.pos;
-    else if (me && me.phase !== 'holed') focus = v3(me.pos);
+    else if (me && (me.phase !== 'holed' || this.practice)) focus = v3(me.pos);
     else {
       // Spectating: the chosen player (F / the arrows on the bar switch), else the first one.
       const ids = this.spectateCandidates();
@@ -853,12 +1023,14 @@ export class PlayScene {
         ? v3(other.pos)
         : this.fallbackFocus.copy(v3(this.session.course.holes[this.loadedHole].cup));
     }
-    const watching = !(me && me.phase !== 'holed') && this.spectateId && this.session.mode !== 'relay';
+    const watching =
+      !this.practice && !(me && me.phase !== 'holed') && this.spectateId && this.session.mode !== 'relay';
     this.hud.setSpectate(
       watching && !this.intro ? this.nameOf(this.spectateId!) : null,
       this.spectateCandidates().length > 1,
     );
     this.rig.update(dt, focus);
+    view.wind?.update(dt, focus, rm);
     if (this.intro) {
       // The rig has just placed the gameplay camera; the intro blends the flyover into it.
       // Paused: the flyover waits where it is.
@@ -894,7 +1066,14 @@ export class PlayScene {
     this.session.timeScale = this.slowmo > 0 ? 0.4 : 1;
 
     // Aim visuals
-    const canShoot = this.session.canShoot() && !this.game.paused && !this.replay && !this.photo;
+    const landing = this.practice && performance.now() - (this.born.get(myId) ?? 0) < DROP_SECONDS * 1000;
+    const canShoot =
+      this.session.canShoot() &&
+      !this.game.paused &&
+      !this.replay &&
+      !this.photo &&
+      !landing &&
+      !this.lobbyBusy();
     const myView = this.myBallView();
     if (canShoot && myView) {
       this.aim.show(
@@ -903,12 +1082,36 @@ export class PlayScene {
         this.controls.aiming ? this.controls.power : 0,
         view.colliders,
       );
-      myView.showPutter(true, this.controls.aimAngle, this.controls.aiming ? this.controls.power : 0);
+      myView.showPutter(
+        true,
+        this.controls.aimAngle,
+        this.controls.aiming ? this.controls.power : 0,
+        this.roomBehind(myView.pos, this.controls.aimAngle, view),
+      );
     } else {
       this.aim.hide();
       myView?.showPutter(false);
     }
-    this.hud.setMeter(this.controls.aiming && canShoot, this.controls.power);
+    this.hud.setMeter(!world && this.controls.aiming && canShoot, this.controls.power);
+    if (canShoot && !this.lastCanShoot) this.lastScore = this.session.score();
+    const hole = this.session.course.holes[this.loadedHole];
+    // In the lobby it only appears for the power: idle, it would cover the neighbouring balls.
+    const tagged = !this.practice || this.controls.aiming;
+    if (world && canShoot && myView && !this.intro && hole && tagged) {
+      this.ballTag.update(
+        {
+          ball: myView.pos,
+          power: this.controls.aiming ? this.controls.power : null,
+          strokes: this.lastScore?.strokesThisHole[myId] ?? 0,
+          limit: this.practice
+            ? 0
+            : this.lastScore?.hopper?.strokeLimit || hole.par + RULES.strokeLimitOverPar,
+          par: hole.par,
+          wind: hole.wind ?? [0, 0],
+        },
+        this.rig.camera,
+      );
+    } else this.ballTag.hide();
     if (canShoot && !this.lastCanShoot && this.session.mode !== 'relay') this.refreshScore();
     this.lastCanShoot = canShoot;
 
@@ -1131,6 +1334,8 @@ export class PlayScene {
     for (const b of this.balls.values()) b.dispose();
     this.balls.clear();
     this.aim.root.removeFromParent();
+    this.ballTag.dispose();
+    if (this.practice) this.renderer.camera.clearViewOffset();
     this.particles.points.removeFromParent();
     this.particles.points.geometry.dispose();
     (this.particles.points.material as THREE.Material).dispose();

@@ -183,6 +183,7 @@ export class Match {
     const hole = this.cfg.holes[index];
     this.sim = new Simulation(hole, {
       ballsCollide: !!this.cfg.chaos && this.entrants.length > 1,
+      safeTee: true,
       activeCollectibles: hole.collectibles.filter((c) => !collectedIds.has(c.id)).map((c) => c.id),
     });
     this.strokes = {};

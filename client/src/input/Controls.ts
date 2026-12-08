@@ -253,7 +253,7 @@ export class Controls {
     if (
       isDown &&
       !e.repeat &&
-      ['overview', 'rescue', 'emote', 'chat', 'spectate', 'photo', 'debug'].includes(action)
+      ['overview', 'rescue', 'emote', 'chat', 'spectate', 'photo', 'hudStyle', 'debug'].includes(action)
     ) {
       e.preventDefault();
       this.host.onAction(action);

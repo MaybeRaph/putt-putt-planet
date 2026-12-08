@@ -13,6 +13,8 @@ export * from './progression';
 export * from './solver';
 export * from './protocol';
 export * from './daily';
+export * from './courses/practice';
+export * from './host/PracticeGreen';
 export * from './host/Lobby';
 export * from './host/Room';
 export * from './host/storage';

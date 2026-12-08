@@ -220,6 +220,14 @@ export const S2C = z.discriminatedUnion('t', [
     st: z.number().int(),
     events: z.array(MatchEventSchema),
   }),
+  /** The lobby's practice green: every ball, plus what happened since the last one. */
+  z.object({
+    t: z.literal('green'),
+    st: z.number().int(),
+    tick: z.number().int(),
+    balls: z.array(SnapBallSchema).max(RULES.maxPlayers),
+    events: z.array(MatchEventSchema).max(200),
+  }),
   z.object({ t: z.literal('score'), score: ScoreStateSchema }),
   z.object({ t: z.literal('matchEnd'), score: ScoreStateSchema }),
   z.object({ t: z.literal('rewards'), profile: ProfileSchema, grant: GrantSchema }),

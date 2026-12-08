@@ -82,6 +82,8 @@ export interface LandscapeOpts {
   /** True if (x, z) is within `margin` of the course footprint. */
   keepOut: (x: number, z: number, margin: number) => boolean;
   grass: number; // number of grass blades (0 = none)
+  /** Gale holes: push on the ball [x, z]; the grass leans the same way. */
+  wind?: readonly [number, number];
   /** Horizon haze colours for the distant mountain layers (omit to leave them out, e.g. in thick fog). */
   haze?: { fog: string; sky: string };
 }
@@ -497,9 +499,11 @@ export class Landscape {
     });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = { value: 0 };
+      // Gale holes: the blades lean downwind (world space, so undo each blade's own turn).
+      shader.uniforms.uLean = { value: new THREE.Vector2(...(this.o.wind ?? [0, 0])) };
       this.grassShader = shader as unknown as { uniforms: Record<string, { value: unknown }> };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec2 uLean;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -511,7 +515,14 @@ export class Landscape {
         float bend = uv.y * uv.y;
         float gust = sin(uTime * 1.6 + ip.x * 0.35 + ip.z * 0.22) * 0.5 + sin(uTime * 2.7 + ip.x * 1.3) * 0.25;
         transformed.x += gust * 0.18 * bend;
-        transformed.z += cos(uTime * 1.2 + ip.z * 0.5) * 0.08 * bend;`,
+        transformed.z += cos(uTime * 1.2 + ip.z * 0.5) * 0.08 * bend;
+        #ifdef USE_INSTANCING
+          float push = (0.75 + 0.25 * sin(uTime * 5.0 - dot(ip.xz, uLean) * 2.0)) * bend * 0.55;
+          vec3 lean = vec3(uLean.x, 0.0, uLean.y) * push;
+          // inverse of the instance rotation and scale
+          transformed.x += dot(lean, instanceMatrix[0].xyz) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+          transformed.z += dot(lean, instanceMatrix[2].xyz) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz);
+        #endif`,
         );
       // Low sun behind the blades: they glow as the light shines through them.
       addTranslucency(shader, 0.6);

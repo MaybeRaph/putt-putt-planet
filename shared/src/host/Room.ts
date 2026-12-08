@@ -7,11 +7,13 @@ import { getCourse } from '../courses/index';
 import { sanitizeLoadout, type Loadout } from '../cosmetics';
 import type { Profile } from '../profile';
 import type { Course } from '../schema';
+import type { BallState } from '../sim/Simulation';
 import { randomToken } from './util';
 import { HopperMatch } from '../hopper/HopperMatch';
 import { hopperCourse } from '../hopper/generate';
 import { applyHopperRun } from '../hopper/rewards';
 import type { Conn, Lobby } from './Lobby';
+import { PracticeGreen } from './PracticeGreen';
 
 /** Events after which clients need a fresh scorecard. */
 const SCORE_EVENTS = new Set<MatchEvent['type']>([
@@ -69,6 +71,10 @@ export class Room {
   private st = 0;
   /** Players the host removed: they can't come back with the room code. */
   private readonly kicked = new Set<string>();
+  /** While the room waits in the lobby: a practice green everyone can putt on. */
+  private green: PracticeGreen | null = null;
+  private greenLoop: { stop(): void } | null = null;
+  private greenEvents: MatchEvent[] = [];
 
   constructor(
     readonly code: string,
@@ -114,6 +120,7 @@ export class Room {
     this.lobby.tokens.set(m.token, { code: this.code, playerId: m.id });
     this.send(m, { t: 'joined', code: this.code, token: m.token });
     this.broadcastRoom();
+    this.syncGreen();
     return m;
   }
 
@@ -133,6 +140,7 @@ export class Room {
       this.send(m, { t: 'score', score: this.match.score() });
       this.sendSnapshot(m);
     }
+    this.syncGreen();
     this.broadcastSys(`${m.name} reconnected`);
     return m;
   }
@@ -146,6 +154,7 @@ export class Room {
     this.match?.setConnected(id, false);
     if (this.hostId === id) this.migrateHost();
     this.broadcastRoom();
+    this.syncGreen();
     this.broadcastSys(`${m.name} disconnected`);
   }
 
@@ -181,6 +190,7 @@ export class Room {
       return;
     }
     this.broadcastRoom();
+    this.syncGreen();
     this.broadcastSys(note ?? `${m.name} left`);
   }
 
@@ -200,6 +210,7 @@ export class Room {
   }
 
   close(): void {
+    this.stopGreen();
     this.loop?.stop();
     this.loop = null;
     this.match?.dispose();
@@ -255,12 +266,13 @@ export class Room {
         break;
       }
       case 'shot': {
-        if (!this.match) return;
+        const game = this.match ?? this.green;
+        if (!game) return;
         const now = Date.now();
         if (now - m.lastShotAt < RULES.shotCooldown * 1000) return;
         // Server clamps and normalises: clients cannot exceed max power or send NaNs.
         const power = Math.min(1, Math.max(0, msg.power));
-        if (this.match.shoot(m.id, msg.dir[0], msg.dir[1], power)) m.lastShotAt = now;
+        if (game.shoot(m.id, msg.dir[0], msg.dir[1], power)) m.lastShotAt = now;
         break;
       }
       case 'reposition':
@@ -305,6 +317,7 @@ export class Room {
         this.broadcastRoom();
         break;
       case 'debugTeleport':
+        if (this.lobby.dev && this.green) this.green.place(m.id, msg.pos);
         if (this.lobby.dev && this.match) {
           const e = this.match.entrantOf(m.id);
           if (e) this.match.sim.placeBall(e, msg.pos);
@@ -326,6 +339,65 @@ export class Room {
   // ------------------------------------------------------------------------------------------
   // Match
   // ------------------------------------------------------------------------------------------
+
+  /** Run the practice green exactly while there is a lobby with someone in it. */
+  private syncGreen(): void {
+    const here = [...this.members.values()].filter((m) => m.disconnectedAt === null);
+    if (this.phase !== 'lobby' || this.daily || !here.length) return this.stopGreen();
+    try {
+      if (!this.green) {
+        this.green = new PracticeGreen();
+        this.lastTime = performance.now();
+        this.acc = 0;
+        this.greenLoop = this.lobby.interval(() => this.greenTick(), 1000 / TICK_RATE);
+      }
+      this.green.sync(here.map((m) => m.id));
+    } catch (e) {
+      // The lobby works without a green: never let it take the room down.
+      console.warn(`[room ${this.code}] practice green unavailable`, e);
+      this.stopGreen();
+    }
+  }
+
+  private stopGreen(): void {
+    this.greenLoop?.stop();
+    this.greenLoop = null;
+    this.green?.dispose();
+    this.green = null;
+    this.greenEvents = [];
+  }
+
+  private greenTick(): void {
+    const green = this.green;
+    if (!green) return;
+    const now = performance.now();
+    this.acc += Math.min(0.25, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+    for (let steps = 0; this.acc >= DT && steps < 8; steps++) {
+      this.acc -= DT;
+      const { events, sunk } = green.step();
+      this.greenEvents.push(...events);
+      this.st++;
+      for (const id of sunk) this.readyBySinking(id);
+      if (this.st % this.snapEvery === 0)
+        this.broadcast({
+          t: 'green',
+          st: this.st,
+          tick: green.tick,
+          balls: green.balls().map(snapBall),
+          events: this.greenEvents.splice(0).slice(-200),
+        });
+    }
+  }
+
+  private readyBySinking(id: string): void {
+    const m = this.members.get(id);
+    // The host has nothing to ready up for: they start the game.
+    if (!m || m.ready || id === this.hostId) return;
+    m.ready = true;
+    this.broadcastRoom();
+    this.broadcastSys(`${m.name} sank it and is ready`);
+  }
 
   startMatch(): void {
     const players = [...this.members.values()]
@@ -354,6 +426,7 @@ export class Room {
         chaos: this.chaos && this.mode !== 'relay',
       });
     }
+    this.stopGreen();
     for (const m of this.members.values())
       if (!players.some((p) => p.id === m.id)) this.match.setConnected(m.id, false);
     this.match.startHole(0);
@@ -423,18 +496,7 @@ export class Room {
       hole: match.holeIndex,
       tick: match.sim.tick,
       st: this.st,
-      balls: match
-        .balls()
-        .map((b) => [
-          b.id,
-          r3(b.pos[0]),
-          r3(b.pos[1]),
-          r3(b.pos[2]),
-          r3(b.vel[0]),
-          r3(b.vel[1]),
-          r3(b.vel[2]),
-          PHASE_CODE[b.phase],
-        ]),
+      balls: match.balls().map(snapBall),
     };
   }
 
@@ -484,6 +546,7 @@ export class Room {
       return;
     }
     this.broadcastRoom();
+    this.syncGreen();
   }
 
   // ------------------------------------------------------------------------------------------
@@ -548,3 +611,17 @@ export class Room {
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Compact wire form of a ball (see SnapBallSchema). */
+function snapBall(b: BallState): [string, number, number, number, number, number, number, number] {
+  return [
+    b.id,
+    r3(b.pos[0]),
+    r3(b.pos[1]),
+    r3(b.pos[2]),
+    r3(b.vel[0]),
+    r3(b.vel[1]),
+    r3(b.vel[2]),
+    PHASE_CODE[b.phase],
+  ];
+}

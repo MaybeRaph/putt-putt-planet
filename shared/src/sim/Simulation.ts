@@ -82,11 +82,15 @@ interface BallInternal {
   /** Scripted ride through a loop-the-loop. */
   loop: { o: Extract<Obstacle, { type: 'loop' }>; phi: number; v: number } | null;
   loopCooldown: number;
+  /** Whether other balls can hit this one (and it them). */
+  solid: boolean;
 }
 
 export interface SimOptions {
   /** "Chaos mode": balls collide with each other. */
   ballsCollide?: boolean;
+  /** With ballsCollide: balls near the tee pass through each other, so nobody is hit at the start. */
+  safeTee?: boolean;
   /** Collectibles that exist in this run (ids). Defaults to all of the hole's collectibles. */
   activeCollectibles?: string[];
 }
@@ -97,6 +101,9 @@ const PICKUP_RADIUS = 0.5;
  * centre on the flat instead of 0.48 m, so a case takes an accurate putt, not a near miss.
  */
 export const CASE_PICKUP_RADIUS = 0.32;
+
+/** Radius of the safe tee (metres): covers every starting spot, and no cup is within 6 m. */
+export const SAFE_TEE_RADIUS = 1.2;
 
 /** Homing Putts reach (metres from the cup). */
 export const HOMING_RANGE = 6;
@@ -115,10 +122,12 @@ export class Simulation {
   private readonly kinematic: { o: Obstacle; body: RAPIER.RigidBody }[] = [];
   private readonly eventQueue: RAPIER.EventQueue;
   private readonly ballsCollide: boolean;
+  private readonly safeTee: boolean;
 
   constructor(hole: Hole, opts: SimOptions = {}) {
     this.hole = hole;
     this.ballsCollide = !!opts.ballsCollide;
+    this.safeTee = this.ballsCollide && !!opts.safeTee;
     this.world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 });
     this.world.timestep = DT;
     this.eventQueue = new RAPIER.EventQueue(true);
@@ -233,7 +242,9 @@ export class Simulation {
         .setCanSleep(false)
         .setGravityScale(0),
     );
-    const filter = GROUP_WORLD | (this.ballsCollide ? GROUP_BALL : 0);
+    // On a safe tee a ball starts out passing through others (see updateSafeTee).
+    const solid = this.ballsCollide && !this.safeTee;
+    const filter = GROUP_WORLD | (solid ? GROUP_BALL : 0);
     const collider = this.world.createCollider(
       RAPIER.ColliderDesc.ball(PHYSICS.ballRadius)
         .setMass(PHYSICS.ballMass)
@@ -272,6 +283,7 @@ export class Simulation {
       sinkFrom: [...p],
       loop: null,
       loopCooldown: 0,
+      solid,
     });
     return state;
   }
@@ -401,6 +413,7 @@ export class Simulation {
     for (const b of this.balls.values()) this.preStep(b);
 
     // 3. Physics.
+    if (this.safeTee) this.updateSafeTee();
     this.world.step(this.eventQueue);
 
     // 4. Collision events.
@@ -419,6 +432,34 @@ export class Simulation {
     // 5. Post-step: hazards, cup, settle.
     for (const b of this.balls.values()) this.postStep(b);
     this.tick++;
+  }
+
+  /**
+   * Balls become solid once clear of the tee, and harmless again if reset onto it. A ball is
+   * never switched on while overlapping a solid one, which would fling both apart.
+   */
+  private updateSafeTee(): void {
+    const tee = this.hole.tee;
+    for (const b of this.balls.values()) {
+      if (!b.body.isEnabled()) continue;
+      const p = b.body.translation();
+      const onTee =
+        Math.hypot(p.x - tee[0], p.z - tee[2]) < SAFE_TEE_RADIUS && Math.abs(p.y - tee[1]) < 1;
+      const solid = !onTee && (b.solid || !this.touchingSolid(b));
+      if (solid === b.solid) continue;
+      b.solid = solid;
+      b.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD | (solid ? GROUP_BALL : 0)));
+    }
+  }
+
+  private touchingSolid(b: BallInternal): boolean {
+    const p = b.body.translation();
+    for (const o of this.balls.values()) {
+      if (o === b || !o.solid || !o.body.isEnabled()) continue;
+      const q = o.body.translation();
+      if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < PHYSICS.ballRadius * 2 + 0.01) return true;
+    }
+    return false;
   }
 
   private findBallByCollider(handle: number): BallInternal | undefined {

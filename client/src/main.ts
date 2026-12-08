@@ -5,6 +5,7 @@ import '@fontsource/baloo-2/800.css';
 import '@fontsource/lilita-one/400.css';
 import './styles.css';
 import './cases.css';
+import './hudWorld.css';
 import { Game } from './core/Game';
 
 const game = new Game(document.getElementById('app')!);

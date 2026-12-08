@@ -16,6 +16,7 @@ export type Action =
   | 'scoreboard'
   | 'spectate'
   | 'photo'
+  | 'hudStyle'
   | 'debug';
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -33,6 +34,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   scoreboard: 'Scoreboard',
   spectate: 'Switch who you watch',
   photo: 'Photo mode',
+  hudStyle: 'Swap HUD style',
   debug: 'Debug overlay',
 };
 
@@ -56,6 +58,8 @@ export interface Settings {
   showPing: boolean;
   /** v1.12: in-game HUD size, 0.7 (small) to 1.4 (big). */
   hudScale: number;
+  /** HUD in the world (ball ring, tee sign, paper scorecard) instead of the classic panels. */
+  worldHud: boolean;
   keys: Record<Action, string>;
 }
 
@@ -83,6 +87,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   scoreboard: 'Tab',
   spectate: 'KeyF',
   photo: 'KeyP',
+  hudStyle: 'KeyH',
   debug: 'Backquote',
 };
 
@@ -103,6 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showFps: false,
   showPing: false,
   hudScale: 1,
+  worldHud: true,
   keys: { ...DEFAULT_KEYS },
 };
 

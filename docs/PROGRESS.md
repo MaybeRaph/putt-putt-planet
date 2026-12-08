@@ -32,6 +32,7 @@
 | v1.11.0 cases: hidden Planet Hopper cases, stardust keys, opening reel, 40 case-only skins with rarities, stardust on the menu | ✅ done (see below) |
 | v1.12.0 Planet Hopper prestige, rest-stop shop, curses, combos, 6 trinkets, host-only keepsake, 1/13 cases; ball stickers; stat awards; ace replays; photo mode; HUD size | ✅ released ([v1.12.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.0)) |
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
+| v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode | ✅ done, not released (see below) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -326,3 +327,19 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   uses the best arrival of the last 2.5 s and only speeds up or slows down.
 - The host re-dialled departed friends every minute until the app closed.
 - No protocol or course change. Tests: `client/test/v1121.test.ts`, `v1121-run.test.ts`.
+
+## v1.13.0 — diegetic UI and a safe tee (done, not released yet)
+
+- Main menu: the island is the whole menu (`ui/menuPlaces.ts`, `MenuHero.ts`). The old buttons
+  are gone on purpose: one way into each screen.
+- On course: tee sign, ball tag, visible wind, clipboard scorecard (`TeeSign.ts`, `BallTag.ts`,
+  `WindViz.ts`, `hudWorld.css`). Power stays on the aim arrow; a ring round the ball was tried
+  and dropped as too intrusive. Route votes and the shop stay as panels: putting to choose would
+  slow them down.
+- Lobby practice green (`shared/src/host/PracticeGreen.ts`, new `green` message; older clients
+  ignore it and keep the old lobby).
+- Results podium (`ui/Podium.ts`, `ui/standings.ts`); the result buttons stay at the bottom.
+- Chaos: balls within `SAFE_TEE_RADIUS` of the tee pass through each other (`Simulation`'s
+  `safeTee`), and a ball is never made solid while overlapping another. Decided by the host.
+- Not yet tried: real phones, the desktop app, a direct (app-hosted) game.
+

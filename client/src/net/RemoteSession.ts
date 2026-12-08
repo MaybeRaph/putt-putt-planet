@@ -45,10 +45,12 @@ const CLOCK_JUMP_BACK = 600;
  */
 export class RemoteSession implements Session {
   readonly kind = 'remote' as const;
+  /** True for the lobby's practice green (see GreenSession). */
+  readonly practice: boolean = false;
   readonly bus = new EventBus<SessionEvents>();
   timeScale = 1;
   holeIndex: number;
-  private snaps: Snap[] = [];
+  protected snaps: Snap[] = [];
   private evQueue: { st: number; hole: number; events: MatchEvent[] }[] = [];
   private offset: number | null = null; // serverTick - localTick
   private arrivals: { at: number; offset: number }[] = [];
@@ -56,7 +58,7 @@ export class RemoteSession implements Session {
   private clockAt: number | null = null; // local tick of the last clock step
   private scoreState: ScoreState;
   private room: RoomState | null = null;
-  private pendingShotUntil = 0;
+  protected pendingShotUntil = 0;
   private ended: ScoreState | null = null;
   private unsub: () => void;
   private items: Set<string>;
@@ -135,7 +137,7 @@ export class RemoteSession implements Session {
     this.clockAt = now;
   }
 
-  private onMsg(m: S2CMsg): void {
+  protected onMsg(m: S2CMsg): void {
     switch (m.t) {
       case 'snap': {
         this.syncClock(m.st);

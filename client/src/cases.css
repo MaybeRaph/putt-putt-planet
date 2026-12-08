@@ -1,36 +1,4 @@
-/* ================================================================ v1.11 main menu */
-/* The title sits in the button column, right above Play Solo; the top bar keeps the profile. */
-.mm-top {
-  justify-content: flex-end;
-}
-.mm-actions .logo {
-  margin: 0 0 6px 4px;
-}
-.mm-actions .logo .l1 {
-  font-size: clamp(46px, 5.4vw, 74px);
-}
-.mm-actions .logo .l2 {
-  font-size: clamp(42px, 4.9vw, 66px);
-  margin-left: 0.8em;
-}
-@media (max-width: 760px) {
-  .mm-actions .logo {
-    margin: 4px 0 2px;
-  }
-  .mm-actions .logo .l2 {
-    margin-left: 0;
-  }
-}
-
 /* ================================================================ v1.11 cases */
-.btn.mega.amber {
-  color: #fff;
-  text-shadow: 0 2px 0 rgba(42, 31, 92, 0.6);
-  background: linear-gradient(180deg, #ffcf6b, #ff9a1f 55%, #f07a00);
-}
-.btn.mega.cases-btn .mega-ico {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.25));
-}
 .pc-dust {
   color: #6d3ff0;
 }

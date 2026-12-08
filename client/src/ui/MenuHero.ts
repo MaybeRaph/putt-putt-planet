@@ -2,14 +2,24 @@ import * as THREE from 'three';
 import { PHYSICS, type Loadout } from '@ppp/shared';
 import { BallView, buildPutter } from '../rendering/BallView';
 import { Particles } from '../rendering/Particles';
-import { flat, toon } from '../rendering/materials';
+import { flat } from '../rendering/materials';
+import { audio } from '../audio/Audio';
+import { h } from './dom';
+import { arrange, buildPlaces, type Place, type PlaceId, type PlaceState } from './menuPlaces';
 
 const R = PHYSICS.ballRadius;
 const CONFETTI = ['#ff5fa2', '#ffd23f', '#34c3ff', '#6ad04a', '#8a5cff', '#ffffff'];
+/** The turf is a disc of this radius, stretched sideways (wide windows) or in depth (tall ones). */
+const TURF_R = 0.82;
+/** Per layout: turf stretch, how far the camera looks down, and the half width/height to fit. */
+const VIEW = {
+  wide: { sx: 1.7, sz: 1.05, pitch: 0.34, fit: [1.45, 0.98] },
+  tall: { sx: 1.05, sz: 1.62, pitch: 0.72, fit: [0.95, 1.38] },
+} as const;
 
 /**
- * The main menu's "character": your own ball (skin + hat) standing on a little putting-green
- * pedestal with your putter leaning beside it, like a party-game lobby shows off your avatar.
+ * The main menu's island: your own ball (skin + hat) stands in the middle with your putter
+ * beside it, and around it are places that open screens (see menuPlaces).
  * It idles with small hops, turns to look at the pointer, spins when dragged and plays its
  * victory animation (with confetti) when poked. Owns its own transparent WebGL canvas so the
  * course backdrop shows through; dispose() frees it when the menu closes.
@@ -22,7 +32,6 @@ export class MenuHero {
   /** Turns as a whole (ball + putter) to look at the pointer / follow drags. */
   private readonly char = new THREE.Group();
   private readonly pedestal = new THREE.Group();
-  private readonly flag: THREE.Mesh;
   private ball: BallView | null = null;
   private putter: THREE.Group | null = null;
   private readonly shadow: THREE.Mesh;
@@ -42,8 +51,17 @@ export class MenuHero {
   reducedMotion = false;
   /** Called when the ball is poked (click/tap without dragging). */
   onPoke: (() => void) | null = null;
+  /** Called when a place on the island is clicked. */
+  onOpen: ((id: PlaceId) => void) | null = null;
+  /** Name tags over the places: real buttons, to be laid over the canvas by the menu. */
+  readonly tags: HTMLButtonElement[];
+  private readonly places: Place[];
+  private readonly lift: number[];
+  private readonly ownMaterials: THREE.Material[] = [];
+  private hover: PlaceId | null = null;
+  private readonly ray = new THREE.Raycaster();
 
-  constructor() {
+  constructor(state: PlaceState) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'hero-canvas';
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
@@ -60,42 +78,26 @@ export class MenuHero {
     sun.position.set(1.6, 3.2, 2.2);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = sun.shadow.camera.bottom = -1.2;
-    sun.shadow.camera.right = sun.shadow.camera.top = 1.2;
+    sun.shadow.camera.left = sun.shadow.camera.bottom = -1.6;
+    sun.shadow.camera.right = sun.shadow.camera.top = 1.6;
     sun.shadow.radius = 4;
     this.scene.add(sun);
     const rim = new THREE.DirectionalLight(0xff8fd0, 1.6);
     rim.position.set(-1.8, 1.2, -2.4);
     this.scene.add(rim);
 
-    // Pedestal: a chunky faceted turf disc on a dirt plug, with a cup and a waving flag.
-    const turf = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.09, 12), flat('#6ad04a'));
+    // The island: a chunky faceted turf top on a dirt plug (stretched to shape on resize).
+    const turf = new THREE.Mesh(new THREE.CylinderGeometry(TURF_R, 0.84, 0.09, 18), flat('#6ad04a'));
     turf.position.y = -0.045;
     turf.receiveShadow = true;
-    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.645, 0.6, 0.05, 12), flat('#4fae3a'));
+    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.79, 0.05, 18), flat('#4fae3a'));
     lip.position.y = -0.11;
-    const dirt = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.42, 0.34, 12), flat('#b9773f'));
+    const dirt = new THREE.Mesh(new THREE.CylinderGeometry(0.77, 0.52, 0.34, 18), flat('#b9773f'));
     dirt.position.y = -0.3;
-    const dirt2 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.2, 12), flat('#93582c'));
+    const dirt2 = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.24, 0.2, 18), flat('#93582c'));
     dirt2.position.y = -0.57;
-    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.075, 20), toon('#1f2a1a'));
-    cup.rotation.x = -Math.PI / 2;
-    cup.position.set(-0.32, 0.002, -0.22);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.62, 6), toon('#f4f4f4'));
-    pole.position.set(-0.32, 0.31, -0.22);
-    pole.castShadow = true;
-    const cloth = new THREE.PlaneGeometry(0.2, 0.13, 6, 2);
-    cloth.translate(0.1, 0, 0);
-    this.flag = new THREE.Mesh(
-      cloth,
-      new THREE.MeshStandardMaterial({ color: '#ff5fa2', roughness: 0.8, side: THREE.DoubleSide }),
-    );
-    this.flag.position.set(-0.32, 0.55, -0.22);
-    this.flag.castShadow = true;
-    this.pedestal.add(turf, lip, dirt, dirt2, cup, pole, this.flag);
-    this.pedestal.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh && o !== turf) (o as THREE.Mesh).castShadow = true;
-    });
+    this.pedestal.add(turf, lip, dirt, dirt2);
+    for (const o of [lip, dirt, dirt2]) o.castShadow = true;
 
     // Soft contact shadow under the ball (shrinks as it hops).
     const sc = document.createElement('canvas');
@@ -116,6 +118,29 @@ export class MenuHero {
 
     this.scene.add(this.pedestal, this.char, this.shadow, this.particles.points);
 
+    this.places = buildPlaces(state, this.ownMaterials);
+    this.lift = this.places.map(() => 0);
+    for (const p of this.places) this.scene.add(p.root);
+    this.tags = this.places.map((p) =>
+      h(
+        'button',
+        {
+          class: `place-tag p-${p.id}`,
+          title: p.name,
+          'aria-label': p.name,
+          onclick: () => this.onOpen?.(p.id),
+          onpointerenter: () => this.setHover(p.id),
+          onpointerleave: () => this.setHover(null),
+          onfocus: () => this.setHover(p.id),
+          onblur: () => this.setHover(null),
+        },
+        h('span', { class: 'pt-ico' }, p.icon),
+        h('span', { class: 'pt-name' }, p.name),
+        p.id === 'capsules' && state.cases ? h('i', { class: 'pt-count' }, String(state.cases)) : null,
+      ),
+    );
+
+    this.canvas.addEventListener('pointerleave', this.onLeaveCanvas);
     this.canvas.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
@@ -156,6 +181,30 @@ export class MenuHero {
     this.onPoke?.();
   }
 
+  /** The place under a pointer position, if any. */
+  private placeAt(x: number, y: number): PlaceId | null {
+    const r = this.canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const at = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
+    this.ray.setFromCamera(at, this.camera);
+    const hit = this.ray.intersectObjects(
+      this.places.map((p) => p.root),
+      true,
+    )[0];
+    for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent)
+      if (o.userData.place) return o.userData.place as PlaceId;
+    return null;
+  }
+
+  private setHover(id: PlaceId | null): void {
+    if (id === this.hover) return;
+    this.hover = id;
+    this.canvas.style.cursor = id ? 'pointer' : '';
+    this.places.forEach((p, i) => this.tags[i].classList.toggle('on', p.id === id));
+  }
+
+  private readonly onLeaveCanvas = (): void => this.setHover(null);
+
   private readonly onDown = (e: PointerEvent): void => {
     this.drag = { x: e.clientX, moved: 0 };
     this.canvas.setPointerCapture?.(e.pointerId);
@@ -171,6 +220,7 @@ export class MenuHero {
       this.lookYaw = this.yaw;
       return;
     }
+    if (e.target === this.canvas) this.setHover(this.placeAt(e.clientX, e.clientY));
     // Look towards the pointer (only roughly: a gentle head turn, not a full spin).
     const r = this.canvas.getBoundingClientRect();
     if (!r.width) return;
@@ -178,24 +228,44 @@ export class MenuHero {
     this.lookYaw = Math.max(-1, Math.min(1, nx)) * 0.9 - 0.15;
   };
 
-  private readonly onUp = (): void => {
+  private readonly onUp = (e: PointerEvent): void => {
     if (!this.drag) return;
     const tap = this.drag.moved < 6;
     this.drag = null;
-    if (tap) this.poke();
+    if (!tap) return;
+    const place = this.placeAt(e.clientX, e.clientY);
+    if (!place) return this.poke();
+    audio.ui('click');
+    this.onOpen?.(place);
   };
 
   private resize(): void {
     const w = this.canvas.clientWidth,
-      h = this.canvas.clientHeight;
-    if (!w || !h) return;
-    this.gl.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    // Keep the pedestal in frame on tall/narrow stages by backing the camera off.
-    const fit = Math.max(1, 0.95 / this.camera.aspect);
-    this.camera.position.set(0, 0.62 * fit + 0.2, 2.75 * fit);
-    this.camera.lookAt(0, 0.16, 0);
+      tall = this.canvas.clientHeight;
+    if (!w || !tall) return;
+    this.gl.setSize(w, tall, false);
+    this.camera.aspect = w / tall;
+    // Tall windows get their own layout; then back off until the whole island fits.
+    const upright = this.camera.aspect < 1;
+    const view = upright ? VIEW.tall : VIEW.wide;
+    arrange(this.places, upright);
+    this.pedestal.scale.set(view.sx, 1, view.sz);
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    // Tags are a fixed size, so a short stage needs relatively more headroom for them.
+    const headroom = tall / Math.max(120, tall - 40);
+    const dist = Math.max((view.fit[1] * headroom) / tan, view.fit[0] / (tan * this.camera.aspect));
+    this.camera.position.set(0, Math.sin(view.pitch) * dist, Math.cos(view.pitch) * dist);
+    this.camera.lookAt(0, 0, 0);
     this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    // The camera only moves on resize, so the name tags are placed here.
+    this.places.forEach((p, i) => {
+      const v = p.tag.clone().project(this.camera);
+      const tag = this.tags[i];
+      tag.classList.toggle('under', p.under);
+      tag.style.left = `${(((v.x + 1) / 2) * w).toFixed(1)}px`;
+      tag.style.top = `${(((1 - v.y) / 2) * tall).toFixed(1)}px`;
+    });
     this.frame(0);
   }
 
@@ -250,15 +320,12 @@ export class MenuHero {
     this.shadow.scale.setScalar(Math.max(0.35, 1 - lift * 1.6));
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.25, 1 - lift * 1.4);
 
-    // Flag ripple.
-    if (!calm) {
-      const pos = this.flag.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
-        pos.setZ(i, Math.sin(this.t * 5 - x * 30) * 0.025 * (x / 0.2));
-      }
-      pos.needsUpdate = true;
-    }
+    this.places.forEach((p, i) => {
+      const want = p.id === this.hover ? 1 : 0;
+      this.lift[i] += (want - this.lift[i]) * Math.min(1, dt * 10);
+      p.root.scale.setScalar(1 + this.lift[i] * 0.09);
+      p.tick(calm ? 0 : this.t, this.lift[i]);
+    });
     this.particles.update(dt);
     this.gl.render(this.scene, this.camera);
   }
@@ -268,15 +335,14 @@ export class MenuHero {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
+    this.canvas.removeEventListener('pointerleave', this.onLeaveCanvas);
     this.canvas.removeEventListener('pointerdown', this.onDown);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     this.ball?.dispose();
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && m.parent === this.pedestal) m.geometry.dispose();
-    });
-    (this.flag.material as THREE.Material).dispose();
+    for (const o of this.pedestal.children) (o as THREE.Mesh).geometry.dispose();
+    for (const p of this.places) p.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const m of this.ownMaterials) m.dispose();
     this.shadow.geometry.dispose();
     const sm = this.shadow.material as THREE.MeshBasicMaterial;
     sm.map?.dispose();

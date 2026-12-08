@@ -38,6 +38,8 @@ export interface SessionEvents {
  */
 export interface Session {
   readonly kind: 'local' | 'remote';
+  /** The lobby's practice green: no scores, intro, pause or hole end. */
+  readonly practice?: boolean;
   readonly mode: GameMode;
   readonly course: Course;
   readonly localPlayerId: string;
