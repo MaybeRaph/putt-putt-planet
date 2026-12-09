@@ -17,6 +17,7 @@ import {
   type TrinketId,
 } from '@ppp/shared';
 import { h, clear, pulse } from './dom';
+import { icon } from './icons';
 import type { SessionPlayer } from '../core/Session';
 
 export const WORLD_LABEL: Record<string, string> = {
@@ -36,9 +37,8 @@ export function choiceTimerText(seconds: number, majority: boolean): string {
 export function heartsEl(hearts: number, max: number): HTMLElement {
   const el = h('span', { class: 'hop-hearts', title: `${hearts} / ${max} hearts` });
   if (max <= 12)
-    for (let i = 0; i < max; i++)
-      el.append(h('i', { class: i < hearts ? 'on' : '' }, i < hearts ? '❤' : '♡'));
-  else el.append(h('i', { class: 'on' }, '❤'), ` ${hearts}/${max}`);
+    for (let i = 0; i < max; i++) el.append(h('i', { class: i < hearts ? 'on' : '' }, icon('heart', 20)));
+  else el.append(h('i', { class: 'on' }, icon('heart', 20)), h('b', {}, `${hearts}/${max}`));
   return el;
 }
 
@@ -277,7 +277,7 @@ export class HopperHud {
         'div',
         { class: 'shop-head' },
         h('b', {}, '🛒 Rest-stop shop'),
-        h('span', { class: 'shop-coins' }, `🪙 ${hs.coins}`),
+        h('span', { class: 'shop-coins hop-chip' }, icon('coin', 16), String(hs.coins)),
         h('button', { class: 'btn small', onclick: () => this.toggleShop(false) }, '✕'),
       ),
       h(
@@ -322,10 +322,27 @@ export class HopperHud {
         'div',
         { class: 'hop-row' },
         heartsEl(hs.hearts, hs.maxHearts),
-        h('span', { class: 'hop-dust', title: 'Stardust (banked at the end of the run)' }, `✨ ${hs.dust}`),
-        h('span', { class: 'hop-coins', title: 'Shop coins (spend them at rest stops)' }, `🪙 ${hs.coins}`),
-        hs.rerolls > 0 ? h('span', { class: 'hop-small', title: 'Rerolls left' }, `🎲 ${hs.rerolls}`) : null,
-        hs.secondWind ? h('span', { class: 'hop-small', title: 'Second Wind ready' }, '🔥') : null,
+        h(
+          'span',
+          { class: 'hop-chip hop-dust', title: 'Stardust (banked at the end of the run)' },
+          icon('dust', 16),
+          String(hs.dust),
+        ),
+        h(
+          'span',
+          { class: 'hop-chip hop-coins', title: 'Shop coins (spend them at rest stops)' },
+          icon('coin', 16),
+          String(hs.coins),
+        ),
+        hs.rerolls > 0
+          ? h(
+              'span',
+              { class: 'hop-chip hop-small', title: 'Rerolls left' },
+              icon('refresh', 15),
+              String(hs.rerolls),
+            )
+          : null,
+        hs.secondWind ? h('span', { class: 'hop-chip hop-small', title: 'Second Wind ready' }, '🔥') : null,
         hs.prestige > 0
           ? h(
               'span',

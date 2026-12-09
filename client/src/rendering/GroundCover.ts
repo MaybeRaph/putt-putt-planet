@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Theme } from '@ppp/shared';
 import { fbm, noise2, smoothstep } from './noise';
 import { addTranslucency } from './lighting';
+import { BREEZE } from './worldLight';
 
 /**
  * What lies on the ground round a hole. Every planet has its own grass (green, candy floss pink,
@@ -56,6 +57,10 @@ export const FRINGE = 0.62;
 
 /** Blades in one clump (one instance). */
 export const CLUMP = 3;
+
+/** Per-clump tints: sun-dried and lush. */
+const DRY = new THREE.Color(1.1, 1.02, 0.74);
+const LUSH = new THREE.Color(0.93, 1.0, 1.02);
 
 interface Grass {
   /** Blades at the full detail budget. */
@@ -202,15 +207,18 @@ export class GroundCover {
     if (blades <= 0) return;
     const geo = this.clump();
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // Contact shade and cloud shadows once a vertex: the blades are tiny and overlap many times.
+    mat.userData.worldLightPerVertex = true;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.time;
       // Gale holes: the blades lean downwind (world space, so undo each clump's own turn).
       shader.uniforms.uLean = { value: new THREE.Vector2(...(this.o.wind ?? [0, 0])) };
       shader.uniforms.uTipGlow = { value: look.glow };
+      shader.uniforms.uBreeze = { value: BREEZE.clone().normalize() };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uTime;\nuniform vec2 uLean;\nvarying float vTip;',
+          '#include <common>\nuniform float uTime;\nuniform vec2 uLean;\nuniform vec2 uBreeze;\nvarying float vTip;\nvarying float vWave;',
         )
         .replace(
           '#include <begin_vertex>',
@@ -225,16 +233,32 @@ export class GroundCover {
         float gust = sin(uTime * 1.6 + ip.x * 0.35 + ip.z * 0.22) * 0.5 + sin(uTime * 2.7 + ip.x * 1.3) * 0.25;
         transformed.x += gust * 0.18 * bend;
         transformed.z += cos(uTime * 1.2 + ip.z * 0.5) * 0.08 * bend;
+        vWave = 0.0;
         #ifdef USE_INSTANCING
+          // Waves of wind rolling across the field with the breeze (as in Ghost of Tsushima): the
+          // blades bow downwind and their lighter tips catch the sun as each wave passes.
+          float along = dot(ip.xz, uBreeze);
+          float across = dot(ip.xz, vec2(-uBreeze.y, uBreeze.x));
+          float wave = sin(along * 0.42 - uTime * 1.5 + sin(across * 0.23 + uTime * 0.21) * 1.7);
+          wave = smoothstep(0.2, 1.0, wave) * (0.6 + 0.4 * sin(across * 0.17 - uTime * 0.13));
+          vWave = wave;
           float push = (0.75 + 0.25 * sin(uTime * 5.0 - dot(ip.xz, uLean) * 2.0)) * bend * 0.55;
-          vec3 lean = vec3(uLean.x, 0.0, uLean.y) * push;
+          vec3 lean = vec3(uLean.x, 0.0, uLean.y) * push
+            + vec3(uBreeze.x, 0.0, uBreeze.y) * (wave * 0.5 * bend * length(instanceMatrix[1].xyz));
           // inverse of the instance rotation and scale
           transformed.x += dot(lean, instanceMatrix[0].xyz) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
           transformed.z += dot(lean, instanceMatrix[2].xyz) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz);
         #endif`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uTipGlow;\nvarying float vTip;')
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uTipGlow;\nvarying float vTip;\nvarying float vWave;',
+        )
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + vWave * vTip * 0.3;',
+        )
         .replace(
           '#include <emissivemap_fragment>',
           '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uTipGlow * vTip * vTip;',
@@ -261,7 +285,11 @@ export class GroundCover {
         sx: wide,
         sy: h,
         sz: wide,
-        color: new THREE.Color().setScalar(0.72 + fbm(x * 0.18, z * 0.18, 3, 77) * 0.45 + this.rand() * 0.12),
+        // Brightness in drifts, and clumps of sun-dried and lush blades (Ghost of Tsushima's
+        // clumping): no two patches of lawn quite the same green.
+        color: new THREE.Color()
+          .setScalar(0.72 + fbm(x * 0.18, z * 0.18, 3, 77) * 0.45 + this.rand() * 0.12)
+          .multiply(DRY.clone().lerp(LUSH, smoothstep(0.35, 0.7, fbm(x * 0.11 + 7, z * 0.11, 2, 19)))),
       };
     });
     this.tiled(geo, mat, items);

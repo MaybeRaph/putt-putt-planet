@@ -1,5 +1,6 @@
 import { h, clear, pulse } from './dom';
 import { audio } from '../audio/Audio';
+import { FocusNav, stagger } from './shell';
 
 /** DOM layers above the canvas: screens (menus), HUD, modal overlay, toasts. */
 export class UIRoot {
@@ -36,6 +37,12 @@ export class UIRoot {
       h('div', { class: 'readouts' }, this.fps, this.ping),
     );
     parent.appendChild(this.root);
+    // Keyboard and gamepad navigation for whichever menu is on top.
+    this.nav = new FocusNav(() =>
+      this.overlayOpen
+        ? this.overlayLayer
+        : ((this.screenLayer.querySelector(':scope > :not(.leaving)') as HTMLElement | null) ?? null),
+    );
     // UI click sounds for every button.
     this.root.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
@@ -44,6 +51,7 @@ export class UIRoot {
     });
   }
 
+  readonly nav: FocusNav;
   private leaveHooks: (() => void)[] = [];
 
   /** Run `fn` when the current screen is replaced (e.g. dispose a preview renderer). */
@@ -56,12 +64,21 @@ export class UIRoot {
       this.leaveHooks.forEach((f) => f());
       this.leaveHooks = [];
     }
-    const scroll = this.screenLayer.firstElementChild?.scrollTop ?? 0;
-    clear(this.screenLayer);
+    const live = this.screenLayer.querySelector(':scope > :not(.leaving)');
+    const scroll = live?.scrollTop ?? 0;
+    if (animate && live) {
+      // The old screen fades out underneath while the new one comes in.
+      this.screenLayer.querySelectorAll(':scope > .leaving').forEach((x) => x.remove());
+      live.classList.add('leaving');
+      live.setAttribute('inert', '');
+      setTimeout(() => live.remove(), 220);
+    } else clear(this.screenLayer);
     if (el) {
       this.screenLayer.append(el);
-      if (animate) pulse(el, 'enter');
-      else el.scrollTop = scroll;
+      if (animate) {
+        pulse(el, 'enter');
+        stagger(el);
+      } else el.scrollTop = scroll;
     }
   }
 
@@ -71,6 +88,7 @@ export class UIRoot {
     if (el) {
       this.overlayLayer.append(el);
       pulse(el, 'enter');
+      stagger(el);
     }
   }
 

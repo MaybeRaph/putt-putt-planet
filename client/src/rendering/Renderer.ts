@@ -9,6 +9,7 @@ import { SKY, SKY_FRAG, SKY_VERT } from './sky';
 import { GOLDEN, liveSun, sunAt } from './lighting';
 import { GodRaysPass } from './GodRays';
 import { CompositePass, FinishPass, GlowPass } from './post';
+import { BREEZE, bakeGround, worldLight } from './worldLight';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** Anti-aliasing setting: the preset's own choice, or a fixed method. */
@@ -54,6 +55,8 @@ interface Tier {
   /** Light shafts: march steps per pixel (0 = off) and the resolution scale they run at. */
   rays: number;
   rayScale: number;
+  /** Height-map contact shade and cloud shadows (see worldLight.ts). */
+  world: boolean;
 }
 
 /**
@@ -87,6 +90,7 @@ export const TIERS: Record<Quality, Tier> = {
     skyDetail: 3,
     rays: 0,
     rayScale: 0.5,
+    world: false,
   },
   medium: {
     dpr: 1.5,
@@ -104,6 +108,7 @@ export const TIERS: Record<Quality, Tier> = {
     skyDetail: 4,
     rays: 12,
     rayScale: 0.35,
+    world: true,
   },
   high: {
     dpr: 1.5,
@@ -121,6 +126,7 @@ export const TIERS: Record<Quality, Tier> = {
     skyDetail: 5,
     rays: 16,
     rayScale: 0.4,
+    world: true,
   },
   ultra: {
     dpr: 2,
@@ -138,6 +144,7 @@ export const TIERS: Record<Quality, Tier> = {
     skyDetail: 6,
     rays: 20,
     rayScale: 0.45,
+    world: true,
   },
 };
 
@@ -185,6 +192,10 @@ export class Renderer {
   private lastTheme: Theme | null = null;
   /** Direction towards the sun (per world; drives the sky and the shadows). */
   private readonly sunDir = new THREE.Vector3(0.55, 0.75, 0.38).normalize();
+  /** The ground has been baked for the hole on show (see bakeGround). */
+  private grounded = false;
+  /** How far the drifting clouds have moved (metres). */
+  private readonly cloudDrift = new THREE.Vector2();
 
   constructor(container: HTMLElement) {
     this.gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -420,6 +431,7 @@ export class Renderer {
     this.hemi.groundColor.set(theme.ground).lerp(new THREE.Color(look.bounce), 0.6);
     this.hemi.intensity = look.fill;
     this.scene.environmentIntensity = look.env;
+    worldLight.cloudAmount.value = dense ? 0 : look.clouds;
     this.configureRays();
     this.ambience.applyTheme(theme);
     this.buildEnvironment();
@@ -460,6 +472,21 @@ export class Renderer {
     cam.updateProjectionMatrix();
   }
 
+  /**
+   * Bakes the contact shade round a freshly built hole (or its rebuilt scenery) and adds the
+   * world-lighting extras to its materials. Cheap (a few small draws), once per hole.
+   */
+  bakeGround(root: THREE.Object3D, min: THREE.Vector3, max: THREE.Vector3): void {
+    if (this.contextLost) return;
+    try {
+      bakeGround(this.gl, root, min, max);
+      this.grounded = true;
+    } catch (e) {
+      console.warn('[render] ground bake failed', e);
+      this.grounded = false;
+    }
+  }
+
   /** Lowest point of the current hole: the light-shaft haze lies on it. */
   private groundY = 0;
 
@@ -470,6 +497,8 @@ export class Renderer {
     this.sun.target.position.copy(this.shadowCenter);
     this.skyMat.uniforms.uSunDir.value.copy(dir);
     liveSun.copy(dir);
+    const up = Math.max(0.15, dir.y);
+    worldLight.sunSlope.value.set(dir.x / up, dir.z / up);
   }
 
   /** Per-world light-shaft colour and strength (none in space or in thick fog). */
@@ -547,6 +576,9 @@ export class Renderer {
       this.aimSun();
     }
     tickNature(this.time);
+    // Clouds drift with the moving sun (both stay put when it is switched off).
+    if (this.dynamicSun) this.cloudDrift.addScaledVector(BREEZE, dt);
+    worldLight.cloudOffset.value.copy(this.cloudDrift).multiplyScalar(-worldLight.cloudScale.value);
     this.frame = (this.frame + 1) % 100000;
     if (this.finish) this.finish.uniforms.uTime.value = this.frame;
     this.sky.position.copy(this.camera.position);
@@ -563,7 +595,13 @@ export class Renderer {
       // and jagged. Always start the frame from the multisampled buffer.
       const c = this.composer;
       if (c.readBuffer !== c.renderTarget2) c.swapBuffers();
-      c.render();
+      worldLight.on.value = this.grounded && TIERS[this.quality].world ? 1 : 0;
+      try {
+        c.render();
+      } finally {
+        // Off again for the menus' own little renderers, which share some materials.
+        worldLight.on.value = 0;
+      }
     } else this.gl.render(this.scene, this.camera);
   }
 }

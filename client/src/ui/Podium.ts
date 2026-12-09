@@ -1,17 +1,24 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PHYSICS } from '@ppp/shared';
 import { BallView } from '../rendering/BallView';
 import { Particles } from '../rendering/Particles';
-import { flat } from '../rendering/materials';
+import { FloatingIsland, stageLights } from '../rendering/FloatingIsland';
+import { smoothstep } from '../rendering/noise';
 import { h } from './dom';
 import { podiumLayout, stackTags, type PodiumLayout, type Standings } from './standings';
 
 const R = PHYSICS.ballRadius;
 const CONFETTI = ['#ff5fa2', '#ffd23f', '#34c3ff', '#6ad04a', '#8a5cff', '#ffffff'];
 
+const INK = new THREE.Color('#2a1f5c');
+/** How deep the steps are, front to back. */
+const STEP_D = 0.44;
+
 /**
  * The results podium: everyone's own ball (skin and hat) where they finished, the winners
- * celebrating. Owns its own transparent canvas, like the menu island; dispose() frees it.
+ * celebrating, on glossy steps on a little grassy island. Owns its own transparent canvas,
+ * like the menu island; dispose() frees it.
  */
 export class Podium {
   readonly canvas: HTMLCanvasElement;
@@ -24,6 +31,9 @@ export class Podium {
   private readonly balls: { view: BallView; winner: boolean; next: number }[] = [];
   private readonly particles = new Particles();
   private readonly textures: THREE.Texture[] = [];
+  private readonly owned: { dispose(): void }[] = [];
+  private readonly island: FloatingIsland;
+  private readonly lights: { dispose(): void };
   private readonly ro: ResizeObserver;
   private raf = 0;
   private t = 0;
@@ -33,6 +43,7 @@ export class Podium {
   constructor(
     standings: Standings,
     private readonly calm: boolean,
+    detail = 1,
   ) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'podium-canvas';
@@ -42,33 +53,43 @@ export class Podium {
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.1;
-    this.scene.add(new THREE.HemisphereLight(0xfff6e8, 0x7a9a6a, 1.7));
-    const sun = new THREE.DirectionalLight(0xfff0d6, 2.4);
-    sun.position.set(1.4, 3, 2.4);
-    this.scene.add(sun);
-
     this.layout = podiumLayout(standings);
-    const wide = this.layout.halfWidth + 0.28;
-    const turf = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.02, 0.08, 20), flat('#6ad04a'));
-    turf.scale.set(wide, 1, 0.5);
-    turf.position.y = -0.04;
-    const dirt = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.55, 0.18, 20), flat('#b9773f'));
-    dirt.scale.set(wide, 1, 0.5);
-    dirt.position.y = -0.17;
-    this.scene.add(turf, dirt, this.particles.points);
+    this.lights = stageLights(this.scene, this.gl, this.layout.halfWidth + 0.5);
+    this.scene.add(this.particles.points);
 
-    for (const s of this.layout.steps) {
-      const block = new THREE.Mesh(new THREE.BoxGeometry(s.w - 0.03, s.h, 0.42), flat(s.color));
-      block.position.set(s.x, s.h / 2, 0);
-      this.scene.add(block);
-      if (s.place === null) continue;
-      const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.2, 0.2),
-        new THREE.MeshBasicMaterial({ map: this.numeral(s.place), transparent: true, toneMapped: false }),
-      );
-      face.position.set(s.x, Math.max(0.11, s.h / 2), 0.212);
-      this.scene.add(face);
-    }
+    // The island: grass everywhere but under the steps, mown short round them and under any
+    // ball standing on the lawn.
+    const { steps, spots } = this.layout;
+    const growth = (x: number, z: number): number => {
+      let g = 1;
+      for (const st of steps) {
+        const qx = Math.abs(x - st.x) - st.w / 2,
+          qz = Math.abs(z) - STEP_D / 2 - 0.02;
+        const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
+        g = Math.min(g, d < 0 ? 0 : 0.22 + 0.78 * smoothstep(0.01, 0.15, d));
+      }
+      for (const sp of spots)
+        if (sp.y === 0)
+          g = Math.min(
+            g,
+            0.3 + 0.7 * smoothstep(0.1 * sp.size, 0.28 * sp.size, Math.hypot(x - sp.x, z - sp.z)),
+          );
+      return g;
+    };
+    const rx = this.layout.halfWidth + 0.24,
+      rz = 0.52;
+    this.island = new FloatingIsland({
+      rx,
+      rz,
+      depth: 0.62,
+      seed: 11,
+      blades: Math.round(18000 * Math.PI * rx * rz),
+      flowers: Math.round(45 * Math.PI * rx * rz),
+      detail,
+      growth,
+    });
+    this.scene.add(this.island.group);
+    for (const st of steps) this.step(st);
 
     this.tags = standings.list.map((who, i) => {
       const spot = this.layout.spots[i];
@@ -110,18 +131,92 @@ export class Podium {
     this.loop();
   }
 
-  private numeral(n: number): THREE.Texture {
+  /** One glossy step: a dark foot, the coloured block, a pale cap and a medallion on the front. */
+  private step(st: PodiumLayout['steps'][number]): void {
+    // A touch deeper than the flat colour: the clearcoat and the room reflection lighten it.
+    const color = new THREE.Color(st.color).offsetHSL(0, 0.14, -0.1);
+    const gloss = (c: THREE.Color, rough = 0.42) => {
+      const m = new THREE.MeshPhysicalMaterial({
+        color: c,
+        roughness: rough,
+        clearcoat: 0.6,
+        clearcoatRoughness: 0.3,
+      });
+      this.owned.push(m);
+      return m;
+    };
+    const part = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number, z = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(st.x, y, z);
+      m.castShadow = m.receiveShadow = true;
+      this.scene.add(m);
+      this.owned.push(geo);
+      return m;
+    };
+    const w = st.w - 0.035;
+    const h = Math.max(0.05, st.h);
+    part(
+      new RoundedBoxGeometry(w + 0.02, 0.045, STEP_D + 0.03, 3, 0.016),
+      gloss(color.clone().lerp(INK, 0.45), 0.5),
+      0.0225,
+    );
+    part(new RoundedBoxGeometry(w, h - 0.03, STEP_D, 4, 0.03), gloss(color), (h - 0.03) / 2);
+    part(
+      new RoundedBoxGeometry(w + 0.03, 0.036, STEP_D + 0.03, 3, 0.014),
+      gloss(color.clone().lerp(new THREE.Color('#fff8ea'), 0.55), 0.3),
+      h - 0.018,
+    );
+    if (h < 0.14) return;
+    // The medallion: a cream disc in a gold ring with the place (or a star) on it.
+    const r = Math.min(0.095, h * 0.3, w * 0.2);
+    const y = Math.max(r + 0.06, (h - 0.03) / 2);
+    const front = STEP_D / 2;
+    const disc = part(
+      new THREE.CylinderGeometry(r, r, 0.016, 40),
+      gloss(new THREE.Color('#fff8ea'), 0.4),
+      y,
+      front,
+    );
+    disc.rotation.x = Math.PI / 2;
+    const gold = new THREE.MeshStandardMaterial({ color: '#ffb400', metalness: 0.65, roughness: 0.28 });
+    this.owned.push(gold);
+    part(new THREE.TorusGeometry(r, r * 0.14, 10, 40), gold, y, front + 0.008);
+    const face = part(
+      new THREE.PlaneGeometry(r * 1.7, r * 1.7),
+      new THREE.MeshBasicMaterial({ map: this.numeral(st.place), transparent: true, toneMapped: false }),
+      y,
+      front + 0.0095,
+    );
+    face.castShadow = false;
+    this.owned.push(face.material as THREE.Material);
+  }
+
+  /** The place in big outlined digits, or a star when there are no places. */
+  private numeral(n: number | null): THREE.Texture {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const x = c.getContext('2d')!;
-    x.font = "100px 'Lilita One', 'Baloo 2', sans-serif";
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
+    x.lineJoin = 'round';
     x.lineWidth = 14;
     x.strokeStyle = '#2a1f5c';
-    x.strokeText(String(n), 64, 68);
-    x.fillStyle = '#fff8ea';
-    x.fillText(String(n), 64, 68);
+    x.fillStyle = n === 1 || n === null ? '#ffc83d' : '#fff8ea';
+    if (n === null) {
+      x.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5,
+          r = i % 2 ? 22 : 50;
+        x.lineTo(64 + Math.cos(a) * r, 66 + Math.sin(a) * r);
+      }
+      x.closePath();
+      x.stroke();
+      x.fill();
+    } else {
+      x.font = "100px 'Lilita One', 'Baloo 2', sans-serif";
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.strokeText(String(n), 64, 70);
+      x.fillText(String(n), 64, 70);
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.textures.push(tex);
@@ -138,11 +233,12 @@ export class Podium {
     const heights = this.layout.spots.map(
       (s, i) => s.y + (this.balls[i].winner && !this.calm ? 0.72 : 0.5) * s.size,
     );
-    // Frame just what is on this stage: from under the turf to the highest name tag.
+    // Frame just what is on this stage: from the island's underside (its front edge sits lower
+    // on screen, as the camera looks down a little) to the highest name tag.
     const top = Math.max(...heights) + 0.22;
-    const mid = (top - 0.26) / 2;
+    const mid = (top - 0.8) / 2;
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const dist = Math.max((top - mid) / tan, (this.layout.halfWidth + 0.15) / (tan * this.camera.aspect));
+    const dist = Math.max((top - mid) / tan, (this.layout.halfWidth + 0.42) / (tan * this.camera.aspect));
     this.camera.position.set(0, mid + Math.sin(0.2) * dist, Math.cos(0.2) * dist);
     this.camera.lookAt(0, mid, 0);
     this.camera.updateProjectionMatrix();
@@ -189,6 +285,7 @@ export class Podium {
       }
       b.view.update(new THREE.Vector3(0, R, 0), new THREE.Vector3(), dt, false, this.calm);
     }
+    this.island.update(this.calm ? 0 : this.t);
     this.particles.update(dt);
     this.gl.render(this.scene, this.camera);
   }
@@ -199,12 +296,9 @@ export class Podium {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     for (const b of this.balls) b.view.dispose();
-    for (const o of this.scene.children) {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) continue;
-      m.geometry.dispose();
-      if ((m.material as THREE.MeshBasicMaterial).map) (m.material as THREE.Material).dispose();
-    }
+    this.island.dispose();
+    this.lights.dispose();
+    for (const o of this.owned) o.dispose();
     for (const t of this.textures) t.dispose();
     this.particles.points.geometry.dispose();
     (this.particles.points.material as THREE.Material).dispose();

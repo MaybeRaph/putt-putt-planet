@@ -52,6 +52,9 @@ import type { LocalHost } from '../net/LocalHost';
 import { LINK_QUIET_MS } from '../net/NetClient';
 import { casesScreen, casesToOpen, skinSwatch } from './cases';
 import { APP_VERSION } from '../version';
+import { keycap, promptBar, setActiveTab, stagger, topBar, walletItem, type TabSpec } from './shell';
+import { icon } from './icons';
+import { ISLAND_DETAIL } from '../rendering/FloatingIsland';
 
 const WORLD_EMOJI: Record<string, string> = {
   meadow: '🌻',
@@ -69,21 +72,13 @@ export class Screens {
     return this.game.profile.profile;
   }
 
-  private header(title: string, back?: () => void): HTMLElement {
-    return h(
-      'div',
-      { class: 'screen-header' },
-      back
-        ? h(
-            'button',
-            { class: 'btn back', onclick: back, 'aria-label': 'Back' },
-            h('span', { class: 'back-arrow' }, '◀'),
-            h('span', { class: 'back-label' }, 'Back'),
-          )
-        : null,
-      h('h2', {}, h('span', {}, title)),
-      this.profileChip(),
-    );
+  /** The shared top bar: back, title, optional category tabs, wallet and player card. */
+  private header(
+    title: string,
+    back?: () => void,
+    tabs?: { tabs: TabSpec[]; tab: string; onTab: (id: string) => void },
+  ): HTMLElement {
+    return topBar({ title, back, ...tabs, right: this.profileChip() });
   }
 
   profileChip(): HTMLElement {
@@ -91,27 +86,32 @@ export class Screens {
     const need = xpToNext(p.level);
     return h(
       'div',
-      { class: 'profile-chip', title: `Level ${p.level} · ${p.xp}/${need} XP` },
-      h('div', { class: 'lvl' }, h('span', {}, String(p.level))),
+      { class: 'player-chip' },
       h(
         'div',
-        { class: 'pc-body' },
-        h('div', { class: 'pc-name' }, p.name),
-        h('div', { class: 'xpbar' }, h('i', { style: `width:${(p.xp / need) * 100}%` })),
+        { class: 'wallet' },
+        walletItem('coin', p.coins, 'Coins: picked up on the courses, spent in the Locker'),
+        walletItem(
+          'dust',
+          dustBalance(p.hopper),
+          'Stardust: earned on Planet Hopper runs, spent in the Clubhouse and on case keys',
+        ),
+        walletItem('star', starsTotal(p), 'Stars earned on the courses'),
       ),
       h(
         'div',
-        { class: 'pc-stats' },
-        h('span', { class: 'pc-coins' }, `🪙 ${p.coins}`),
+        { class: 'pcard', title: `Level ${p.level} · ${p.xp}/${need} XP` },
         h(
-          'span',
-          {
-            class: 'pc-dust',
-            title: 'Stardust: earned on Planet Hopper runs, spent in the Clubhouse and on case keys',
-          },
-          `✨ ${dustBalance(p.hopper)}`,
+          'div',
+          { class: 'pcard-lvl', style: `--xp:${Math.round((p.xp / need) * 100)}` },
+          h('span', {}, String(p.level)),
         ),
-        h('span', { class: 'pc-stars' }, `⭐ ${starsTotal(p)}`),
+        h(
+          'div',
+          { class: 'pcard-body' },
+          h('div', { class: 'pcard-name' }, p.name),
+          h('div', { class: 'pcard-sub' }, `${p.xp} / ${need} XP`),
+        ),
       ),
     );
   }
@@ -127,11 +127,14 @@ export class Screens {
     const g = this.game;
     // The island is the menu: your ball in the middle, and a place for everywhere you can go.
     const p = this.p;
-    const hero = new MenuHero({
-      cases: casesToOpen(g),
-      dailyWaiting: !(p.daily.date === dateKey() && p.daily.best !== null),
-      trophies: COURSES.filter((c) => p.stars[c.id]?.[0]).length,
-    });
+    const hero = new MenuHero(
+      {
+        cases: casesToOpen(g),
+        dailyWaiting: !(p.daily.date === dateKey() && p.daily.best !== null),
+        trophies: COURSES.filter((c) => p.stars[c.id]?.[0]).length,
+      },
+      ISLAND_DETAIL[g.settings.quality],
+    );
     hero.reducedMotion = g.settings.reducedMotion;
     hero.setLoadout(g.profile.loadout());
     hero.onPoke = () => audio.emote();
@@ -147,7 +150,7 @@ export class Screens {
     hero.onOpen = (id) => places[id]();
     const el = h(
       'div',
-      { class: 'screen main-menu' },
+      { class: 'screen main-menu', 'data-nav': 'own' },
       h(
         'div',
         { class: 'mm-top' },
@@ -260,10 +263,10 @@ export class Screens {
       const par = c.holes.reduce((a, x) => a + x.par, 0);
       const gate = WORLD_GATES[c.world];
       clear(card);
-      card.className = `map-card panel ${w.unlocked ? '' : 'locked'}`;
+      card.className = `map-card card2 ${w.unlocked ? '' : 'locked'}`;
       card.style.setProperty('--world', c.theme.floorA);
       card.append(
-        h('div', { class: 'mc-badge' }, w.unlocked ? w.emoji : '🔒'),
+        h('div', { class: 'mc-badge' }, w.unlocked ? w.emoji : icon('lock', 36)),
         h(
           'div',
           { class: 'mc-info' },
@@ -273,22 +276,23 @@ export class Screens {
           h(
             'div',
             { class: 'mc-meta' },
-            h('span', {}, `${c.holes.length} holes`),
-            h('span', {}, `Par ${par}`),
-            p.best[c.id] ? h('span', {}, `Best ${p.best[c.id]}`) : null,
+            h('span', {}, icon('flag', 15), `${c.holes.length} holes`),
+            h('span', {}, icon('club', 15), `Par ${par}`),
+            p.best[c.id] ? h('span', {}, icon('trophy', 15), `Best ${p.best[c.id]}`) : null,
           ),
           w.unlocked
             ? h(
                 'div',
                 { class: 'mc-stars' },
                 ...['Complete', 'Par or better', 'All gems & golden ball'].map((label, j) =>
-                  h('span', { class: w.stars[j] ? 'on' : '' }, h('i', {}, '★'), label),
+                  h('span', { class: w.stars[j] ? 'on' : '' }, icon('star', 22), label),
                 ),
               )
             : h(
                 'div',
                 { class: 'mc-lock' },
-                `🔒 Reach level ${gate.level} or earn ${gate.stars} ⭐ to unlock`,
+                icon('lock', 16),
+                `Reach level ${gate.level} or earn ${gate.stars} stars to unlock`,
               ),
         ),
         h(
@@ -305,7 +309,7 @@ export class Screens {
                 disabled: sel === 0,
                 onclick: () => pick(sel - 1),
               },
-              '◀',
+              icon('left', 20),
             ),
             h(
               'button',
@@ -315,13 +319,13 @@ export class Screens {
                 disabled: sel === worlds.length - 1,
                 onclick: () => pick(sel + 1),
               },
-              '▶',
+              icon('right', 20),
             ),
           ),
           h(
             'button',
             { class: 'btn primary big mc-play', disabled: !w.unlocked, onclick: () => play(sel) },
-            w.unlocked ? '▶ Play' : 'Locked',
+            w.unlocked ? [icon('play', 22), 'Play', keycap('select')] : [icon('lock', 20), 'Locked'],
           ),
         ),
       );
@@ -342,6 +346,7 @@ export class Screens {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') pick(sel + 1);
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') pick(sel - 1);
+      else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) return play(sel);
       else return;
       e.preventDefault();
       map.reveal();
@@ -349,10 +354,15 @@ export class Screens {
     g.ui.showScreen(
       h(
         'div',
-        { class: 'screen map-screen' },
+        { class: 'screen map-screen', 'data-nav': 'own' },
         this.header(title, () => this.mainMenu()),
         h('div', { class: 'map-wrap' }, map.el),
         card,
+        promptBar([
+          ['adjust', 'Choose world'],
+          ['select', 'Play'],
+          ['back', 'Back'],
+        ]),
       ),
     );
     map.relayout();
@@ -384,80 +394,128 @@ export class Screens {
         : g.ui.toast('Room codes have 6 characters', 'bad');
     code.addEventListener('keydown', (e) => e.key === 'Enter' && join());
     const lan = !!window.pppNative?.startLanServer;
+    // One row per way in: icon, what it does, and its buttons.
+    const option = (ic: string, title: string, text: string, ...actions: (HTMLElement | null)[]) =>
+      h(
+        'div',
+        { class: 'mp2-opt' },
+        h('div', { class: 'mp2-ico' }, icon(ic, 30)),
+        h('div', { class: 'mp2-txt' }, h('b', {}, title), h('p', {}, text)),
+        h('div', { class: 'mp2-act' }, ...actions),
+      );
+    const modeIcon = { relay: 'people', parallel: 'flag', versus: 'trophy', hopper: 'sparkle' };
     g.ui.showScreen(
       h(
         'div',
-        { class: 'screen' },
+        { class: 'screen mp2' },
         this.header('Play with Friends', () => this.mainMenu()),
-        h('h3', { class: 'section-title' }, '🔗 Direct connection — no server needed'),
         h(
           'div',
-          { class: 'mp-grid' },
+          { class: 'mp2-body' },
           h(
-            'div',
-            { class: 'panel mp-card' },
-            h('h3', {}, '🏠 Host a direct game'),
+            'section',
+            { class: 'mp2-col card2 direct' },
             h(
-              'p',
-              { class: 'muted' },
-              'The game runs on your device. Send each friend an invite code (up to 5 friends), they send back a reply code. Works across the internet and on the same Wi-Fi.',
+              'div',
+              { class: 'mp2-head' },
+              h('span', { class: 'mp2-tag' }, icon('link', 20), 'Direct'),
+              h(
+                'span',
+                { class: 'mp2-sub' },
+                'No server needed. Works across the internet and on the same Wi-Fi.',
+              ),
             ),
-            h('button', { class: 'btn primary big', onclick: () => void g.hostDirect() }, 'Host direct game'),
+            h(
+              'div',
+              { class: 'mp2-opts', 'data-stagger': '' },
+              option(
+                'home',
+                'Host a direct game',
+                'The game runs on your device. Send each friend an invite code (up to 5 friends), they send back a reply code.',
+                h(
+                  'button',
+                  { class: 'btn primary big', 'data-autofocus': '', onclick: () => void g.hostDirect() },
+                  'Host game',
+                ),
+              ),
+              option(
+                'mail',
+                'Join with an invite code',
+                'Paste the invite code your host sent you.',
+                h('button', { class: 'btn big', onclick: () => this.joinDirect() }, 'Enter code'),
+              ),
+              option(
+                'wifi',
+                'Local network',
+                lan
+                  ? "Host on this computer's network, or join a host by its address."
+                  : "Join a friend's desktop game by its network address.",
+                lan ? h('button', { class: 'btn', onclick: () => void g.hostLan() }, 'Host') : null,
+                h('button', { class: 'btn', onclick: () => this.joinAddress() }, 'Join by address'),
+              ),
+            ),
           ),
           h(
-            'div',
-            { class: 'panel mp-card' },
-            h('h3', {}, '📨 Join with an invite code'),
-            h('p', { class: 'muted' }, 'Paste the invite code your host sent you.'),
-            h('button', { class: 'btn primary big', onclick: () => this.joinDirect() }, 'Enter invite code'),
-          ),
-          h(
-            'div',
-            { class: 'panel mp-card' },
-            h('h3', {}, '📡 Local network'),
+            'section',
+            { class: 'mp2-col card2 online' },
             h(
-              'p',
-              { class: 'muted' },
-              lan
-                ? "Host on this computer's network, or join a host by its address."
-                : "Join a friend's desktop game by its network address.",
+              'div',
+              { class: 'mp2-head' },
+              h('span', { class: 'mp2-tag' }, icon('globe', 20), 'Online'),
+              h('span', { class: 'mp2-sub' }, 'Uses the online game server.'),
             ),
-            lan
-              ? h('button', { class: 'btn big', onclick: () => void g.hostLan() }, 'Host on local network')
-              : null,
-            h('button', { class: 'btn', onclick: () => this.joinAddress() }, 'Join by address'),
+            h(
+              'div',
+              { class: 'mp2-opts', 'data-stagger': '' },
+              option(
+                'plus',
+                'Create a room',
+                'Share the 6-letter code with up to 5 friends.',
+                h('button', { class: 'btn big', onclick: () => void g.createRoom() }, 'Create room'),
+              ),
+              h(
+                'div',
+                { class: 'mp2-opt mp2-join' },
+                h('div', { class: 'mp2-ico' }, icon('key', 30)),
+                h(
+                  'div',
+                  { class: 'mp2-txt' },
+                  h('b', {}, 'Join a room'),
+                  h('p', {}, 'Enter the room code your friend gave you.'),
+                ),
+                h(
+                  'div',
+                  { class: 'mp2-code' },
+                  code,
+                  h('button', { class: 'btn primary big', onclick: join }, 'Join'),
+                ),
+              ),
+            ),
           ),
         ),
-        h('h3', { class: 'section-title' }, '🌍 Online server'),
         h(
-          'div',
-          { class: 'mp-grid' },
+          'section',
+          { class: 'mp2-modes' },
+          h('h3', { class: 'mp2-modes-title' }, 'Game modes'),
           h(
             'div',
-            { class: 'panel mp-card' },
-            h('h3', {}, '🏠 Create a room'),
-            h(
-              'p',
-              { class: 'muted' },
-              'Uses the online game server. Share the 6-letter code with up to 5 friends.',
+            { class: 'mp2-mode-row', 'data-stagger': '' },
+            ...(['relay', 'parallel', 'versus', 'hopper'] as const).map((m) =>
+              h(
+                'div',
+                { class: `mp2-mode m-${m}` },
+                h('div', { class: 'mp2-mode-ico' }, icon(modeIcon[m], 26)),
+                h('b', {}, MODE_INFO[m].label),
+                h('p', {}, MODE_INFO[m].desc),
+              ),
             ),
-            h('button', { class: 'btn big', onclick: () => void g.createRoom() }, 'Create room'),
-          ),
-          h(
-            'div',
-            { class: 'panel mp-card' },
-            h('h3', {}, '🔑 Join a room'),
-            h('p', { class: 'muted' }, 'Enter the room code your friend gave you.'),
-            h('div', { class: 'row' }, code, h('button', { class: 'btn primary', onclick: join }, 'Join')),
           ),
         ),
-        h(
-          'div',
-          { class: 'panel mp-modes' },
-          ...(['relay', 'parallel', 'versus', 'hopper'] as const).map((m) =>
-            h('div', {}, h('b', {}, MODE_INFO[m].label), ' — ', MODE_INFO[m].desc),
-          ),
-        ),
+        promptBar([
+          ['move', 'Move'],
+          ['select', 'Select'],
+          ['back', 'Back'],
+        ]),
       ),
     );
   }
@@ -941,54 +999,74 @@ export class Screens {
     const link = `${location.origin}${location.pathname}?join=${room.code}`;
     const players = h(
       'div',
-      { class: 'lobby-players' },
+      { class: 'lb-players' },
       ...room.players.map((p) => {
         const ball = COSMETIC_BY_ID.get(p.loadout.ball ?? '');
         const hat = COSMETIC_BY_ID.get(p.loadout.hat ?? '');
+        const host = p.id === room.hostId;
+        const ready = host || p.ready;
         return h(
           'div',
-          { class: `lp ${p.connected ? '' : 'dc'} ${p.id === me ? 'me' : ''}` },
-          h('i', { class: 'swatch big', style: `background:${ball?.color ?? '#fff'}` }),
+          { class: `lb-p ${p.connected ? '' : 'dc'} ${p.id === me ? 'me' : ''} ${ready ? 'ready' : ''}` },
           h(
             'div',
-            { class: 'lp-name' },
-            p.id === room.hostId ? '👑 ' : '',
-            p.name,
-            h('small', {}, ` Lv ${p.level}${hat && hat.id !== 'hat.none' ? ` · ${hat.name}` : ''}`),
+            { class: 'lb-ball' },
+            ball ? skinSwatch(ball, 44) : h('i', { class: 'swatch big' }),
+            host ? h('span', { class: 'lb-crown', title: 'Host' }, icon('crown', 14)) : null,
           ),
-          h('div', { class: 'lp-ping' }, p.connected ? `${p.ping} ms` : 'reconnecting…'),
           h(
             'div',
-            { class: `lp-ready ${p.ready || p.id === room.hostId ? 'on' : ''}` },
-            p.id === room.hostId ? 'Host' : p.ready ? 'Ready ✓' : 'Not ready',
+            { class: 'lb-name' },
+            h('b', {}, p.name),
+            h('small', {}, `Lv ${p.level}${hat && hat.id !== 'hat.none' ? ` · ${hat.name}` : ''}`),
+          ),
+          h(
+            'span',
+            { class: 'lb-ping' },
+            icon('wifi', 13),
+            h('span', { class: 'lp-ping' }, p.connected ? `${p.ping} ms` : 'reconnecting…'),
+          ),
+          h(
+            'div',
+            { class: `lb-ready ${ready ? 'on' : ''}` },
+            host ? 'Host' : p.ready ? [icon('check', 14), 'Ready'] : 'Not ready',
           ),
           // Host only, and never on the host's own card.
           isHost && p.id !== me
             ? h(
                 'button',
                 {
-                  class: 'btn small danger lp-kick',
+                  class: 'lb-kick',
                   title: `Remove ${p.name} from the game`,
+                  'aria-label': `Remove ${p.name}`,
                   onclick: () => this.confirmKick(p.id, p.name),
                 },
-                '✕ Remove',
+                icon('close', 14),
               )
             : null,
         );
       }),
       ...Array.from({ length: RULES.maxPlayers - room.players.length }, () =>
-        h('div', { class: 'lp empty' }, 'Waiting for a friend…'),
+        h(
+          'div',
+          { class: 'lb-p empty' },
+          h('div', { class: 'lb-ball' }, icon('plus', 18)),
+          h('span', {}, 'Waiting for a friend…'),
+        ),
       ),
     );
     const hopper = room.mode === 'hopper';
+    const MODE_ICON = { relay: 'refresh', parallel: 'people', versus: 'trophy', hopper: 'globe' } as const;
     const modeBtns = (['relay', 'parallel', 'versus', 'hopper'] as const).map((m) =>
       h(
         'button',
         {
-          class: `btn mode ${room.mode === m ? 'selected' : ''}`,
+          class: `lb-mode ${room.mode === m ? 'on' : ''}`,
           disabled: !isHost,
+          title: MODE_INFO[m].desc,
           onclick: () => g.net.send({ t: 'configure', courseId: room.courseId, mode: m, chaos: room.chaos }),
         },
+        h('span', { class: 'lb-mode-ic' }, icon(MODE_ICON[m], 20)),
         h('b', {}, MODE_INFO[m].label),
         h('small', {}, MODE_INFO[m].desc),
       ),
@@ -996,6 +1074,7 @@ export class Screens {
     const courseSel = h(
       'select',
       {
+        class: 'lb-select',
         disabled: !isHost,
         onchange: (e: Event) =>
           g.net.send({
@@ -1015,8 +1094,13 @@ export class Screens {
     );
     const chaos = h(
       'label',
-      { class: 'setting' },
-      h('span', {}, '💥 Chaos mode (balls collide)'),
+      { class: `lb-switch ${!isHost || room.mode === 'relay' ? 'off' : ''}` },
+      h(
+        'span',
+        { class: 'lb-switch-text' },
+        icon('bounce', 18),
+        h('span', {}, h('b', {}, 'Chaos mode'), h('small', {}, 'Balls bump into each other')),
+      ),
       h('input', {
         type: 'checkbox',
         checked: room.chaos,
@@ -1032,6 +1116,14 @@ export class Screens {
     );
     const allReady = room.players.every((p) => p.id === room.hostId || p.ready || !p.connected);
     const refresh = !!g.ui.screenLayer.querySelector('.screen.lobby');
+    const copy = () =>
+      void navigator.clipboard?.writeText(link).then(
+        () => g.ui.toast('Invite link copied!', 'good'),
+        () => g.ui.toast(link),
+      );
+    const readyLabel = (ready: boolean) =>
+      ready ? [icon('close', 20), 'Not ready'] : [icon('check', 22), 'Ready!'];
+    const par = course.holes.reduce((a, x) => a + x.par, 0);
     const dock = h(
       'div',
       {
@@ -1044,52 +1136,74 @@ export class Screens {
         ? this.invitePanel(g.localHost)
         : h(
             'div',
-            { class: 'room-code panel' },
+            { class: 'lb-code card2' },
             h(
               'div',
-              { class: 'muted' },
-              g.lanAddresses.length ? 'Local network game — friends use "Join by address"' : 'Room code',
+              { class: 'lb-label' },
+              g.lanAddresses.length
+                ? 'Local network game'
+                : g.net.kind === 'peer'
+                  ? 'Direct game'
+                  : 'Room code',
             ),
-            h('div', { class: 'code' }, room.code),
+            h(
+              'div',
+              { class: 'lb-tiles', 'aria-label': `Room code ${room.code}` },
+              ...[...room.code].map((ch, i) => h('span', { style: `--i:${i}` }, ch)),
+            ),
             g.lanAddresses.length
-              ? h('div', { class: 'lan-addr' }, 'Address: ', h('b', {}, g.lanAddresses.join('  or  ')))
+              ? h(
+                  'div',
+                  { class: 'lb-lan' },
+                  'Friends choose "Join by address" and type ',
+                  h('b', {}, g.lanAddresses.join('  or  ')),
+                )
               : g.net.kind === 'peer'
-                ? h('div', { class: 'muted small' }, 'Direct game')
+                ? null
                 : h(
                     'button',
-                    {
-                      class: 'btn small',
-                      onclick: () => {
-                        void navigator.clipboard?.writeText(link).then(
-                          () => g.ui.toast('Invite link copied!', 'good'),
-                          () => g.ui.toast(link),
-                        );
-                      },
-                    },
-                    '🔗 Copy invite link',
+                    { class: 'chip2 lb-copy', onclick: copy },
+                    icon('link', 16),
+                    'Copy invite link',
                   ),
           ),
+      h(
+        'div',
+        { class: 'lb-sec' },
+        h('h3', { class: 'lb-h' }, 'Players'),
+        h('span', { class: 'lb-count' }, `${room.players.length}/${RULES.maxPlayers}`),
+      ),
       players,
       h(
         'div',
-        { class: 'panel lobby-config' },
-        h('h3', {}, isHost ? 'Game settings' : 'Game settings (host decides)'),
-        hopper ? null : h('label', { class: 'setting' }, h('span', {}, 'Course'), courseSel),
-        h('div', { class: 'modes' }, ...modeBtns),
+        { class: 'lb-config card2' },
+        h(
+          'div',
+          { class: 'lb-config-head' },
+          h('h3', { class: 'lb-h ink' }, 'Game settings'),
+          isHost ? null : h('span', { class: 'lb-note' }, icon('lock', 13), 'Host decides'),
+        ),
+        hopper
+          ? null
+          : h('label', { class: 'lb-course' }, h('span', {}, icon('flag', 16), 'Course'), courseSel),
+        h('div', { class: 'lb-modes' }, ...modeBtns),
         chaos,
         h(
           'div',
-          { class: 'muted' },
+          { class: 'lb-info' },
           hopper
-            ? `🪐 ${SKELETON.length} procedurally generated stages across 4 planets · shared hearts · the host's Clubhouse upgrades and keepsake apply · prestige to go round again`
-            : `${course.holes.length} holes · Par ${course.holes.reduce((a, x) => a + x.par, 0)}`,
+            ? `${SKELETON.length} procedurally generated stages across 4 planets · shared hearts · the host's Clubhouse upgrades and keepsake apply · prestige to go round again`
+            : [
+                h('span', {}, icon('flag', 14), `${course.holes.length} holes`),
+                h('span', {}, icon('target', 14), `Par ${par}`),
+              ],
         ),
       ),
       // Pinned to the bottom of the window: on short windows (laptops with display scaling) the
       // Ready button used to sit below the fold, where a guest could miss it entirely.
       h(
         'div',
-        { class: 'row center lobby-actions' },
+        { class: 'lb-actions' },
         green && !isHost && !meReady
           ? h('div', { class: 'lobby-hint' }, 'Sink a putt on the green to ready up, or:')
           : null,
@@ -1098,28 +1212,31 @@ export class Screens {
               h(
                 'button',
                 {
-                  class: 'btn primary big',
+                  class: 'btn primary big lb-go',
                   disabled: !allReady,
                   onclick: () => g.net.send({ t: 'start' }),
                 },
-                allReady ? '▶ Start game' : 'Waiting for players to ready up…',
+                allReady
+                  ? [icon('play', 22), 'Start game']
+                  : [h('span', { class: 'spinner small' }), 'Waiting for players…'],
               ),
               allReady
                 ? null
                 : h(
                     'button',
                     {
-                      class: 'btn big force-start',
+                      class: 'btn big lb-force',
                       title: 'Start now without waiting for everyone to ready up',
                       onclick: () => this.confirmForceStart(),
                     },
-                    '⚡ Force start',
+                    icon('sparkle', 20),
+                    'Force start',
                   ),
             ]
           : h(
               'button',
               {
-                class: `btn big ready-btn ${meReady ? '' : 'primary'}`,
+                class: `btn big lb-go ready-btn ${meReady ? '' : 'primary'}`,
                 onclick: (e: Event) => {
                   // Decide from the latest state (a pending click counts, so a second click
                   // undoes it), and ignore the second half of a double-click.
@@ -1129,27 +1246,28 @@ export class Screens {
                   const cur = g.room?.players.find((p) => p.id === g.profile.profile.id);
                   const ready = !(this.readyWant ?? !!cur?.ready);
                   const btn = e.currentTarget as HTMLButtonElement;
-                  btn.textContent = ready ? 'Not ready' : '✓ Ready!';
+                  btn.replaceChildren(...readyLabel(ready));
                   btn.classList.toggle('primary', !ready);
                   this.sendReady(ready);
                 },
               },
-              meReady ? 'Not ready' : '✓ Ready!',
+              ...readyLabel(meReady),
             ),
         h(
           'button',
           {
-            class: 'btn',
+            class: 'btn big lb-locker',
             onclick: () => {
               this.locker(() => g.returnToLobby());
               this.inLobbySub = true;
             },
           },
-          '🎽 Locker',
+          icon('bag', 20),
+          'Locker',
         ),
       ),
     );
-    g.ui.showScreen(h('div', { class: `screen lobby ${green ? 'green' : ''}` }, dock), !refresh);
+    g.ui.showScreen(h('div', { class: `screen lobby lb2 ${green ? 'green' : ''}` }, dock), !refresh);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1162,37 +1280,107 @@ export class Screens {
     const g = this.game;
     const course = dailyCourse();
     const hole = course.holes[0];
+    const today = dateKey();
+    const best = this.p.daily.date === today ? this.p.daily.best : null;
     this.dailyBoardEl = h(
       'div',
-      { class: 'daily-board' },
-      h('div', { class: 'muted' }, 'Loading leaderboard…'),
+      { class: 'dy-board' },
+      h('div', { class: 'dy-empty' }, h('span', { class: 'spinner small' }), 'Loading leaderboard…'),
     );
+    // A new hole every day at midnight UTC (dateKey is the UTC date).
+    const untilReset = () => {
+      const now = Date.now();
+      const m = Math.max(1, Math.round((Math.ceil((now + 1) / 864e5) * 864e5 - now) / 6e4));
+      return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+    };
+    const left = h('b', {}, untilReset());
+    const timer = window.setInterval(() => (left.textContent = untilReset()), 20_000);
+    const day = new Date(`${today}T00:00:00Z`);
+    const opts = { timeZone: 'UTC' } as const;
     g.ui.showScreen(
       h(
         'div',
-        { class: 'screen' },
+        { class: 'screen dy2' },
         this.header('Daily Challenge', () => this.mainMenu()),
         h(
           'div',
-          { class: 'panel daily-card' },
-          h('div', { class: 'daily-date' }, `📅 ${dateKey()}`),
+          { class: 'dy-body' },
           h(
-            'div',
-            {},
-            `${WORLD_EMOJI[course.world] ?? ''} A brand new hole every day · Par ${hole.par} · ${hole.obstacles.length} obstacles`,
+            'section',
+            { class: 'dy-hero card2' },
+            h(
+              'div',
+              { class: 'dy-cal', 'aria-label': today },
+              h('div', { class: 'dy-cal-m' }, day.toLocaleDateString(undefined, { ...opts, month: 'short' })),
+              h('div', { class: 'dy-cal-d' }, String(day.getUTCDate())),
+              h(
+                'div',
+                { class: 'dy-cal-w' },
+                day.toLocaleDateString(undefined, { ...opts, weekday: 'long' }),
+              ),
+            ),
+            h(
+              'div',
+              { class: 'dy-info' },
+              h('h2', { class: 'dy-title' }, 'Today’s hole'),
+              h(
+                'p',
+                { class: 'dy-lead' },
+                'One brand-new hole a day, the same for everyone. Your best score counts.',
+              ),
+              h(
+                'div',
+                { class: 'dy-chips' },
+                h('span', {}, WORLD_LABEL[course.world] ?? course.world),
+                h('span', {}, icon('target', 15), `Par ${hole.par}`),
+                h('span', {}, icon('bounce', 15), `${hole.obstacles.length} obstacles`),
+              ),
+              h(
+                'div',
+                { class: `dy-best ${best === null ? '' : 'done'}` },
+                best === null
+                  ? [icon('flag', 18), 'Not played yet today']
+                  : [
+                      icon('medal', 18),
+                      'Your best today: ',
+                      h('b', {}, `${best} stroke${best === 1 ? '' : 's'}`),
+                      h('span', { class: 'dy-rel' }, relScore(best, hole.par)),
+                    ],
+              ),
+              h(
+                'button',
+                {
+                  class: 'btn primary big dy-play',
+                  'data-autofocus': '',
+                  onclick: () => void g.startDaily(),
+                },
+                icon('play', 22),
+                best === null ? 'Play today’s hole' : 'Try again',
+                keycap('select'),
+              ),
+              h('div', { class: 'dy-reset' }, icon('clock', 16), 'New hole in ', left),
+            ),
           ),
-          this.p.daily.date === dateKey() && this.p.daily.best !== null
-            ? h('div', {}, `Your best today: ${this.p.daily.best} strokes`)
-            : null,
           h(
-            'button',
-            { class: 'btn primary big', onclick: () => void g.startDaily() },
-            '⛳ Play today’s hole',
+            'section',
+            { class: 'dy-lb card2' },
+            h(
+              'div',
+              { class: 'dy-lb-head' },
+              h('span', { class: 'dy-lb-ic' }, icon('trophy', 22)),
+              h('h3', {}, 'Today’s leaderboard'),
+            ),
+            this.dailyBoardEl,
           ),
         ),
-        h('div', { class: 'panel' }, h('h3', {}, '🏆 Today’s leaderboard'), this.dailyBoardEl),
+        promptBar([
+          ['move', 'Move'],
+          ['select', 'Play'],
+          ['back', 'Back'],
+        ]),
       ),
     );
+    g.ui.onLeave(() => window.clearInterval(timer));
     void g.connect().then(
       () => g.net.send({ t: 'dailyBoard' }),
       () =>
@@ -1201,7 +1389,8 @@ export class Screens {
         this.dailyBoardEl.append(
           h(
             'div',
-            { class: 'muted' },
+            { class: 'dy-empty' },
+            icon('wifi', 20),
             'Server offline — leaderboard unavailable. You can still play locally.',
           ),
         )),
@@ -1213,148 +1402,311 @@ export class Screens {
     if (!b || !this.dailyBoardEl || !this.dailyBoardEl.isConnected) return;
     clear(this.dailyBoardEl);
     if (!b.entries.length)
-      this.dailyBoardEl.append(h('div', { class: 'muted' }, 'No scores yet today. Be the first!'));
-    b.entries.forEach((e, i) =>
+      this.dailyBoardEl.append(
+        h('div', { class: 'dy-empty' }, icon('flag', 20), 'No scores yet today. Be the first!'),
+      );
+    b.entries.forEach((e, i) => {
+      const rel = e.strokes < b.par ? 'under' : e.strokes > b.par ? 'over' : 'even';
       this.dailyBoardEl!.append(
         h(
           'div',
-          { class: `board-row ${e.id === this.p.id ? 'me' : ''}` },
-          h('span', {}, ['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`),
-          h('span', { class: 'nm' }, e.name),
-          h('b', {}, `${e.strokes} (${relScore(e.strokes, b.par)})`),
+          {
+            class: `dy-row ${e.id === this.p.id ? 'me' : ''} ${i < 3 ? `p${i + 1}` : ''}`,
+            style: `--i:${i}`,
+          },
+          h('span', { class: 'dy-rank' }, String(i + 1)),
+          h('span', { class: 'dy-nm' }, e.name),
+          h('b', { class: 'dy-strokes' }, String(e.strokes)),
+          h('span', { class: `dy-rel ${rel}` }, relScore(e.strokes, b.par)),
         ),
-      ),
-    );
+      );
+    });
   }
   // ------------------------------------------------------------------------------------------
   // Locker & shop
   // ------------------------------------------------------------------------------------------
 
+  /**
+   * v1.14 prototype Locker: your ball large on the left, the items for one category on the right.
+   * Pointing at an item (mouse, keys or pad) tries it on at once; pressing it equips or buys.
+   */
   locker(back: () => void = () => this.mainMenu(), slot: CosmeticSlot = 'ball'): void {
     const g = this.game;
-    const preview = new LockerPreview();
+    const preview = new LockerPreview(true);
     preview.setLoadout(g.profile.loadout());
     preview.focus(slot);
-    const tryLabel = h('div', { class: 'try-label hidden' });
-    const showTry = (name: string | null) => {
-      tryLabel.classList.toggle('hidden', !name);
-      if (name) tryLabel.textContent = `Trying on: ${name}`;
-    };
-    const grid = h('div', { class: 'item-grid' });
-    const tabs = h('div', { class: 'tabs' });
-    const coinsEl = h('div', { class: 'locker-coins' });
+    const slots = Object.keys(SLOT_LABELS) as CosmeticSlot[];
     let current = slot;
-    const unlockText = (c: Cosmetic): string => {
+    let filter: 'all' | 'owned' | 'locked' = 'all';
+    let selected: Cosmetic | null = null;
+    let previewed = '';
+    let confirmBuy: string | null = null;
+    let confirmTimer = 0;
+    let hoverTimer = 0;
+
+    const source = (c: Cosmetic): string => {
       switch (c.unlock.type) {
         case 'level':
           return `Reach level ${c.unlock.level}`;
         case 'shop':
-          return `${c.unlock.price} 🪙`;
+          return 'Buy with coins';
         case 'achievement':
-          return `🏅 ${achievementName(c.unlock.id)}`;
+          return `Achievement: ${achievementName(c.unlock.id)}`;
         case 'crate':
-          return '🎁 Mystery crates';
+          return 'Found in mystery crates';
         case 'case':
-          return `💼 ${CASES[c.unlock.case].name}`;
+          return `Found in the ${CASES[c.unlock.case].name}`;
         default:
-          return '';
+          return 'Starter item';
       }
     };
-    const render = () => {
+    const sourceIcon = (c: Cosmetic): string =>
+      c.unlock.type === 'shop'
+        ? 'coin'
+        : c.unlock.type === 'level'
+          ? 'star'
+          : c.unlock.type === 'achievement'
+            ? 'trophy'
+            : 'bag';
+    const rarityOf = (c: Cosmetic) =>
+      c.rarity ? RARITY_INFO[c.rarity] : { label: 'Standard', color: '#8a93b8' };
+    const swatch = (c: Cosmetic, px: number) =>
+      c.unlock.type === 'case' || c.slot === 'sticker'
+        ? skinSwatch(c, px)
+        : h('i', {
+            class: `swatch big pat-${c.pattern ?? 'solid'}`,
+            style: `width:${px}px;height:${px}px;background:${c.pattern === 'rainbow' ? 'linear-gradient(90deg,#ff5252,#ffeb3b,#69f0ae,#40c4ff,#e040fb)' : c.color2 ? `linear-gradient(135deg, ${c.color} 50%, ${c.color2} 50%)` : c.color}`,
+          });
+
+    const rarityEl = h('span', { class: 'lk-rarity' });
+    const nameEl = h('h2', { class: 'lk-name' });
+    const sourceEl = h('div', { class: 'lk-source' });
+    const action = h('button', { class: 'btn primary big lk-action', 'data-nav-skip': '' });
+    const replay = h(
+      'button',
+      { class: 'btn lk-replay', 'data-nav-skip': '', onclick: () => preview.replay() },
+      icon('play', 16),
+      'Replay',
+    );
+    const ownedEl = h('span', { class: 'lk-owned' });
+    const filters = h('div', { class: 'lk-filters' });
+    const grid = h('div', { class: 'lk-grid', 'data-stagger': '' });
+
+    const refreshWallet = () =>
+      document
+        .querySelectorAll('.w-coin .w-num')
+        .forEach((el) => (el.textContent = this.p.coins.toLocaleString()));
+
+    const showInfo = (c: Cosmetic) => {
+      selected = c;
       const p = this.p;
-      coinsEl.textContent = `🪙 ${p.coins}`;
-      clear(tabs);
-      for (const sl of Object.keys(SLOT_LABELS) as CosmeticSlot[])
-        tabs.append(
+      const owned = isOwned(p, c.id);
+      const equipped = g.profile.loadout()[c.slot] === c.id;
+      const r = rarityOf(c);
+      rarityEl.textContent = r.label;
+      rarityEl.style.setProperty('--rc', r.color);
+      nameEl.textContent = c.name;
+      clear(sourceEl);
+      sourceEl.append(
+        icon(owned ? 'check' : sourceIcon(c), 18),
+        h('span', {}, equipped ? 'Equipped' : owned ? 'In your locker' : source(c)),
+      );
+      clear(action);
+      action.disabled = false;
+      action.classList.remove('confirm');
+      if (equipped) {
+        action.disabled = true;
+        action.append(icon('check', 20), 'Equipped');
+      } else if (owned) action.append('Equip', keycap('select'));
+      else if (c.unlock.type === 'shop') {
+        const confirming = confirmBuy === c.id;
+        action.classList.toggle('confirm', confirming);
+        action.append(
+          confirming ? 'Confirm' : 'Buy',
+          icon('coin', 20),
+          c.unlock.price.toLocaleString(),
+          keycap('select'),
+        );
+        action.disabled = p.coins < c.unlock.price;
+        if (action.disabled)
+          sourceEl.lastElementChild!.textContent = `Need ${c.unlock.price - p.coins} more coins`;
+      } else {
+        action.disabled = true;
+        action.append(icon('lock', 18), 'Locked');
+      }
+      replay.classList.toggle('hidden', !['victory', 'hio', 'trail'].includes(c.slot));
+      if (previewed !== c.id) {
+        previewed = c.id;
+        preview.setLoadout({ ...g.profile.loadout(), [c.slot]: c.id });
+        preview.play(c.slot, c.id);
+      }
+      grid.querySelectorAll('.lk-tile.sel').forEach((t) => t.classList.remove('sel'));
+      grid.querySelector(`[data-id="${c.id}"]`)?.classList.add('sel');
+    };
+
+    const act = (c: Cosmetic) => {
+      const p = this.p;
+      if (isOwned(p, c.id)) {
+        if (g.profile.loadout()[c.slot] !== c.id) {
+          g.profile.equip(c.slot, c.id);
+          audio.ui('buy');
+          render(false);
+        }
+        return showInfo(c);
+      }
+      if (c.unlock.type !== 'shop') return showInfo(c);
+      if (p.coins < c.unlock.price)
+        return g.ui.toast('Not enough coins yet: collect more on the courses!', 'bad');
+      if (confirmBuy !== c.id) {
+        // Two presses to spend coins, no pop-up.
+        confirmBuy = c.id;
+        clearTimeout(confirmTimer);
+        confirmTimer = window.setTimeout(() => {
+          confirmBuy = null;
+          if (selected) showInfo(selected);
+        }, 3000);
+        return showInfo(c);
+      }
+      confirmBuy = null;
+      const err = g.profile.buy(c.id);
+      if (err) return g.ui.toast(err, 'bad');
+      audio.ui('buy');
+      g.profile.equip(c.slot, c.id);
+      g.ui.toast(`Unlocked ${c.name}!`, 'good');
+      refreshWallet();
+      render(false);
+      showInfo(c);
+    };
+    action.onclick = () => selected && act(selected);
+
+    const counts = (sl: CosmeticSlot) => {
+      const list = COSMETICS.filter((x) => x.slot === sl);
+      return `${list.filter((c) => isOwned(this.p, c.id)).length}/${list.length}`;
+    };
+
+    const render = (animate = true) => {
+      const p = this.p;
+      const loadout = g.profile.loadout();
+      const list = COSMETICS.filter((x) => x.slot === current);
+      ownedEl.textContent = `${counts(current).replace('/', ' / ')} owned`;
+      clear(filters);
+      for (const [id, label] of [
+        ['all', 'All'],
+        ['owned', 'Owned'],
+        ['locked', 'Not owned'],
+      ] as const)
+        filters.append(
           h(
             'button',
             {
-              class: `btn small tab ${sl === current ? 'selected' : ''}`,
+              class: `lk-chip ${filter === id ? 'on' : ''}`,
+              'data-nav-skip': '',
               onclick: () => {
-                current = sl;
-                preview.setLoadout(g.profile.loadout());
-                preview.focus(sl);
-                showTry(null);
+                filter = id;
                 render();
               },
             },
-            SLOT_LABELS[sl],
+            label,
           ),
         );
       clear(grid);
-      const loadout = g.profile.loadout();
-      for (const c of COSMETICS.filter((x) => x.slot === current)) {
+      grid.classList.toggle('calm', !animate);
+      for (const c of list.filter((x) => filter === 'all' || (filter === 'owned') === isOwned(p, x.id))) {
         const owned = isOwned(p, c.id);
         const equipped = loadout[c.slot] === c.id;
-        const canBuy = !owned && c.unlock.type === 'shop' && p.coins >= c.unlock.price;
-        const card = h(
-          'button',
-          {
-            class: `item ${owned ? 'owned' : 'locked'} ${equipped ? 'equipped' : ''} ${c.rarity ? `rar r-${c.rarity}` : ''}`,
-            style: c.rarity ? `--rc:${RARITY_INFO[c.rarity].color}` : undefined,
-            onclick: () => {
-              if (owned) {
-                g.profile.equip(c.slot, c.id);
-                preview.setLoadout(g.profile.loadout());
-                preview.play(c.slot, c.id);
-                showTry(null);
-                render();
-              } else if (c.unlock.type === 'shop') {
-                if (!canBuy) return g.ui.toast('Not enough coins yet — collect more on the courses!', 'bad');
-                if (!confirm(`Buy ${c.name} for ${c.unlock.price} coins?`)) return;
-                const err = g.profile.buy(c.id);
-                if (err) return g.ui.toast(err, 'bad');
-                audio.ui('buy');
-                g.profile.equip(c.slot, c.id);
-                preview.setLoadout(g.profile.loadout());
-                preview.play(c.slot, c.id);
-                showTry(null);
-                g.ui.toast(`Unlocked ${c.name}!`, 'good');
-                render();
-              } else {
-                // Try it on without owning it.
-                preview.setLoadout({ ...g.profile.loadout(), [c.slot]: c.id });
-                preview.play(c.slot, c.id);
-                showTry(c.name);
-              }
+        const hover = () => {
+          clearTimeout(hoverTimer);
+          hoverTimer = window.setTimeout(() => showInfo(c), 60);
+        };
+        grid.append(
+          h(
+            'button',
+            {
+              class: `lk-tile ${owned ? 'owned' : 'locked'} ${equipped ? 'equipped' : ''} ${c.rarity ? `r-${c.rarity}` : ''}`,
+              'data-id': c.id,
+              style: `--rc:${rarityOf(c).color}`,
+              onclick: () => {
+                clearTimeout(hoverTimer);
+                showInfo(c);
+                act(c);
+              },
+              onpointerenter: hover,
+              onfocus: () => {
+                clearTimeout(hoverTimer);
+                showInfo(c);
+              },
             },
-          },
-          c.unlock.type === 'case' || c.slot === 'sticker'
-            ? skinSwatch(c, 48)
-            : h('i', {
-                class: `swatch big pat-${c.pattern ?? 'solid'}`,
-                style: `background:${c.pattern === 'rainbow' ? 'linear-gradient(90deg,#ff5252,#ffeb3b,#69f0ae,#40c4ff,#e040fb)' : c.color2 ? `linear-gradient(135deg, ${c.color} 50%, ${c.color2} 50%)` : c.color}`,
-              }),
-          h('div', { class: 'item-name' }, c.name),
-          h('div', { class: 'item-sub' }, equipped ? '✓ Equipped' : owned ? 'Owned' : unlockText(c)),
+            h('div', { class: 'lk-art' }, swatch(c, 56)),
+            h('div', { class: 'lk-tname' }, c.name),
+            equipped
+              ? h('span', { class: 'lk-badge eq' }, icon('check', 14))
+              : !owned
+                ? h(
+                    'span',
+                    { class: 'lk-badge lock' },
+                    c.unlock.type === 'shop' ? [icon('coin', 14), String(c.unlock.price)] : icon('lock', 13),
+                  )
+                : null,
+          ),
         );
-        grid.append(card);
       }
+      if (animate) stagger(grid.parentElement!);
+      if (selected?.slot === current) grid.querySelector(`[data-id="${selected.id}"]`)?.classList.add('sel');
     };
-    render();
-    g.ui.showScreen(
+
+    const pick = (sl: CosmeticSlot) => {
+      current = sl;
+      filter = 'all';
+      previewed = '';
+      preview.setLoadout(g.profile.loadout());
+      preview.focus(sl);
+      setActiveTab(screen, sl);
+      render();
+      const eq = COSMETIC_BY_ID.get(g.profile.loadout()[sl] ?? '');
+      showInfo(eq ?? COSMETICS.find((x) => x.slot === sl)!);
+    };
+
+    const screen = h(
+      'div',
+      { class: 'screen locker2' },
+      this.header('Locker', back, {
+        tabs: slots.map((sl) => ({ id: sl, label: SLOT_LABELS[sl], count: counts(sl) })),
+        tab: current,
+        onTab: (id) => pick(id as CosmeticSlot),
+      }),
       h(
         'div',
-        { class: 'screen' },
-        this.header('Locker & Shop', back),
+        { class: 'lk-body' },
         h(
-          'div',
-          { class: 'locker' },
+          'section',
+          { class: 'lk-hero' },
+          h('div', { class: 'lk-stage' }, preview.canvas),
           h(
             'div',
-            { class: 'panel locker-preview' },
-            h('div', { class: 'locker-stage' }, preview.canvas, tryLabel),
-            h('button', { class: 'btn small', onclick: () => preview.replay() }, '▶ Replay effect'),
-            coinsEl,
-            h('div', { class: 'muted small' }, 'Click an item to equip it. Locked items can be tried on.'),
+            { class: 'lk-info' },
+            rarityEl,
+            nameEl,
+            sourceEl,
+            h('div', { class: 'lk-actions' }, action, replay),
           ),
-          h('div', { class: 'locker-items' }, tabs, grid),
         ),
+        h('section', { class: 'lk-list' }, h('div', { class: 'lk-toolbar' }, ownedEl, filters), grid),
       ),
+      promptBar([
+        ['move', 'Browse'],
+        ['select', 'Equip'],
+        ['back', 'Back'],
+      ]),
     );
+    g.ui.showScreen(screen);
+    pick(current);
     // Register cleanup only after the screen is shown: showScreen() runs pending leave hooks,
     // so registering earlier disposed this preview immediately (blank preview bug).
-    g.ui.onLeave(() => preview.dispose());
+    g.ui.onLeave(() => {
+      clearTimeout(confirmTimer);
+      clearTimeout(hoverTimer);
+      preview.dispose();
+    });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1364,58 +1716,106 @@ export class Screens {
   collection(): void {
     const p = this.p;
     const found = new Set(p.collected);
-    const worlds = COURSES.map((c) => {
+    let foundAll = 0,
+      totalAll = 0;
+    const worlds = COURSES.map((c, wi) => {
       const items = c.holes.flatMap((hole, i) =>
         hole.collectibles
           .filter((x) => x.kind === 'gem' || x.kind === 'golden')
           .map((x) => ({ x, hole: i + 1 })),
       );
       const n = items.filter((i) => found.has(i.x.id)).length;
+      const done = items.length > 0 && n === items.length;
+      foundAll += n;
+      totalAll += items.length;
       return h(
-        'div',
-        { class: 'panel coll-world' },
+        'section',
+        { class: `cl-world card2 ${done ? 'done' : ''}`, style: `--world:${c.theme.floorA}` },
         h(
           'div',
-          { class: 'coll-head' },
-          h('b', {}, `${WORLD_EMOJI[c.world] ?? ''} ${c.name}`),
-          h('span', {}, `${n}/${items.length}`),
+          { class: 'cl-head' },
+          h('span', { class: 'cl-emoji' }, WORLD_EMOJI[c.world] ?? ''),
+          h('div', { class: 'cl-title' }, h('small', {}, `World ${wi + 1}`), h('b', {}, c.name)),
+          h('div', { class: 'cl-count' }, done ? icon('check', 18) : null, `${n}/${items.length}`),
         ),
         h(
           'div',
-          { class: 'coll-grid' },
+          { class: 'cl-bar' },
+          h('i', { style: `width:${items.length ? (n / items.length) * 100 : 0}%` }),
+        ),
+        h(
+          'div',
+          { class: 'cl-items' },
           ...items.map(({ x, hole }) => {
             const have = found.has(x.id);
             return h(
               'div',
               {
-                class: `coll ${have ? 'have' : 'missing'} ${x.kind}`,
+                class: `cl-item ${have ? 'have' : 'missing'} ${x.kind}`,
                 title: have
-                  ? `${x.kind === 'golden' ? 'Golden ball' : 'Gem'} — hole ${hole}`
+                  ? `${x.kind === 'golden' ? 'Golden ball' : 'Gem'}, hole ${hole}`
                   : `Somewhere on hole ${hole}…`,
               },
-              h('span', { class: 'ico' }, x.kind === 'golden' ? '🏆' : '💎'),
-              h('small', {}, `H${hole}`),
+              h('div', { class: 'cl-token' }, have ? icon(x.kind === 'golden' ? 'ball' : 'gem', 30) : '?'),
+              h('small', {}, `Hole ${hole}`),
             );
           }),
         ),
       );
     });
     const owned = COSMETICS.filter((c) => isOwned(p, c.id)).length;
+    const stat = (ic: string, label: string, v: string | number, tint: string) =>
+      h(
+        'div',
+        { class: 'cl-stat', style: `--tint:${tint}` },
+        h('div', { class: 'cl-stat-ico' }, icon(ic, 26)),
+        h('div', {}, h('b', {}, String(v)), h('span', {}, label)),
+      );
     this.game.ui.showScreen(
       h(
         'div',
-        { class: 'screen' },
+        { class: 'screen cl2' },
         this.header('Collection', () => this.mainMenu()),
         h(
           'div',
-          { class: 'panel coll-summary' },
-          h('span', {}, `💎 Gems ${p.stats.gemsFound}`),
-          h('span', {}, `🏆 Golden balls ${p.stats.goldenFound}`),
-          h('span', {}, `🪙 Coins picked up ${p.stats.coinsFound}`),
-          h('span', {}, `🎁 Crates ${p.stats.cratesOpened}`),
-          h('span', {}, `🎽 Cosmetics ${owned}/${COSMETICS.length}`),
+          { class: 'cl-body' },
+          h(
+            'div',
+            { class: 'cl-stats', 'data-stagger': '' },
+            stat('gem', 'Gems', p.stats.gemsFound, 'var(--sky-2)'),
+            stat('ball', 'Golden balls', p.stats.goldenFound, 'var(--sun-2)'),
+            stat('coin', 'Coins picked up', p.stats.coinsFound, 'var(--grass-2)'),
+            stat('gift', 'Crates opened', p.stats.cratesOpened, 'var(--pink-2)'),
+            stat('bag', 'Cosmetics', `${owned}/${COSMETICS.length}`, 'var(--grape-2)'),
+          ),
+          h(
+            'div',
+            { class: 'cl-worlds', 'data-stagger': '' },
+            ...worlds,
+            // Fills the sixth slot of the 3 x 2 grid: everything at once.
+            h(
+              'section',
+              { class: 'cl-total card2', style: `--xp:${totalAll ? (foundAll / totalAll) * 100 : 0}` },
+              h(
+                'div',
+                { class: 'cl-total-ring' },
+                h('b', {}, String(foundAll)),
+                h('span', {}, `of ${totalAll}`),
+              ),
+              h(
+                'div',
+                {},
+                h('b', { class: 'cl-total-title' }, 'Every world'),
+                h(
+                  'p',
+                  {},
+                  'Gems and golden balls hide on the courses. Find them all for the third star on each world.',
+                ),
+              ),
+            ),
+          ),
         ),
-        ...worlds,
+        promptBar([['back', 'Back']]),
       ),
     );
   }
@@ -1428,163 +1828,234 @@ export class Screens {
     const p = this.p;
     const st = p.stats;
     const mins = Math.round(st.playtimeSec / 60);
-    const stat = (label: string, v: string | number) =>
-      h('div', { class: 'stat' }, h('b', {}, String(v)), h('span', {}, label));
+    const need = xpToNext(p.level);
+    const pct = Math.min(100, (p.xp / need) * 100);
+    const ball = COSMETIC_BY_ID.get(this.game.profile.loadout().ball);
+    const tints = [
+      'var(--sky-2)',
+      'var(--pink-2)',
+      'var(--grape-2)',
+      'var(--grass-2)',
+      'var(--sun-2)',
+      'var(--coral)',
+    ];
+    const stats: [string, string, string | number][] = [
+      ['flag', 'Holes played', st.holes],
+      ['club', 'Strokes', st.strokes],
+      ['target', 'Holes-in-one', st.holesInOne],
+      ['sparkle', 'Under par holes', st.underPar],
+      ['trophy', 'Courses finished', st.coursesCompleted],
+      ['people', 'Co-op courses', st.coopCourses],
+      ['drop', 'Splashes / OOB', st.waterHits],
+      ['bounce', 'Bank shots', st.bankShots],
+    ];
+    const got = p.achievements.length;
     const achs = ACHIEVEMENTS.map((a) => {
       const have = p.achievements.includes(a.id);
       return h(
         'div',
-        { class: `ach ${have ? 'have' : ''}` },
-        h('div', { class: 'ach-ico' }, a.icon),
-        h('div', {}, h('b', {}, a.name), h('div', { class: 'muted small' }, a.desc)),
+        { class: `pf-ach ${have ? 'have' : ''}`, title: a.desc },
+        h('div', { class: 'pf-ach-ico' }, a.icon),
+        h('div', { class: 'pf-ach-txt' }, h('b', {}, a.name), h('small', {}, a.desc)),
+        have ? h('span', { class: 'pf-ach-tick' }, icon('check', 14)) : null,
       );
     });
     this.game.ui.showScreen(
       h(
         'div',
-        { class: 'screen' },
+        { class: 'screen pf2' },
         this.header('Profile', () => this.mainMenu()),
         h(
           'div',
-          { class: 'panel stats-grid' },
-          stat('Level', p.level),
-          stat('Stars', starsTotal(p)),
-          stat('Holes played', st.holes),
-          stat('Strokes', st.strokes),
-          stat('Holes-in-one', st.holesInOne),
-          stat('Under par holes', st.underPar),
-          stat('Courses finished', st.coursesCompleted),
-          stat('Co-op courses', st.coopCourses),
-          stat('Splashes / OOB', st.waterHits),
-          stat('Bank shots', st.bankShots),
-          stat('Playtime', `${mins} min`),
-          stat('Achievements', `${p.achievements.length}/${ACHIEVEMENTS.length}`),
+          { class: 'pf-body' },
+          h(
+            'aside',
+            { class: 'pf-hero card2' },
+            h(
+              'div',
+              { class: 'pf-ring', style: `--xp:${pct}` },
+              h('div', { class: 'pf-ball' }, ball ? skinSwatch(ball, 132) : null),
+              h('span', { class: 'pf-lvl' }, String(p.level)),
+            ),
+            h('h2', { class: 'pf-name' }, p.name),
+            h('div', { class: 'pf-xp' }, `Level ${p.level}`, h('span', {}, `${p.xp} / ${need} XP`)),
+            h('div', { class: 'pf-xpbar' }, h('i', { style: `width:${pct}%` })),
+            h(
+              'div',
+              { class: 'pf-chips' },
+              h('span', {}, icon('star', 18), `${starsTotal(p)} stars`),
+              h('span', {}, icon('medal', 18), `${got}/${ACHIEVEMENTS.length}`),
+              h('span', {}, icon('clock', 18), `${mins} min`),
+            ),
+            h(
+              'p',
+              { class: 'pf-note' },
+              `Guest ID ${p.id}. Progress is saved on this device and synced to the server when you play online.`,
+            ),
+          ),
+          h(
+            'div',
+            { class: 'pf-main' },
+            h('h3', { class: 'pf-sec' }, 'Stats'),
+            h(
+              'div',
+              { class: 'pf-stats', 'data-stagger': '' },
+              ...stats.map(([ic, label, v], i) =>
+                h(
+                  'div',
+                  { class: 'pf-stat', style: `--tint:${tints[i % tints.length]}` },
+                  h('div', { class: 'pf-stat-ico' }, icon(ic, 24)),
+                  h('b', {}, String(v)),
+                  h('span', {}, label),
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { class: 'pf-sec-row' },
+              h('h3', { class: 'pf-sec' }, 'Achievements'),
+              h(
+                'div',
+                { class: 'pf-sec-bar' },
+                h('i', { style: `width:${(got / ACHIEVEMENTS.length) * 100}%` }),
+              ),
+              h('span', { class: 'pf-sec-count' }, `${got} / ${ACHIEVEMENTS.length}`),
+            ),
+            h('div', { class: 'pf-achs', 'data-stagger': '' }, ...achs),
+          ),
         ),
-        h('div', { class: 'ach-grid' }, ...achs),
-        h(
-          'div',
-          { class: 'muted center small' },
-          `Guest ID ${p.id} — progress is saved on this device and synced to the server when you play online.`,
-        ),
+        promptBar([['back', 'Back']]),
       ),
     );
   }
 
   // ------------------------------------------------------------------------------------------
 
+  /** v1.14 prototype pause: a menu down the left, the hole and the scores on the right. */
   pause(): void {
     const g = this.game;
     const online = g.scene?.session.kind === 'remote';
+    const session = g.scene?.session;
+    const course = session?.course;
+    const score = session?.score();
+    const holeI = score?.holeIndex ?? session?.holeIndex ?? 0;
+    const hole = course?.holes[holeI];
+    const item = (
+      ic: string,
+      label: string,
+      onclick: () => void,
+      cls = '',
+      extra: Record<string, string> = {},
+    ) => h('button', { class: `pz-item ${cls}`, onclick, ...extra }, icon(ic, 22), h('span', {}, label));
+    const standingsEl =
+      session && score
+        ? h(
+            'div',
+            { class: 'pz-scores' },
+            ...session.players().map((pl) => {
+              const card = score.card[pl.id] ?? [];
+              const strokes = card.reduce<number>((a, b) => a + (b ?? 0), 0);
+              const par = card.reduce<number>((a, b, i) => a + (b === null ? 0 : (score.pars[i] ?? 0)), 0);
+              return h(
+                'div',
+                { class: 'pz-score' },
+                h('span', { class: 'pz-pname' }, pl.name),
+                h('span', { class: 'pz-strokes' }, String(strokes)),
+                h(
+                  'span',
+                  { class: `pz-rel ${strokes - par < 0 ? 'under' : strokes - par > 0 ? 'over' : ''}` },
+                  relScore(strokes, par),
+                ),
+              );
+            }),
+          )
+        : null;
     g.ui.showOverlay(
       h(
         'div',
-        { class: 'modal pause' },
-        h('h2', {}, 'Paused'),
-        online ? h('p', { class: 'muted' }, 'The game keeps running for your friends.') : null,
-        h('button', { class: 'btn primary', onclick: () => g.togglePause(false) }, '▶ Resume'),
-        g.scene
-          ? h(
-              'button',
-              {
-                class: 'btn',
-                onclick: () =>
-                  g.scene &&
-                  g.ui.showOverlay(
-                    h(
-                      'div',
-                      { class: 'modal wide' },
-                      scorecard(g.scene.session.course, g.scene.session.score(), g.scene.session.players()),
-                      h('button', { class: 'btn', onclick: () => this.pause() }, 'Back'),
+        { class: 'pause2' },
+        h(
+          'div',
+          { class: 'pz-left' },
+          course
+            ? h('div', { class: 'pz-kicker' }, `${course.name} · Hole ${holeI + 1} of ${course.holes.length}`)
+            : null,
+          h('h1', { class: 'pz-title' }, 'Paused'),
+          online ? h('p', { class: 'pz-note' }, 'The game keeps running for your friends.') : null,
+          h(
+            'nav',
+            { class: 'pz-menu', 'data-stagger': '' },
+            item('play', 'Resume', () => g.togglePause(false), 'primary', {
+              'data-back': '',
+              'data-autofocus': '',
+            }),
+            g.scene
+              ? item(
+                  'card',
+                  'Scorecard',
+                  () =>
+                    g.scene &&
+                    g.ui.showOverlay(
+                      h(
+                        'div',
+                        { class: 'modal wide' },
+                        scorecard(g.scene.session.course, g.scene.session.score(), g.scene.session.players()),
+                        h('button', { class: 'btn back', onclick: () => this.pause() }, 'Back'),
+                      ),
                     ),
-                  ),
-              },
-              '📋 Scorecard',
-            )
-          : null,
-        g.scene
-          ? h(
-              'button',
-              {
-                class: 'btn',
-                title: 'Hide the HUD and take a picture (P)',
-                onclick: () => {
+                )
+              : null,
+            g.scene
+              ? item('camera', 'Photo mode', () => {
                   g.togglePause(false);
                   g.scene?.enterPhoto();
-                },
-              },
-              '📸 Photo mode',
+                })
+              : null,
+            item('gear', 'Settings', () => this.settings(() => this.pause(), true)),
+            online && g.room && g.room.hostId === g.profile.profile.id && g.room.players.length > 1
+              ? item('people', 'Players', () => this.playersModal())
+              : null,
+            item(
+              'door',
+              online ? 'Leave game' : 'Quit to menu',
+              () => (online ? this.game.leaveOnline() : g.goMenu()),
+              'danger',
+            ),
+          ),
+        ),
+        hole && score
+          ? h(
+              'aside',
+              { class: 'pz-right card2' },
+              h('div', { class: 'pz-hole-no' }, `Hole ${holeI + 1}`),
+              h('div', { class: 'pz-hole-name' }, hole.name),
+              h(
+                'div',
+                { class: 'pz-facts' },
+                h('div', {}, h('b', {}, String(hole.par)), h('span', {}, 'Par')),
+                h(
+                  'div',
+                  {},
+                  h('b', {}, String(score.strokesThisHole[score.entrants[0]] ?? 0)),
+                  h('span', {}, 'Strokes'),
+                ),
+              ),
+              standingsEl,
             )
           : null,
-        h('button', { class: 'btn', onclick: () => this.settings(() => this.pause(), true) }, '⚙️ Settings'),
-        online && g.room && g.room.hostId === g.profile.profile.id && g.room.players.length > 1
-          ? h('button', { class: 'btn', onclick: () => this.playersModal() }, '👥 Players')
-          : null,
-        h(
-          'button',
-          { class: 'btn danger', onclick: () => (online ? this.game.leaveOnline() : g.goMenu()) },
-          online ? '🚪 Leave game' : '🏠 Quit to menu',
-        ),
+        promptBar([
+          ['move', 'Move'],
+          ['select', 'Select'],
+          ['back', 'Resume'],
+        ]),
       ),
     );
+    stagger(g.ui.overlayLayer);
   }
 
   settings(back: () => void, asOverlay = false): void {
     const g = this.game;
     const s = g.settings;
-    const slider = (label: string, key: 'master' | 'music' | 'sfx' | 'camSensitivity', min = 0, max = 1) =>
-      h(
-        'label',
-        { class: 'setting' },
-        h('span', {}, label),
-        h('input', {
-          type: 'range',
-          min,
-          max,
-          step: 0.05,
-          value: s[key],
-          oninput: (e: Event) => {
-            s[key] = Number((e.target as HTMLInputElement).value);
-            g.applySettings();
-          },
-        }),
-      );
-    const select = <K extends 'quality' | 'palette' | 'aa'>(
-      label: string,
-      key: K,
-      opts: [Settings[K], string][],
-    ) =>
-      h(
-        'label',
-        { class: 'setting' },
-        h('span', {}, label),
-        h(
-          'select',
-          {
-            onchange: (e: Event) => {
-              (s[key] as string) = (e.target as HTMLSelectElement).value;
-              g.applySettings();
-            },
-          },
-          ...opts.map(([v, l]) => h('option', { value: v, selected: s[key] === v }, l)),
-        ),
-      );
-    const toggle = (
-      label: string,
-      key: 'reducedMotion' | 'invertY' | 'showFps' | 'showPing' | 'movingSun' | 'worldHud',
-    ) =>
-      h(
-        'label',
-        { class: 'setting' },
-        h('span', {}, label),
-        h('input', {
-          type: 'checkbox',
-          checked: s[key],
-          onchange: (e: Event) => {
-            s[key] = (e.target as HTMLInputElement).checked;
-            g.applySettings();
-          },
-        }),
-      );
     const keys = h('div', { class: 'keymap' });
     const renderKeys = () => {
       clear(keys);
@@ -1627,54 +2098,292 @@ export class Screens {
     renderKeys();
     const name = h('input', { class: 'text', value: this.p.name, maxlength: 20 });
     name.addEventListener('change', () => g.profile.setName(name.value));
-    const body = h(
+
+    // v1.14 prototype: one category at a time, one setting per full-width row, and a panel
+    // that explains whichever row you point at.
+    type Tab = 'general' | 'graphics' | 'access' | 'controls';
+    const helpTitle = h('h2', { class: 'st-help-title' });
+    const helpText = h('p', { class: 'st-help-text' });
+    const helpIcon = h('div', { class: 'st-help-icon' });
+    const tabIcon: Record<Tab, string> = {
+      general: 'sound',
+      graphics: 'monitor',
+      access: 'eye',
+      controls: 'keyboard',
+    };
+    let tab: Tab = 'general';
+    const help = (title: string, text: string) => {
+      helpTitle.textContent = title;
+      helpText.textContent = text;
+    };
+    /** A picker: ◀ value ▶, also driven by left / right when focused. */
+    const cycler = <T extends string>(opts: [T, string][], get: () => T, set: (v: T) => void) => {
+      const val = h('span', { class: 'st-val' });
+      const dots = h('span', { class: 'st-dots' });
+      const paint = () => {
+        const i = opts.findIndex(([v]) => v === get());
+        val.textContent = opts[Math.max(0, i)][1];
+        clear(dots);
+        opts.forEach((_, j) => dots.append(h('i', { class: j === i ? 'on' : '' })));
+      };
+      const step = (d: number) => {
+        const i = opts.findIndex(([v]) => v === get());
+        set(opts[(i + d + opts.length) % opts.length][0]);
+        audio.ui('click');
+        paint();
+      };
+      const el = h(
+        'div',
+        {
+          class: 'st-cycler',
+          tabindex: 0,
+          'data-nav': '',
+          'data-adjust': '',
+          onkeydown: (e: Event) => {
+            const k = (e as KeyboardEvent).key;
+            if (k === 'ArrowLeft' || k === 'ArrowRight') {
+              e.preventDefault();
+              step(k === 'ArrowLeft' ? -1 : 1);
+            } else if (k === 'Enter') step(1);
+          },
+        },
+        h(
+          'button',
+          { class: 'st-arrow silent', 'data-nav-skip': '', tabindex: -1, onclick: () => step(-1) },
+          icon('left', 18),
+        ),
+        h('span', { class: 'st-mid' }, val, dots),
+        h(
+          'button',
+          { class: 'st-arrow silent', 'data-nav-skip': '', tabindex: -1, onclick: () => step(1) },
+          icon('right', 18),
+        ),
+      );
+      paint();
+      return Object.assign(el, { repaint: paint });
+    };
+    // Display mode: the desktop app's shell or the browser's Fullscreen API, both asynchronous.
+    const native = window.pppNative;
+    let display: 'windowed' | 'fullscreen' = document.fullscreenElement ? 'fullscreen' : 'windowed';
+    const displayPicker = cycler<'windowed' | 'fullscreen'>(
+      [
+        ['windowed', 'Windowed'],
+        ['fullscreen', native ? 'Borderless' : 'Fullscreen'],
+      ],
+      () => display,
+      (mode) => {
+        display = mode;
+        void (async () => {
+          try {
+            if (native?.setDisplayMode) display = (await native.setDisplayMode(mode)) as typeof display;
+            else if (mode === 'fullscreen') await document.documentElement.requestFullscreen();
+            else if (document.fullscreenElement) await document.exitFullscreen();
+          } catch {
+            display = document.fullscreenElement ? 'fullscreen' : 'windowed';
+            g.ui.toast('Fullscreen is not available here', 'bad');
+          }
+          displayPicker.repaint();
+        })();
+      },
+    );
+    if (native?.getDisplayMode)
+      void native.getDisplayMode().then((m) => {
+        display = m === 'fullscreen' ? 'fullscreen' : 'windowed';
+        displayPicker.repaint();
+      });
+    const onOff = (key: 'reducedMotion' | 'invertY' | 'showFps' | 'showPing' | 'movingSun' | 'worldHud') =>
+      cycler<'off' | 'on'>(
+        [
+          ['off', 'Off'],
+          ['on', 'On'],
+        ],
+        () => (s[key] ? 'on' : 'off'),
+        (v) => {
+          s[key] = v === 'on';
+          g.applySettings();
+        },
+      );
+    const pick = <K extends 'quality' | 'palette' | 'aa'>(key: K, opts: [Settings[K], string][]) =>
+      cycler(
+        opts as [string, string][],
+        () => s[key] as string,
+        (v) => {
+          (s[key] as string) = v;
+          g.applySettings();
+        },
+      );
+    const range = (key: 'master' | 'music' | 'sfx' | 'camSensitivity', min = 0, max = 1) => {
+      const out = h('span', { class: 'st-num' });
+      const paint = () =>
+        (out.textContent =
+          key === 'camSensitivity' ? `${s[key].toFixed(2)}x` : `${Math.round(s[key] * 100)}`);
+      const input = h('input', {
+        type: 'range',
+        min,
+        max,
+        step: 0.05,
+        value: s[key],
+        oninput: (e: Event) => {
+          s[key] = Number((e.target as HTMLInputElement).value);
+          paint();
+          g.applySettings();
+        },
+      });
+      paint();
+      return h('span', { class: 'st-range' }, input, out);
+    };
+    // The existing grain / HUD size / display widgets, re-housed: keep their control only.
+    const control = (row: HTMLElement) => row.querySelector('.setting-range, select') as HTMLElement;
+    const row = (label: string, ctrl: HTMLElement, text: string) => {
+      const r = h(
+        'div',
+        { class: 'st-row' },
+        h('span', { class: 'st-label' }, label),
+        h('div', { class: 'st-ctrl' }, ctrl),
+      );
+      const show = () => help(label, text);
+      r.addEventListener('pointerenter', show);
+      r.addEventListener('focusin', show);
+      return r;
+    };
+    const group = (title: string) => h('h3', { class: 'st-group' }, title);
+    const rows: Record<Tab, () => HTMLElement[]> = {
+      general: () => [
+        group('Player'),
+        row(
+          'Display name',
+          name,
+          'The name other players see on your ball tag, the scorecard and the podium.',
+        ),
+        group('Audio'),
+        row('Master volume', range('master'), 'Overall loudness of the game.'),
+        row('Music', range('music'), 'The soundtrack, in the menus and on the course.'),
+        row('Sound effects', range('sfx'), 'Putts, bounces, cups, coins and menu clicks.'),
+      ],
+      graphics: () => [
+        group('Display'),
+        row('Display mode', displayPicker, 'Windowed or borderless fullscreen. Shortcut: F11 or Alt+Enter.'),
+        row(
+          'Quality',
+          pick('quality', [
+            ['low', 'Low'],
+            ['medium', 'Medium'],
+            ['high', 'High'],
+            ['ultra', 'Ultra'],
+          ]),
+          'Low suits phones and older laptops. Medium adds painted scenery and shadows. High adds glow, denser grass and drifting particles. Ultra renders at full Retina resolution with sharper shadows and a tilt-shift blur.',
+        ),
+        row(
+          'Anti-aliasing',
+          pick('aa', [
+            ['auto', 'Auto'],
+            ['off', 'Off'],
+            ['fxaa', 'FXAA'],
+            ['msaa2', 'MSAA 2x'],
+            ['msaa4', 'MSAA 4x'],
+            ['msaa8', 'MSAA 8x'],
+            ['smaa', 'SMAA'],
+          ]),
+          'Smooths jagged edges. Auto picks the best method for your quality preset; FXAA is the fastest, SMAA the sharpest.',
+        ),
+        group('Look'),
+        row(
+          'Film grain',
+          control(this.grainSetting()),
+          'A fine, moving film grain over the picture. 0 turns it off.',
+        ),
+        row(
+          'Moving sun',
+          onOff('movingSun'),
+          'The golden-hour sun drifts slowly across the sky, so shadows and light shafts sweep over the course.',
+        ),
+        group('Readouts'),
+        row('Show FPS', onOff('showFps'), 'Frames per second, in the top corner.'),
+        row('Show ping', onOff('showPing'), 'Your connection to the host, in online games only.'),
+      ],
+      access: () => [
+        group('Comfort'),
+        row(
+          'Reduced motion',
+          onOff('reducedMotion'),
+          'Calms camera shake, screen effects and bouncy menu animations.',
+        ),
+        row(
+          'Camera sensitivity',
+          range('camSensitivity', 0.3, 2),
+          'How fast the camera turns when you drag or use the stick.',
+        ),
+        row('Invert camera Y', onOff('invertY'), 'Flips up and down when you tilt the camera.'),
+        group('Readability'),
+        row(
+          'In-world HUD',
+          onOff('worldHud'),
+          'Shows the hole, wind and scores on signs and tags in the world. Off brings back the classic flat HUD. Press H in a game to swap.',
+        ),
+        row(
+          'HUD size',
+          control(this.hudScaleSetting()),
+          'Size of the in-game HUD: hole card, scores, buttons and the power meter.',
+        ),
+        row(
+          'Aim colours',
+          pick('palette', [
+            ['default', 'Default'],
+            ['colorblind', 'Colour-blind'],
+            ['contrast', 'High contrast'],
+          ]),
+          'Colours of the aim arrow and the power. Colour-blind friendly and high-contrast palettes are available.',
+        ),
+      ],
+      controls: () => [group('Keys'), keys],
+    };
+    const list = h('div', { class: 'st-list', 'data-stagger': '' });
+    const tabs: TabSpec[] = [
+      { id: 'general', label: 'General' },
+      { id: 'graphics', label: 'Graphics' },
+      { id: 'access', label: 'Accessibility' },
+      { id: 'controls', label: 'Controls' },
+    ];
+    const intro: Record<Tab, [string, string]> = {
+      general: ['General', 'Your name and the sound. Point at a setting to see what it does.'],
+      graphics: ['Graphics', 'How the game looks and how hard it works your computer.'],
+      access: ['Accessibility', 'Comfort and readability options.'],
+      controls: ['Controls', 'Click a key, then press the new one. Esc cancels. Gamepads work everywhere.'],
+    };
+    const show = (t: Tab) => {
+      tab = t;
+      setActiveTab(el, t);
+      clear(list);
+      list.append(...rows[t]());
+      clear(helpIcon);
+      helpIcon.append(icon(tabIcon[t], 34));
+      help(...intro[t]);
+      // Sliders show their filled part in candy pink.
+      list.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
+        const fill = () =>
+          r.style.setProperty('--fill', `${((+r.value - +r.min) / (+r.max - +r.min || 1)) * 100}%`);
+        fill();
+        r.addEventListener('input', fill);
+      });
+      stagger(el);
+    };
+    const el = h(
       'div',
-      { class: 'settings-grid' },
+      { class: `screen settings2 ${asOverlay ? 'in-overlay' : ''}` },
+      this.header('Settings', back, { tabs, tab, onTab: (id) => show(id as Tab) }),
       h(
         'div',
-        { class: 'col' },
-        h('h3', {}, 'Player'),
-        h('label', { class: 'setting' }, h('span', {}, 'Display name'), name),
-        h('h3', {}, 'Audio'),
-        slider('Master volume', 'master'),
-        slider('Music', 'music'),
-        slider('Sound effects', 'sfx'),
-        h('h3', {}, 'Graphics'),
-        this.displayModeSetting(),
-        select('Quality', 'quality', [
-          ['low', 'Low (mobile)'],
-          ['medium', 'Medium'],
-          ['high', 'High'],
-          ['ultra', 'Ultra'],
-        ]),
-        select('Anti-aliasing', 'aa', [
-          ['auto', 'Auto (preset)'],
-          ['off', 'Off'],
-          ['fxaa', 'FXAA (fast)'],
-          ['msaa2', 'MSAA 2x'],
-          ['msaa4', 'MSAA 4x'],
-          ['msaa8', 'MSAA 8x'],
-          ['smaa', 'SMAA + MSAA 4x (best)'],
-        ]),
-        this.grainSetting(),
-        toggle('Moving sun', 'movingSun'),
-        toggle('Show FPS', 'showFps'),
-        toggle('Show ping (online)', 'showPing'),
-        h('h3', {}, 'Accessibility'),
-        toggle('Reduced motion', 'reducedMotion'),
-        toggle('In-world HUD', 'worldHud'),
-        select('Aim colours', 'palette', [
-          ['default', 'Default'],
-          ['colorblind', 'Colour-blind friendly'],
-          ['contrast', 'High contrast'],
-        ]),
-        slider('Camera sensitivity', 'camSensitivity', 0.3, 2),
-        toggle('Invert camera Y', 'invertY'),
-        this.hudScaleSetting(),
+        { class: 'st-body' },
+        list,
+        h('aside', { class: 'st-help card2' }, helpIcon, helpTitle, helpText),
       ),
-      h('div', { class: 'col' }, h('h3', {}, 'Controls (click to remap)'), keys),
+      promptBar([
+        ['move', 'Move'],
+        ['adjust', 'Change'],
+        ['back', 'Back'],
+      ]),
     );
-    const el = h('div', { class: asOverlay ? 'modal wide' : 'screen' }, this.header('Settings', back), body);
+    show(tab);
     if (asOverlay) g.ui.showOverlay(el);
     else g.ui.showScreen(el);
   }
@@ -1790,9 +2499,13 @@ export class Screens {
     const par = score.pars.reduce((a, b) => a + b, 0);
     const starsEl = h(
       'div',
-      { class: 'res-stars' },
+      { class: 'res-stars rs-stars' },
       ...[0, 1, 2].map((i) =>
-        h('span', { class: 'star', title: ['Complete', 'Par or better', 'All gems & golden ball'][i] }, '★'),
+        h(
+          'span',
+          { class: 'star', title: ['Complete', 'Par or better', 'All gems & golden ball'][i] },
+          icon('star', 64),
+        ),
       ),
     );
     const xpNum = h('b', {}, '0');
@@ -1804,72 +2517,106 @@ export class Screens {
     const stand = standings(score, players, me);
     const winners = stand.kind === 'ranked' ? stand.list.filter((x) => x.place === 1) : [];
     const stage = this.podium(score, players);
+    const rel = total < par ? 'under' : total > par ? 'over' : 'even';
+    const btn = (cls: string, ic: string, label: string, onclick: () => void, key?: string) =>
+      h(
+        'button',
+        { class: `btn big ${cls}`, onclick, ...(key ? { 'data-autofocus': '' } : {}) },
+        icon(ic, 22),
+        label,
+        key ? keycap(key) : null,
+      );
     const el = h(
       'div',
-      { class: 'screen results' },
-      h('h1', { class: 'res-title' }, score.phase === 'courseEnd' ? 'Course complete!' : 'Results'),
-      h('div', { class: 'res-sub' }, `${course.name} · ${MODE_INFO[score.mode].label}`),
-      winners.length
-        ? h(
-            'div',
-            { class: 'res-winner' },
-            `🏆 ${winners.map((w) => w.name).join(' & ')} ${winners.length > 1 ? 'tie!' : 'wins!'}`,
-          )
-        : null,
-      stage.el,
+      { class: 'screen results rs2' },
       h(
-        'div',
-        { class: 'res-total' },
-        `${total} stroke${total === 1 ? '' : 's'} `,
-        h('span', { class: 'rel' }, `(${relScore(total, score.mode === 'relay' ? par : par)})`),
-      ),
-      score.mode !== 'daily' ? starsEl : null,
-      scorecard(course, score, players),
-      awardsEl(score, (e) => this.entrantName(e, players)),
-      h(
-        'div',
-        { class: 'res-rewards panel' },
-        grant
-          ? [
-              h(
-                'div',
-                { class: 'res-level' },
-                levelEl,
-                h('div', { class: 'xpbar big' }, bar),
-                h(
-                  'div',
-                  { class: 'res-nums' },
-                  h('span', {}, '+', xpNum, ' XP'),
-                  h('span', {}, '+', coinNum, ' 🪙'),
-                ),
-              ),
-              lines,
-              unlocks,
-            ]
-          : h(
-              'div',
-              { class: 'muted' },
-              online || isDaily ? 'Waiting for rewards from the server…' : 'No rewards',
-            ),
-      ),
-      h(
-        'div',
-        { class: 'row center res-actions' },
-        online
-          ? h('button', { class: 'btn primary', onclick: () => g.returnToLobby() }, '↩ Back to lobby')
-          : isDaily
-            ? h('button', { class: 'btn primary', onclick: () => this.daily() }, '🏆 Leaderboard')
-            : h(
-                'button',
-                { class: 'btn primary', onclick: () => g.startLocal(course, 'solo') },
-                '🔁 Play again',
-              ),
+        'header',
+        { class: 'rs-head' },
+        h('h1', { class: 'rs-title' }, score.phase === 'courseEnd' ? 'Course complete!' : 'Results'),
         h(
-          'button',
-          { class: 'btn', onclick: () => (online ? g.leaveOnline() : g.goMenu('courses')) },
-          online ? '🏠 Leave' : '⛳ Courses',
+          'div',
+          { class: 'rs-sub' },
+          h('span', {}, icon('flag', 16), course.name),
+          h('span', {}, MODE_INFO[score.mode].label),
         ),
-        !online ? h('button', { class: 'btn', onclick: () => g.goMenu() }, '🏠 Menu') : null,
+      ),
+      h(
+        'div',
+        { class: 'rs-body' },
+        h(
+          'section',
+          { class: 'rs-left' },
+          winners.length
+            ? h(
+                'div',
+                { class: 'rs-winner' },
+                icon('trophy', 26),
+                `${winners.map((w) => w.name).join(' & ')} ${winners.length > 1 ? 'tie!' : 'wins!'}`,
+              )
+            : null,
+          h('div', { class: 'rs-stage' }, stage.el),
+          h(
+            'div',
+            { class: 'rs-total card2' },
+            h(
+              'div',
+              { class: 'rs-strokes' },
+              h('b', {}, String(total)),
+              h('span', {}, `stroke${total === 1 ? '' : 's'}`),
+            ),
+            h('div', { class: `rs-rel ${rel}` }, relScore(total, par)),
+            score.mode !== 'daily' ? starsEl : null,
+          ),
+        ),
+        h(
+          'section',
+          { class: 'rs-right' },
+          h(
+            'div',
+            { class: 'rs-rewards card2' },
+            grant
+              ? [
+                  h(
+                    'div',
+                    { class: 'rs-level' },
+                    levelEl,
+                    h(
+                      'div',
+                      { class: 'rs-xp' },
+                      h('div', { class: 'xpbar big' }, bar),
+                      h(
+                        'div',
+                        { class: 'rs-nums' },
+                        h('span', { class: 'rs-num xp' }, '+', xpNum, ' XP'),
+                        h('span', { class: 'rs-num coin' }, icon('coin', 20), '+', coinNum),
+                      ),
+                    ),
+                  ),
+                  lines,
+                  unlocks,
+                ]
+              : h(
+                  'div',
+                  { class: 'muted' },
+                  online || isDaily ? 'Waiting for rewards from the server…' : 'No rewards',
+                ),
+          ),
+          h('div', { class: 'rs-card card2' }, scorecard(course, score, players)),
+          awardsEl(score, (e) => this.entrantName(e, players)),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'rs-actions' },
+        online
+          ? btn('primary', 'people', 'Back to lobby', () => g.returnToLobby(), 'select')
+          : isDaily
+            ? btn('primary', 'trophy', 'Leaderboard', () => this.daily(), 'select')
+            : btn('primary', 'refresh', 'Play again', () => g.startLocal(course, 'solo'), 'select'),
+        online
+          ? btn('', 'door', 'Leave', () => g.leaveOnline())
+          : btn('', 'map', 'Courses', () => g.goMenu('courses')),
+        !online ? btn('', 'home', 'Menu', () => g.goMenu()) : null,
       ),
     );
     g.ui.showScreen(el);
@@ -1887,22 +2634,26 @@ export class Screens {
     const g = this.game;
     const hp = this.p.hopper;
     const dust = dustBalance(hp);
-    const upgrades = UPGRADE_IDS.map((id) => {
+    const upgrades = UPGRADE_IDS.map((id, i) => {
       const u = UPGRADES[id];
       const rank = upgradeRank(hp, id);
       const cost = u.costs[rank];
       const maxed = cost === undefined;
       return h(
         'div',
-        { class: `club-card ${maxed ? 'maxed' : ''}` },
-        h('div', { class: 'cc-icon' }, u.icon),
-        h('div', { class: 'cc-name' }, u.name),
-        h('div', { class: 'cc-desc' }, u.desc),
-        h('div', { class: 'cc-pips' }, ...u.costs.map((_, i) => h('i', { class: i < rank ? 'on' : '' }))),
+        { class: `ch-up card2 ${maxed ? 'maxed' : ''}`, style: `--hue:${(i * 57) % 360}` },
+        h('div', { class: 'ch-up-ic' }, u.icon),
+        h('div', { class: 'ch-up-name' }, u.name),
+        h('div', { class: 'ch-up-desc' }, u.desc),
+        h(
+          'div',
+          { class: 'ch-pips', title: `Rank ${rank} of ${u.costs.length}` },
+          ...u.costs.map((_, k) => h('i', { class: k < rank ? 'on' : '' })),
+        ),
         h(
           'button',
           {
-            class: `btn small ${maxed ? '' : 'primary'}`,
+            class: `btn small ch-buy ${maxed ? '' : 'primary'}`,
             disabled: maxed || dust < cost,
             onclick: () => {
               const err = g.profile.buyUpgrade(id);
@@ -1914,74 +2665,82 @@ export class Screens {
               }
             },
           },
-          maxed ? 'Maxed' : `✨ ${cost}`,
+          maxed ? [icon('check', 16), 'Maxed'] : [icon('dust', 16), String(cost)],
         ),
       );
     });
     const discovered = TRINKET_IDS.filter((t) => hp.discovered.includes(t));
+    const kept =
+      hp.keepsake && hp.keepsake in TRINKETS ? TRINKETS[hp.keepsake as keyof typeof TRINKETS] : null;
     // Shelf of every trinket: found ones can be equipped (click again to take it off);
-    // undiscovered ones show as greyed-out silhouettes.
+    // undiscovered ones show as locked slots.
     const keepsakes = h(
       'div',
-      { class: 'keepsakes' },
+      { class: 'ch-shelf' },
       ...TRINKET_IDS.map((t) => {
         const found = discovered.includes(t);
         const on = hp.keepsake === t;
         return h(
           'button',
           {
-            class: `keepsake ${on ? 'selected' : ''} ${found ? '' : 'locked'}`,
+            class: `ch-trinket ${on ? 'on' : ''} ${found ? '' : 'locked'}`,
             disabled: !found,
             title: found
               ? `${TRINKETS[t].name} — ${TRINKETS[t].desc}${on ? ' (click to unequip)' : ''}`
               : 'Not discovered yet: find it during a run',
+            'aria-label': found ? TRINKETS[t].name : 'Not discovered yet',
             onclick: () => {
               g.profile.setKeepsake(on ? null : t);
               this.clubhouse();
             },
           },
-          TRINKETS[t].icon,
+          found ? TRINKETS[t].icon : icon('lock', 16),
         );
       }),
     );
-    const kept =
-      hp.keepsake && hp.keepsake in TRINKETS ? TRINKETS[hp.keepsake as keyof typeof TRINKETS] : null;
+    const best =
+      hp.bestStage > SKELETON.length ? `${hp.bestStage} stages` : `${hp.bestStage}/${SKELETON.length}`;
     g.ui.showScreen(
       h(
         'div',
-        { class: 'screen clubhouse' },
-        this.header('🪐 The Clubhouse', () => this.mainMenu()),
+        { class: 'screen ch2' },
+        this.header('The Clubhouse', () => this.mainMenu()),
         h(
-          'div',
-          { class: 'club-hero panel' },
+          'section',
+          { class: 'ch-hero card2' },
           h(
             'div',
-            { class: 'club-intro' },
-            h('h3', {}, 'Planet Hopper'),
+            { class: 'ch-planet', 'aria-hidden': 'true' },
+            h('i', { class: 'ch-ring' }),
+            h('i', { class: 'ch-moon' }),
+          ),
+          h(
+            'div',
+            { class: 'ch-intro' },
+            h('h2', { class: 'ch-title' }, 'Planet Hopper'),
             h(
               'p',
-              { class: 'muted' },
-              "Hop across four planets of brand-new holes that get harder the deeper you go. The team shares its hearts: over par costs hearts, birdies win them back. Pick routes at every fork, collect trinkets, beat each sector's boss hole, and rest at the Wishing Green. Stardust you collect is banked here, even when the run ends.",
+              {},
+              'Hop across four planets of brand-new holes that get harder the deeper you go. The team shares its hearts: over par costs hearts, birdies win them back. Pick routes at every fork, collect trinkets, beat each sector’s boss hole and rest at the Wishing Green. Stardust you find is banked here, even when the run ends.',
             ),
             h(
               'div',
-              { class: 'club-stats' },
-              h('span', { class: 'dust-big' }, `✨ ${dust}`),
-              h('span', {}, `Runs ${hp.runs}`),
-              h('span', {}, `Wins ${hp.wins}`),
-              h(
-                'span',
-                {},
-                hp.bestStage > SKELETON.length
-                  ? `Best run ${hp.bestStage} stages 🌟`
-                  : `Best stage ${hp.bestStage}/${SKELETON.length}`,
-              ),
+              { class: 'ch-stats' },
+              h('span', { class: 'ch-dust' }, icon('dust', 22), h('b', {}, String(dust))),
+              h('span', {}, h('small', {}, 'Runs'), h('b', {}, String(hp.runs))),
+              h('span', {}, h('small', {}, 'Wins'), h('b', {}, String(hp.wins))),
+              h('span', {}, h('small', {}, 'Best'), h('b', {}, best)),
             ),
           ),
           h(
             'div',
-            { class: 'club-go' },
-            h('button', { class: 'btn primary big', onclick: () => g.startHopper() }, '▶ Start solo run'),
+            { class: 'ch-go' },
+            h(
+              'button',
+              { class: 'btn primary big', 'data-autofocus': '', onclick: () => g.startHopper() },
+              icon('play', 22),
+              'Start solo run',
+            ),
             h(
               'button',
               {
@@ -1991,28 +2750,59 @@ export class Screens {
                   g.ui.toast('Host or join a game, then choose Planet Hopper in the lobby', 'info', 4500);
                 },
               },
-              '👥 Co-op run',
+              icon('people', 22),
+              'Co-op run',
             ),
             h(
               'div',
-              { class: 'muted small' },
-              kept ? `Keepsake: ${kept.icon} ${kept.name}` : 'No keepsake equipped',
+              { class: `ch-kept ${kept ? 'on' : ''}` },
+              kept ? [h('span', {}, kept.icon), `Keepsake: ${kept.name}`] : 'No keepsake equipped',
             ),
           ),
         ),
-        h('h3', { class: 'section-title' }, '🌟 Upgrades (permanent)'),
-        h('div', { class: 'club-grid' }, ...upgrades),
-        h(
-          'h3',
-          { class: 'section-title' },
-          `🎒 Keepsake — start your runs with one trinket you've found; in co-op only the host's counts (${discovered.length}/${TRINKET_IDS.length})`,
-        ),
-        h('div', { class: 'panel' }, keepsakes),
-        h('h3', { class: 'section-title' }, '🌩️ Omens you may meet'),
         h(
           'div',
-          { class: 'panel omen-list' },
-          ...Object.values(OMENS).map((o) => h('div', {}, h('b', {}, `${o.icon} ${o.name}`), ' — ', o.desc)),
+          { class: 'ch-sec' },
+          h('h3', { class: 'sticker-h' }, 'Upgrades'),
+          h('span', { class: 'ch-sec-note on-tint' }, 'Permanent · paid with stardust'),
+        ),
+        h('div', { class: 'ch-grid', 'data-stagger': '' }, ...upgrades),
+        h(
+          'div',
+          { class: 'ch-sec' },
+          h('h3', { class: 'sticker-h' }, 'Keepsake'),
+          h('span', { class: 'ch-count' }, `${discovered.length}/${TRINKET_IDS.length} found`),
+          h(
+            'span',
+            { class: 'ch-sec-note on-tint' },
+            'Start your runs with one trinket you’ve found. In co-op only the host’s counts.',
+          ),
+        ),
+        h(
+          'div',
+          { class: 'ch-keep card2' },
+          keepsakes,
+          kept
+            ? h(
+                'div',
+                { class: 'ch-kept-info' },
+                h('span', { class: 'ch-kept-ic' }, kept.icon),
+                h('div', {}, h('b', {}, kept.name), h('small', {}, kept.desc)),
+              )
+            : null,
+        ),
+        h('div', { class: 'ch-sec' }, h('h3', { class: 'sticker-h' }, 'Omens you may meet')),
+        h(
+          'div',
+          { class: 'ch-omens' },
+          ...Object.values(OMENS).map((o) =>
+            h(
+              'div',
+              { class: 'ch-omen card2' },
+              h('span', { class: 'ch-omen-ic' }, o.icon),
+              h('div', {}, h('b', {}, o.name), h('small', {}, o.desc)),
+            ),
+          ),
         ),
       ),
     );
@@ -2025,7 +2815,11 @@ export class Screens {
   /** The podium for a finished game, and what to call when its screen is gone. */
   private podium(score: ScoreState, players: SessionPlayer[]): { el: HTMLElement; dispose(): void } {
     const stand = standings(score, players, this.game.profile.profile.id);
-    const view = new Podium(stand, this.game.settings.reducedMotion);
+    const view = new Podium(
+      stand,
+      this.game.settings.reducedMotion,
+      ISLAND_DETAIL[this.game.settings.quality],
+    );
     return {
       el: h('div', { class: 'res-podium' }, view.canvas, ...view.tags),
       dispose: () => view.dispose(),
@@ -2055,149 +2849,178 @@ export class Screens {
     const bar = h('i', { style: `width:${grant ? (grant.startXp / xpToNext(grant.startLevel)) * 100 : 0}%` });
     const lines = h('div', { class: 'res-lines' });
     const unlocks = h('div', { class: 'res-unlocks' });
+    const row = (label: string, ...value: (Node | string | null)[]) =>
+      h('div', { class: 'hr-row' }, h('span', {}, label), h('div', {}, ...value));
     const strokes = score.entrants.map((e) => {
       const card = score.card[e] ?? [];
       const tot = card.reduce<number>((a, b) => a + (b ?? 0), 0);
       const par = card.reduce<number>((a, b, i) => a + (b == null ? 0 : (score.pars[i] ?? 0)), 0);
-      return h(
-        'div',
-        { class: 'row' },
-        h('span', {}, players.find((p) => p.id === e)?.name ?? '?'),
+      return row(
+        players.find((p) => p.id === e)?.name ?? '?',
         h('b', {}, `${tot} strokes (${relScore(tot, par)})`),
       );
     });
     const stage = this.podium(score, players);
+    const btn = (cls: string, ic: string, label: string, onclick: () => void, key?: string) =>
+      h(
+        'button',
+        { class: `btn big ${cls}`, onclick, ...(key ? { 'data-autofocus': '' } : {}) },
+        icon(ic, 22),
+        label,
+        key ? keycap(key) : null,
+      );
     g.ui.showScreen(
       h(
         'div',
-        { class: `screen results hopper-results ${won ? 'won' : 'lost'}` },
+        { class: `screen results rs2 hop2 ${won ? 'won' : 'lost'}` },
         h(
-          'h1',
-          { class: 'res-title' },
-          won ? (laps > 1 ? `🌟 ${laps} laps, cashed out!` : '🏆 Every planet conquered!') : '💔 Run over',
-        ),
-        h(
-          'div',
-          { class: 'res-sub' },
-          won
-            ? `${cleared} stages cleared${laps > 1 ? ` · Prestige ${hs.prestige}` : ''}`
-            : `Reached stage ${pos} of ${SKELETON.length}${hs.prestige ? ` on prestige ${hs.prestige}` : ''} · ${WORLD_LABEL[spec?.world ?? 'meadow'] ?? ''} sector`,
-        ),
-        stage.el,
-        h(
-          'div',
-          { class: 'panel hop-summary' },
-          h('div', { class: 'row' }, h('span', {}, 'Hearts'), heartsEl(Math.max(0, hs.hearts), hs.maxHearts)),
-          h('div', { class: 'row' }, h('span', {}, 'Stages cleared'), h('b', {}, String(cleared))),
-          hs.prestige || laps > 1
-            ? h(
-                'div',
-                { class: 'row' },
-                h('span', {}, 'Prestige'),
-                h('b', {}, `🌟 ${hs.prestige} (${laps} laps won)`),
-              )
-            : null,
-          h('div', { class: 'row' }, h('span', {}, 'Stardust found'), h('b', {}, `✨ ${hs.dust}`)),
+          'header',
+          { class: 'rs-head' },
+          h(
+            'h1',
+            { class: 'rs-title' },
+            won ? (laps > 1 ? `${laps} laps, cashed out!` : 'Every planet conquered!') : 'Run over',
+          ),
           h(
             'div',
-            { class: 'row' },
-            h('span', {}, 'Shop coins'),
+            { class: 'rs-sub' },
+            h('span', {}, icon('globe', 16), 'Planet Hopper'),
+            won
+              ? h('span', {}, `${cleared} stages cleared${laps > 1 ? ` · Prestige ${hs.prestige}` : ''}`)
+              : h(
+                  'span',
+                  {},
+                  `Stage ${pos} of ${SKELETON.length}${hs.prestige ? ` · prestige ${hs.prestige}` : ''} · ${WORLD_LABEL[spec?.world ?? 'meadow'] ?? ''} sector`,
+                ),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'rs-body' },
+          h(
+            'section',
+            { class: 'rs-left' },
+            h('div', { class: 'rs-stage' }, stage.el),
             h(
-              'b',
-              {},
-              `🪙 ${hs.coinsEarned} picked up${soldFor ? ` + ${soldFor} from sales` : ''} · ${hs.coinsSpent} spent · ${hs.coins} left`,
+              'div',
+              { class: 'rs-total card2' },
+              h(
+                'div',
+                { class: 'rs-strokes' },
+                h('b', {}, String(cleared)),
+                h('span', {}, `stage${cleared === 1 ? '' : 's'} cleared`),
+              ),
+              heartsEl(Math.max(0, hs.hearts), hs.maxHearts),
             ),
           ),
-          bought.length
-            ? h(
-                'div',
-                { class: 'row shop-receipt' },
-                h('span', {}, 'Shop'),
-                h(
-                  'span',
-                  {},
-                  ...bought.map((x) => {
-                    const p = POWERUPS[x.item as PowerupId];
-                    return h(
-                      'span',
-                      { class: 'receipt-item', title: p?.desc ?? '' },
-                      `${p?.icon ?? '🛒'} ${p?.name ?? x.item} −${x.coins}`,
-                    );
-                  }),
-                ),
-              )
-            : null,
           h(
-            'div',
-            { class: 'row' },
-            h('span', {}, 'Trinkets'),
-            hs.trinkets.length
-              ? h(
-                  'span',
-                  {},
-                  ...hs.trinkets.map((t) => trinketChip(t, true, hs.levels?.[t] ?? 1)),
-                  ...combos.map((c) => comboChip(c)),
-                )
-              : h('span', { class: 'muted' }, 'none'),
-          ),
-          ...strokes,
-        ),
-        awardsEl(score, (e) => this.entrantName(e, players)),
-        h(
-          'div',
-          { class: 'res-rewards panel' },
-          grant
-            ? [
-                grant.dust !== undefined
-                  ? h('div', { class: 'res-dust' }, `✨ ${grant.dust} stardust banked in the Clubhouse`)
-                  : null,
-                grant.cases?.length
-                  ? h(
-                      'button',
-                      { class: 'btn res-cases', onclick: () => this.cases(() => this.mainMenu()) },
-                      `💼 ${grant.cases
-                        .filter(isCaseId)
-                        .map((id) => CASES[id].name)
-                        .join(', ')} found! Open it in Cases ▶`,
-                    )
-                  : null,
+            'section',
+            { class: 'rs-right' },
+            h(
+              'div',
+              { class: 'rs-rewards card2' },
+              grant
+                ? [
+                    grant.dust !== undefined
+                      ? h(
+                          'div',
+                          { class: 'hr-dust' },
+                          icon('dust', 22),
+                          h('b', {}, `+${grant.dust}`),
+                          'stardust banked in the Clubhouse',
+                        )
+                      : null,
+                    grant.cases?.length
+                      ? h(
+                          'button',
+                          { class: 'btn hr-cases', onclick: () => this.cases(() => this.mainMenu()) },
+                          icon('case', 20),
+                          `${grant.cases
+                            .filter(isCaseId)
+                            .map((id) => CASES[id].name)
+                            .join(', ')} found! Open it in Cases`,
+                          icon('right', 18),
+                        )
+                      : null,
+                    h(
+                      'div',
+                      { class: 'rs-level' },
+                      levelEl,
+                      h(
+                        'div',
+                        { class: 'rs-xp' },
+                        h('div', { class: 'xpbar big' }, bar),
+                        h(
+                          'div',
+                          { class: 'rs-nums' },
+                          h('span', { class: 'rs-num xp' }, '+', xpNum, ' XP'),
+                          h('span', { class: 'rs-num coin' }, icon('coin', 20), '+', coinNum),
+                        ),
+                      ),
+                    ),
+                    lines,
+                    unlocks,
+                  ]
+                : h('div', { class: 'muted' }, online ? 'Waiting for rewards from the host…' : 'No rewards'),
+            ),
+            h(
+              'div',
+              { class: 'rs-card card2 hr-run' },
+              h('h3', { class: 'hr-h' }, 'The run'),
+              row('Hearts', heartsEl(Math.max(0, hs.hearts), hs.maxHearts)),
+              hs.prestige || laps > 1
+                ? row('Prestige', h('b', {}, `${hs.prestige} (${laps} laps won)`))
+                : null,
+              row('Stardust found', icon('dust', 16), h('b', {}, String(hs.dust))),
+              row(
+                'Shop coins',
+                icon('coin', 16),
                 h(
-                  'div',
-                  { class: 'res-level' },
-                  levelEl,
-                  h('div', { class: 'xpbar big' }, bar),
-                  h(
-                    'div',
-                    { class: 'res-nums' },
-                    h('span', {}, '+', xpNum, ' XP'),
-                    h('span', {}, '+', coinNum, ' 🪙'),
-                  ),
+                  'b',
+                  {},
+                  `${hs.coinsEarned} picked up${soldFor ? ` + ${soldFor} from sales` : ''} · ${hs.coinsSpent} spent · ${hs.coins} left`,
                 ),
-                lines,
-                unlocks,
-              ]
-            : h('div', { class: 'muted' }, online ? 'Waiting for rewards from the host…' : 'No rewards'),
+              ),
+              bought.length
+                ? row(
+                    'Shop',
+                    ...bought.map((x) => {
+                      const p = POWERUPS[x.item as PowerupId];
+                      return h(
+                        'span',
+                        { class: 'receipt-item', title: p?.desc ?? '' },
+                        `${p?.icon ?? '🛒'} ${p?.name ?? x.item} −${x.coins}`,
+                      );
+                    }),
+                  )
+                : null,
+              row(
+                'Trinkets',
+                ...(hs.trinkets.length
+                  ? [
+                      ...hs.trinkets.map((t) => trinketChip(t, true, hs.levels?.[t] ?? 1)),
+                      ...combos.map((c) => comboChip(c)),
+                    ]
+                  : [h('span', { class: 'muted' }, 'none')]),
+              ),
+              ...strokes,
+            ),
+            awardsEl(score, (e) => this.entrantName(e, players)),
+          ),
         ),
         h(
           'div',
-          { class: 'row center res-actions' },
+          { class: 'rs-actions' },
           online
-            ? h('button', { class: 'btn primary', onclick: () => g.returnToLobby() }, '↩ Back to lobby')
-            : h('button', { class: 'btn primary', onclick: () => g.startHopper() }, '🔁 New run'),
+            ? btn('primary', 'people', 'Back to lobby', () => g.returnToLobby(), 'select')
+            : btn('primary', 'refresh', 'New run', () => g.startHopper(), 'select'),
           online
-            ? h('button', { class: 'btn', onclick: () => g.leaveOnline() }, '🏠 Leave')
-            : h(
-                'button',
-                {
-                  class: 'btn',
-                  onclick: () => {
-                    g.goMenu();
-                    this.clubhouse();
-                  },
-                },
-                '🪐 Clubhouse',
-              ),
-          !online ? h('button', { class: 'btn', onclick: () => g.goMenu() }, '🏠 Menu') : null,
+            ? btn('', 'door', 'Leave', () => g.leaveOnline())
+            : btn('', 'globe', 'Clubhouse', () => {
+                g.goMenu();
+                this.clubhouse();
+              }),
+          !online ? btn('', 'home', 'Menu', () => g.goMenu()) : null,
         ),
       ),
     );
@@ -2228,7 +3051,9 @@ export class Screens {
     for (const x of grant.xpItems)
       lines.append(h('div', { class: 'line' }, h('span', {}, x.label), h('b', {}, `+${x.xp} XP`)));
     for (const c of grant.coinItems)
-      lines.append(h('div', { class: 'line coin' }, h('span', {}, c.label), h('b', {}, `+${c.coins} 🪙`)));
+      lines.append(
+        h('div', { class: 'line coin' }, h('span', {}, c.label), h('b', {}, `+${c.coins}`, icon('coin', 16))),
+      );
     void tweenNumber(coinNum, 0, grant.coinsTotal, 900);
     // Fill XP bar through every level gained.
     let level = grant.startLevel;
@@ -2256,7 +3081,9 @@ export class Screens {
       }
     }
     for (const id of grant.achievements)
-      unlocks.append(h('div', { class: 'unlock ach' }, `🏅 Achievement: ${achievementName(id)}`));
+      unlocks.append(
+        h('div', { class: 'unlock ach' }, icon('medal', 18), `Achievement: ${achievementName(id)}`),
+      );
     for (const id of grant.unlocked) {
       const c = COSMETIC_BY_ID.get(id);
       if (c)
@@ -2274,7 +3101,8 @@ export class Screens {
         h(
           'div',
           { class: 'unlock' },
-          `💎 ${grant.newCollectibles.length} new collectible${grant.newCollectibles.length > 1 ? 's' : ''} added to your collection`,
+          icon('gem', 18),
+          `${grant.newCollectibles.length} new collectible${grant.newCollectibles.length > 1 ? 's' : ''} added to your collection`,
         ),
       );
   }

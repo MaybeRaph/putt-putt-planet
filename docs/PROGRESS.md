@@ -33,6 +33,7 @@
 | v1.12.0 Planet Hopper prestige, rest-stop shop, curses, combos, 6 trinkets, host-only keepsake, 1/13 cases; ball stickers; stat awards; ace replays; photo mode; HUD size | ✅ released ([v1.12.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.0)) |
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
 | v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ released ([v1.13.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.13.0)) |
+| v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | 🚧 releasing |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -349,4 +350,22 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   30 times a second. Resolution is never lowered automatically, on purpose. Ultra at 1080p on an
   M2: 14.6-16.4 ms a frame before the post-processing rework, 5.9-9.7 ms after it.
 - Not yet tried: real phones, Windows graphics hardware, a direct (app-hosted) game.
+
+## v1.14.0 — a toybox frame for every screen, floating islands, ground shade and clouds (releasing)
+
+- Shared frame (`ui/shell.ts`, `ui/icons.ts`, `shell.css`): full-width top bar with tabs, wallet
+  and XP ring, key and pad prompts, keyboard and gamepad focus, stagger and exit motion, screens
+  over the blurred world. Cream cards, ink outlines, grape bar: the dark glass look was dropped.
+- Redesigned: Locker (hero stand), Settings (tabs, pickers, help), Pause, Map, Friends, Cases,
+  Collection, Profile, Results, lobby dock, Daily Challenge, Clubhouse, Planet Hopper results.
+  The results island stays at the top however many awards there are.
+- `rendering/FloatingIsland.ts`: shared floating-island kit (rim, rock cone, dense grass, flowers,
+  vines, pebbles, `stageLights`, detail per quality) used by `MenuHero` and `Podium`.
+- `rendering/worldLight.ts` (Medium and up): a top-down height map of each hole, blurred twice and
+  baked when it loads, shades where things meet the ground; a drifting cloud texture dims only the
+  sun. Patched into every lit material; grass does it per vertex. Grass gets travelling gusts and
+  dry/lush clump tints (`GroundCover.ts`).
+- Cost on Ultra + FXAA at 2880×1620 (M2, busy machine, noisy): 13.6 to 14.1 ms a frame on
+  average, about +4%. A sun rim light was tried and dropped: it did not show.
+- No protocol, course or physics change.
 

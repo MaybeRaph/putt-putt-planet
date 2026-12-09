@@ -2,20 +2,34 @@ import * as THREE from 'three';
 import { PHYSICS, type Loadout } from '@ppp/shared';
 import { BallView, buildPutter } from '../rendering/BallView';
 import { Particles } from '../rendering/Particles';
-import { flat } from '../rendering/materials';
+import { FloatingIsland, stageLights } from '../rendering/FloatingIsland';
+import { smoothstep } from '../rendering/noise';
 import { audio } from '../audio/Audio';
 import { h } from './dom';
-import { arrange, buildPlaces, type Place, type PlaceId, type PlaceState } from './menuPlaces';
+import { ISLAND, arrange, buildPlaces, type Place, type PlaceId, type PlaceState } from './menuPlaces';
 
 const R = PHYSICS.ballRadius;
 const CONFETTI = ['#ff5fa2', '#ffd23f', '#34c3ff', '#6ad04a', '#8a5cff', '#ffffff'];
-/** The turf is a disc of this radius, stretched sideways (wide windows) or in depth (tall ones). */
-const TURF_R = 0.82;
-/** Per layout: turf stretch, how far the camera looks down, and the half width/height to fit. */
+/** Per layout: how far the camera looks down, and the half width/height to fit. */
 const VIEW = {
-  wide: { sx: 1.7, sz: 1.05, pitch: 0.34, fit: [1.45, 0.98] },
-  tall: { sx: 1.05, sz: 1.62, pitch: 0.72, fit: [0.95, 1.38] },
+  wide: { pitch: 0.34, fit: [1.45, 0.98] },
+  tall: { pitch: 0.72, fit: [0.95, 1.38] },
 } as const;
+/** Stepping stones from the front of the island up to the ball, per layout: [x, z, radius]. */
+const PATH: Record<'wide' | 'tall', [number, number, number][]> = {
+  wide: [
+    [0.14, 0.73, 0.075],
+    [0.03, 0.56, 0.07],
+    [0.08, 0.4, 0.066],
+  ],
+  tall: [
+    [0.04, 1.17, 0.075],
+    [-0.05, 0.98, 0.07],
+    [0.04, 0.8, 0.072],
+    [-0.03, 0.62, 0.068],
+    [0.02, 0.45, 0.064],
+  ],
+};
 
 /**
  * The main menu's island: your own ball (skin + hat) stands in the middle with your putter
@@ -31,7 +45,10 @@ export class MenuHero {
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.05, 40);
   /** Turns as a whole (ball + putter) to look at the pointer / follow drags. */
   private readonly char = new THREE.Group();
-  private readonly pedestal = new THREE.Group();
+  /** The island itself, rebuilt when the window turns from wide to tall or back. */
+  private island: FloatingIsland | null = null;
+  private upright: boolean | null = null;
+  private readonly lights: { dispose(): void };
   private ball: BallView | null = null;
   private putter: THREE.Group | null = null;
   private readonly shadow: THREE.Mesh;
@@ -61,43 +78,21 @@ export class MenuHero {
   private hover: PlaceId | null = null;
   private readonly ray = new THREE.Raycaster();
 
-  constructor(state: PlaceState) {
+  constructor(
+    state: PlaceState,
+    private readonly detail = 1,
+  ) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'hero-canvas';
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
     this.gl.setPixelRatio(Math.min(2, devicePixelRatio));
     this.gl.setClearColor(0x000000, 0);
-    this.gl.shadowMap.enabled = true;
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.1;
 
-    // Warm key, cool fill, and a pink rim from behind so the ball pops off any backdrop.
-    this.scene.add(new THREE.HemisphereLight(0xfff6e8, 0x7a9a6a, 1.5));
-    const sun = new THREE.DirectionalLight(0xfff0d6, 2.8);
-    sun.position.set(1.6, 3.2, 2.2);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = sun.shadow.camera.bottom = -1.6;
-    sun.shadow.camera.right = sun.shadow.camera.top = 1.6;
-    sun.shadow.radius = 4;
-    this.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0xff8fd0, 1.6);
-    rim.position.set(-1.8, 1.2, -2.4);
-    this.scene.add(rim);
-
-    // The island: a chunky faceted turf top on a dirt plug (stretched to shape on resize).
-    const turf = new THREE.Mesh(new THREE.CylinderGeometry(TURF_R, 0.84, 0.09, 18), flat('#6ad04a'));
-    turf.position.y = -0.045;
-    turf.receiveShadow = true;
-    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.79, 0.05, 18), flat('#4fae3a'));
-    lip.position.y = -0.11;
-    const dirt = new THREE.Mesh(new THREE.CylinderGeometry(0.77, 0.52, 0.34, 18), flat('#b9773f'));
-    dirt.position.y = -0.3;
-    const dirt2 = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.24, 0.2, 18), flat('#93582c'));
-    dirt2.position.y = -0.57;
-    this.pedestal.add(turf, lip, dirt, dirt2);
-    for (const o of [lip, dirt, dirt2]) o.castShadow = true;
+    // Warm key with soft shadows, cool fill, a pink rim from behind and a soft room to reflect.
+    this.lights = stageLights(this.scene, this.gl, 1.75);
 
     // Soft contact shadow under the ball (shrinks as it hops).
     const sc = document.createElement('canvas');
@@ -114,13 +109,16 @@ export class MenuHero {
       new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false }),
     );
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.y = 0.003;
+    this.shadow.position.y = 0.006;
 
-    this.scene.add(this.pedestal, this.char, this.shadow, this.particles.points);
+    this.scene.add(this.char, this.shadow, this.particles.points);
 
     this.places = buildPlaces(state, this.ownMaterials);
     this.lift = this.places.map(() => 0);
-    for (const p of this.places) this.scene.add(p.root);
+    for (const p of this.places) {
+      this.scene.add(p.root);
+      p.root.traverse((o) => (o.receiveShadow = true));
+    }
     this.tags = this.places.map((p) =>
       h(
         'button',
@@ -239,6 +237,70 @@ export class MenuHero {
     this.onOpen?.(place);
   };
 
+  /**
+   * Grow the island for one layout: the grass is cleared under each place (and kept short round
+   * it), mown round the ball and absent on the stepping stones.
+   */
+  private buildIsland(upright: boolean): void {
+    this.upright = upright;
+    this.island?.dispose();
+    const box = new THREE.Box3(),
+      part = new THREE.Box3(),
+      rel = new THREE.Matrix4();
+    const feet = this.places.map((p) => {
+      p.root.updateMatrixWorld(true);
+      const inv = p.root.matrixWorld.clone().invert();
+      box.makeEmpty();
+      p.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.visible) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        part.copy(m.geometry.boundingBox!).applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld));
+        // Only what stands on the ground marks out the footprint.
+        if (part.min.y < 0.04) box.union(part);
+      });
+      const yaw = p.root.rotation.y;
+      return {
+        x: p.root.position.x,
+        z: p.root.position.z,
+        cos: Math.cos(yaw),
+        sin: Math.sin(yaw),
+        cx: (box.min.x + box.max.x) / 2,
+        cz: (box.min.z + box.max.z) / 2,
+        hx: (box.max.x - box.min.x) / 2,
+        hz: (box.max.z - box.min.z) / 2,
+      };
+    });
+    const growth = (x: number, z: number): number => {
+      // Mown round the ball, so it stands on the lawn rather than in it.
+      let g = 0.3 + 0.7 * smoothstep(0.14, 0.34, Math.hypot(x, z));
+      for (const f of feet) {
+        const dx = x - f.x,
+          dz = z - f.z;
+        // Distance to the footprint, a rectangle with well rounded corners (plates are round).
+        const rr = Math.min(f.hx, f.hz) * 0.7;
+        const qx = Math.abs(dx * f.cos - dz * f.sin - f.cx) - f.hx + rr;
+        const qz = Math.abs(dx * f.sin + dz * f.cos - f.cz) - f.hz + rr;
+        const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - rr;
+        g = Math.min(g, d < -0.02 ? 0 : 0.18 + 0.82 * smoothstep(-0.02, 0.15, d));
+      }
+      return g;
+    };
+    const [rx, rz] = upright ? ISLAND.tall : ISLAND.wide;
+    this.island = new FloatingIsland({
+      rx,
+      rz,
+      depth: 0.9,
+      seed: 4,
+      blades: 70000,
+      flowers: 170,
+      detail: this.detail,
+      growth,
+      stones: PATH[upright ? 'tall' : 'wide'],
+    });
+    this.scene.add(this.island.group);
+  }
+
   private resize(): void {
     const w = this.canvas.clientWidth,
       tall = this.canvas.clientHeight;
@@ -249,7 +311,7 @@ export class MenuHero {
     const upright = this.camera.aspect < 1;
     const view = upright ? VIEW.tall : VIEW.wide;
     arrange(this.places, upright);
-    this.pedestal.scale.set(view.sx, 1, view.sz);
+    if (upright !== this.upright) this.buildIsland(upright);
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     // Tags are a fixed size, so a short stage needs relatively more headroom for them.
     const headroom = tall / Math.max(120, tall - 40);
@@ -326,6 +388,7 @@ export class MenuHero {
       p.root.scale.setScalar(1 + this.lift[i] * 0.09);
       p.tick(calm ? 0 : this.t, this.lift[i]);
     });
+    this.island?.update(calm ? 0 : this.t);
     this.particles.update(dt);
     this.gl.render(this.scene, this.camera);
   }
@@ -340,7 +403,8 @@ export class MenuHero {
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     this.ball?.dispose();
-    for (const o of this.pedestal.children) (o as THREE.Mesh).geometry.dispose();
+    this.island?.dispose();
+    this.lights.dispose();
     for (const p of this.places) p.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     for (const m of this.ownMaterials) m.dispose();
     this.shadow.geometry.dispose();

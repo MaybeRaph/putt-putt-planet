@@ -21,6 +21,8 @@ import { skinTexture } from '../rendering/BallView';
 import { stickerCanvas } from '../rendering/stickers';
 import { h, clear } from './dom';
 import { LockerPreview } from './LockerPreview';
+import { icon } from './icons';
+import { promptBar, stagger } from './shell';
 
 /**
  * v1.11 Cases: the cases you have found on Planet Hopper holes, keys bought with stardust,
@@ -154,25 +156,29 @@ export function casesScreen(
   start?: CaseId,
 ): void {
   let sel: CaseId = start ?? CASE_IDS.find((id) => caseStock(g.profile.profile, id).cases > 0) ?? 'meadow';
-  const list = h('div', { class: 'case-list' });
-  const detail = h('div', { class: 'panel case-detail' });
-  const dustEl = h('div', { class: 'cases-dust' });
+  const list = h('div', { class: 'cs2-list' });
+  const detail = h('div', { class: 'cs2-detail card2' });
+  let first = true;
 
   const render = () => {
     const p = g.profile.profile;
-    dustEl.textContent = `✨ ${dustBalance(p.hopper)} stardust`;
-    // The header's profile chip too (keys and refunds change the balance).
-    document.querySelectorAll('.pc-dust').forEach((el) => (el.textContent = `✨ ${dustBalance(p.hopper)}`));
+    // The top bar's wallet (keys and refunds change the balance).
+    document
+      .querySelectorAll('.w-dust .w-num')
+      .forEach((el) => (el.textContent = dustBalance(p.hopper).toLocaleString()));
+    // Keep keyboard / pad focus on the list when it is rebuilt.
+    const listFocused = list.contains(document.activeElement);
     clear(list);
-    CASE_IDS.forEach((id, i) => {
+    list.classList.toggle('calm', !first);
+    CASE_IDS.forEach((id) => {
       const d = CASES[id];
       const st = caseStock(p, id);
       list.append(
         h(
           'button',
           {
-            class: `case-card ${id === sel ? 'selected' : ''} ${st.cases ? 'has' : ''}`,
-            style: `--i:${i};--rc:${RARITY_INFO[d.rarity].color}`,
+            class: `cs2-case ${id === sel ? 'sel' : ''} ${st.cases ? 'has' : ''}`,
+            style: `--rc:${RARITY_INFO[d.rarity].color}`,
             onclick: () => {
               sel = id;
               render();
@@ -181,19 +187,25 @@ export function casesScreen(
           caseArt(id),
           h(
             'div',
-            { class: 'case-card-text' },
+            { class: 'cs2-case-text' },
             h('b', {}, d.name),
-            h(
-              'span',
-              { class: 'rarity-tag', style: `--rc:${RARITY_INFO[d.rarity].color}` },
-              RARITY_INFO[d.rarity].label,
-            ),
-            h('small', {}, `💼 ${st.cases}  ·  🔑 ${st.keys}`),
+            h('span', { class: 'cs2-rarity' }, RARITY_INFO[d.rarity].label),
+          ),
+          h(
+            'div',
+            { class: 'cs2-stock' },
+            h('span', { title: 'Cases' }, icon('case', 16), String(st.cases)),
+            h('span', { title: 'Keys' }, icon('key', 16), String(st.keys)),
           ),
         ),
       );
     });
 
+    const selEl = listFocused ? list.querySelector<HTMLElement>('.cs2-case.sel') : null;
+    if (selEl) {
+      selEl.focus({ preventScroll: true });
+      if (document.body.dataset.input !== 'mouse') selEl.classList.add('nav-focus');
+    }
     clear(detail);
     const d = CASES[sel];
     const st = caseStock(p, sel);
@@ -201,52 +213,30 @@ export function casesScreen(
     const odds = caseOdds(sel);
     const skins = caseSkins(sel);
     const owned = skins.filter((s) => isOwned(p, s.id)).length;
+    detail.style.setProperty('--rc', RARITY_INFO[d.rarity].color);
     detail.append(
       h(
         'div',
-        { class: 'case-hero' },
-        caseArt(sel, 'big'),
+        { class: 'cs2-top' },
+        h('div', { class: 'cs2-hero' }, caseArt(sel, 'big')),
         h(
           'div',
-          { class: 'case-hero-text' },
-          h('h3', {}, `${d.icon} ${d.name}`),
+          { class: 'cs2-info' },
+          h('span', { class: 'cs2-tag' }, `${RARITY_INFO[d.rarity].label} case`),
+          h('h2', {}, d.name),
           h(
-            'span',
-            { class: 'rarity-tag', style: `--rc:${RARITY_INFO[d.rarity].color}` },
-            `${RARITY_INFO[d.rarity].label} case`,
+            'div',
+            { class: 'cs2-have' },
+            h('span', {}, icon('case', 18), `${st.cases} to open`),
+            h('span', {}, icon('key', 18), `${st.keys} key${st.keys === 1 ? '' : 's'}`),
           ),
           h(
             'div',
-            { class: 'case-stock' },
-            h('span', {}, `💼 ${st.cases} to open`),
-            h('span', {}, `🔑 ${st.keys} key${st.keys === 1 ? '' : 's'}`),
-          ),
-          h(
-            'div',
-            { class: 'row case-actions' },
+            { class: 'cs2-actions' },
             h(
               'button',
               {
-                class: 'btn',
-                disabled: dust < d.keyPrice,
-                title:
-                  dust < d.keyPrice
-                    ? 'Earn stardust on Planet Hopper runs'
-                    : `Buy a key for ${d.keyPrice} stardust`,
-                onclick: () => {
-                  const err = g.profile.buyCaseKey(sel);
-                  if (err) return g.ui.toast(err, 'bad');
-                  audio.ui('buy');
-                  g.ui.toast(`🔑 Bought a ${d.name} key`, 'good');
-                  render();
-                },
-              },
-              `🔑 Buy key · ✨ ${d.keyPrice}`,
-            ),
-            h(
-              'button',
-              {
-                class: 'btn primary',
+                class: 'btn primary big',
                 disabled: !st.cases || !st.keys,
                 onclick: () => {
                   const r = g.profile.openCase(sel);
@@ -256,80 +246,100 @@ export function casesScreen(
                   });
                 },
               },
-              '💼 Open case',
+              icon('case', 22),
+              'Open case',
             ),
-          ),
-          !st.cases
-            ? h(
-                'p',
-                { class: 'muted small' },
-                `Find ${d.name}s hidden on ${d.icon} Planet Hopper holes. Anyone in the run who reaches one gets one for everybody.`,
-              )
-            : !st.keys
-              ? h(
-                  'p',
-                  { class: 'muted small' },
-                  'You need a key to open it. Keys cost stardust, earned on Planet Hopper runs.',
-                )
-              : null,
-        ),
-      ),
-      h(
-        'div',
-        { class: 'odds-row' },
-        ...RARITIES.filter((r) => odds[r] > 0).map((r) =>
-          h(
-            'span',
-            { class: 'odds-chip', style: `--rc:${RARITY_INFO[r].color}` },
-            h('b', {}, RARITY_INFO[r].label),
-            ` ${pct(odds[r])}`,
-          ),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'case-contents-head' },
-        h('b', {}, 'Contents'),
-        h('span', { class: 'muted small' }, `${owned}/${skins.length} collected · only in this case`),
-      ),
-      h(
-        'div',
-        { class: 'case-contents' },
-        ...[...skins]
-          .reverse()
-          .map((s) =>
             h(
-              'div',
+              'button',
               {
-                class: `case-skin r-${rarityOf(s)} ${isOwned(p, s.id) ? 'owned' : ''}`,
-                style: `--rc:${RARITY_INFO[rarityOf(s)].color}`,
+                class: 'btn big',
+                disabled: dust < d.keyPrice,
+                title:
+                  dust < d.keyPrice
+                    ? 'Earn stardust on Planet Hopper runs'
+                    : `Buy a key for ${d.keyPrice} stardust`,
+                onclick: () => {
+                  const err = g.profile.buyCaseKey(sel);
+                  if (err) return g.ui.toast(err, 'bad');
+                  audio.ui('buy');
+                  g.ui.toast(`Bought a ${d.name} key`, 'good');
+                  render();
+                },
               },
-              skinSwatch(s, 46),
-              h('div', { class: 'cs-name' }, s.name),
-              h('div', { class: 'cs-sub' }, `${RARITY_INFO[rarityOf(s)].label} ${SLOT_WORD[s.slot] ?? ''}`),
-              isOwned(p, s.id) ? h('i', { class: 'cs-owned', title: 'Owned' }, '✓') : null,
+              icon('key', 20),
+              'Buy key',
+              h('span', { class: 'cs2-price' }, icon('dust', 16), String(d.keyPrice)),
             ),
           ),
+          h(
+            'p',
+            { class: 'cs2-hint' },
+            !st.cases
+              ? `Find ${d.name}s hidden on ${d.icon} Planet Hopper holes. Anyone in the run who reaches one gets one for everybody.`
+              : !st.keys
+                ? 'You need a key to open it. Keys cost stardust, earned on Planet Hopper runs.'
+                : 'Open it to win one of the skins below.',
+          ),
+          h(
+            'div',
+            { class: 'cs2-odds' },
+            ...RARITIES.filter((r) => odds[r] > 0).map((r) =>
+              h(
+                'span',
+                { class: 'cs2-odd', style: `--rc:${RARITY_INFO[r].color}` },
+                h('b', {}, RARITY_INFO[r].label),
+                pct(odds[r]),
+              ),
+            ),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'cs2-contents-head' },
+        h('b', {}, 'Contents'),
+        h('span', {}, `${owned}/${skins.length} collected · only in this case`),
+      ),
+      h(
+        'div',
+        { class: `cs2-grid ${first ? '' : 'calm'}`, 'data-stagger': '' },
+        ...[...skins].reverse().map((s) => {
+          const have = isOwned(p, s.id);
+          return h(
+            'div',
+            {
+              class: `lk-tile cs2-skin ${have ? 'owned' : 'locked'}`,
+              style: `--rc:${RARITY_INFO[rarityOf(s)].color}`,
+            },
+            h('div', { class: 'lk-art' }, skinSwatch(s, 50)),
+            h('div', { class: 'lk-tname' }, s.name),
+            h('div', { class: 'cs2-sub' }, `${RARITY_INFO[rarityOf(s)].label} ${SLOT_WORD[s.slot] ?? ''}`),
+            have ? h('span', { class: 'lk-badge eq', title: 'Owned' }, icon('check', 14)) : null,
+          );
+        }),
       ),
     );
+    stagger(detail);
+    first = false;
   };
   render();
   g.ui.showScreen(
     h(
       'div',
-      { class: 'screen cases-screen' },
+      { class: 'screen cs2' },
       header('Cases', back),
       h(
-        'div',
-        { class: 'cases-top' },
-        dustEl,
-        h(
-          'span',
-          { class: 'muted small' },
-          'Cases hide on Planet Hopper holes. Open them with a key to win skins found nowhere else.',
-        ),
+        'p',
+        { class: 'cs2-tip' },
+        icon('sparkle', 18),
+        'Cases hide on Planet Hopper holes. Open them with a key to win skins found nowhere else.',
       ),
-      h('div', { class: 'cases-layout' }, list, detail),
+      h('div', { class: 'cs2-body' }, list, detail),
+      promptBar([
+        ['move', 'Move'],
+        ['select', 'Select'],
+        ['back', 'Back'],
+      ]),
     ),
   );
 }

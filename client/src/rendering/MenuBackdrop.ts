@@ -25,6 +25,7 @@ export class MenuBackdrop {
     this.renderer.scene.add(this.view.root);
     this.renderer.applyTheme(theme);
     this.renderer.fitShadow(this.view.bounds.min, this.view.bounds.max);
+    this.renderer.bakeGround(this.view.root, this.view.bounds.min, this.view.bounds.max);
     this.center.copy(this.view.bounds.min).add(this.view.bounds.max).multiplyScalar(0.5);
     const size = this.view.bounds.max.clone().sub(this.view.bounds.min);
     this.radius = Math.max(size.x, size.z) * 0.6 + 6;
@@ -34,6 +35,7 @@ export class MenuBackdrop {
   refreshGraphics(): void {
     const t = TIERS[this.renderer.quality];
     this.view?.rebuildScenery(t.decor * 0.8, t.grass / 2);
+    if (this.view) this.renderer.bakeGround(this.view.root, this.view.bounds.min, this.view.bounds.max);
   }
 
   update(dt: number): void {

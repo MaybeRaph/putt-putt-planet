@@ -253,6 +253,7 @@ export class PlayScene {
     this.renderer.scene.add(this.view.root);
     this.renderer.applyTheme(theme);
     this.renderer.fitShadow(this.view.bounds.min, this.view.bounds.max);
+    this.renderer.bakeGround(this.view.root, this.view.bounds.min, this.view.bounds.max);
     this.rig.bounds = this.view.bounds;
     if (this.debugColliders) this.view.toggleColliderDebug(true);
 
@@ -1224,6 +1225,7 @@ export class PlayScene {
   refreshGraphics(): void {
     const tier = TIERS[this.renderer.quality];
     this.view?.rebuildScenery(tier.decor, tier.grass);
+    if (this.view) this.renderer.bakeGround(this.view.root, this.view.bounds.min, this.view.bounds.max);
     this.particles.scale = this.renderer.quality === 'low' ? 0.5 : 1;
   }
 

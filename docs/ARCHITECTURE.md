@@ -38,7 +38,7 @@ client/src/
   net/         NetClient (ws + lag/loss simulator), RemoteSession (snapshot interpolation)
   rendering/   Renderer, materials, sky, CourseView (schema→meshes), BallView, CameraRig, AimView, particles, post-fx
   ui/          screens (menu, lobby, HUD, pause, settings, results, locker/shop, collection), emote wheel, chat,
-               main-menu character (MenuHero), Play Solo world map (WorldMap)
+               main-menu island (MenuHero), Play Solo world map (WorldMap), shared screen frame (shell)
   audio/       Sfx, procedural music (layers by player count), ambience
   progression/ local profile store + reward application
 ```
@@ -85,7 +85,7 @@ M1 scaffold + one playable hole · M2 loader, obstacles, hazards, world 1 · M3 
 
 ## 7. v1.1 additions
 
-**Rendering.** MeshStandardMaterial everywhere (matte, saturated, low-poly decor flat-shaded) lit by a directional sun + image-based lighting generated from the sky shader via PMREM; ACES tone mapping. `Landscape` builds per-hole terrain (flat around the course, fbm hills, ridged cliffs/mountains), faceted rock spires and, through `GroundCover`, each planet's instanced grass (three-blade clumps with GPU wind sway, in culled tiles). Floors get visual "skirts" down to the terrain so raised greens read as terraces. Post stack (`post.ts`): scene → light shafts → glow (small buffers) → one composite pass (tilt blur, colour grade, vignette, tone mapping) → one finish pass (FXAA, film grain); there is no screen-space ambient occlusion. Grass count and post effects scale with the quality setting.
+**Rendering.** MeshStandardMaterial everywhere (matte, saturated, low-poly decor flat-shaded) lit by a directional sun + image-based lighting generated from the sky shader via PMREM; ACES tone mapping. `Landscape` builds per-hole terrain (flat around the course, fbm hills, ridged cliffs/mountains), faceted rock spires and, through `GroundCover`, each planet's instanced grass (three-blade clumps with GPU wind sway, in culled tiles). Floors get visual "skirts" down to the terrain so raised greens read as terraces. `worldLight` bakes a top-down height map of each hole for contact shade and drifts a cloud texture that dims the sun; both are patched into the lit materials. The menu island and results podium share `FloatingIsland`. Post stack (`post.ts`): scene → light shafts → glow (small buffers) → one composite pass (tilt blur, colour grade, vignette, tone mapping) → one finish pass (FXAA, film grain); there is no screen-space ambient occlusion. Grass count and post effects scale with the quality setting.
 
 **Host module.** `Lobby`/`Room` moved from `server/` to `shared/src/host/` with injected storage (`HostStorage`) and timer (`Interval`). The dedicated server uses JSON-file storage; a player hosting a direct game runs the same code in their client with in-memory storage and a Web Worker heartbeat timer (main-thread timers are throttled in background tabs).
 

@@ -34,8 +34,11 @@ export class LockerPreview {
   private readonly ro: ResizeObserver;
   private slot: CosmeticSlot = 'ball';
   private disposed = false;
+  /** Camera distance multiplier: the full-height hero stage stands further back. */
+  private zoom = 1;
 
-  constructor() {
+  /** `hero`: the v1.14 prototype stage, a lit plinth in a tall frame instead of a lawn disc. */
+  constructor(private readonly hero = false) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'locker-canvas';
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
@@ -52,8 +55,27 @@ export class LockerPreview {
     sun.shadow.camera.left = sun.shadow.camera.bottom = -1.5;
     sun.shadow.camera.right = sun.shadow.camera.top = 1.5;
     this.scene.add(sun);
-    this.floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), checkerMaterial('#5fbf4f', '#4fae42', 0.2));
-    this.floor.rotation.x = -Math.PI / 2;
+    if (hero) {
+      // A lilac plinth with a glowing sun-yellow rim; its top is the ground (y = 0).
+      this.floor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.44, 0.5, 0.14, 72),
+        new THREE.MeshStandardMaterial({ color: '#b9a6ee', roughness: 0.8 }),
+      );
+      this.floor.position.y = -0.07;
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.445, 0.01, 8, 96),
+        new THREE.MeshBasicMaterial({ color: '#ffd23f' }),
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.07;
+      this.floor.add(rim);
+    } else {
+      this.floor = new THREE.Mesh(
+        new THREE.CircleGeometry(1.2, 48),
+        checkerMaterial('#5fbf4f', '#4fae42', 0.2),
+      );
+      this.floor.rotation.x = -Math.PI / 2;
+    }
     this.floor.receiveShadow = true;
     this.scene.add(this.floor, this.particles.points);
     this.ro = new ResizeObserver(() => this.resize());
@@ -68,6 +90,8 @@ export class LockerPreview {
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // In a tall frame keep the whole plinth in view.
+    if (this.hero) this.zoom = 1.25 * Math.max(1, Math.sqrt(1 / this.camera.aspect));
     this.frame(0);
   }
 
@@ -125,16 +149,27 @@ export class LockerPreview {
   private frame(dt: number): void {
     if (this.disposed) return;
     this.t += dt;
-    const rolling = this.slot === 'ball' || this.slot === 'trail';
+    // On the hero plinth a ball spins on the spot; only trails need it rolling round.
+    const rolling = this.slot === 'trail' || (this.slot === 'ball' && !this.hero);
     const closeUp = this.slot === 'hat' || this.slot === 'putter' || this.slot === 'sticker';
     if (this.ball) {
       if (rolling) {
         const a = this.t * 1.3;
-        const r = 0.34;
+        const r = this.hero ? 0.3 : 0.34;
         const pos = new THREE.Vector3(Math.cos(a) * r, 0.16, Math.sin(a) * r);
         const vel = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(r * 1.3);
         this.ball.showPutter(false);
         this.ball.update(pos, vel, dt, false, false);
+      } else if (this.hero && this.slot === 'ball') {
+        const a = this.t * 0.5;
+        this.ball.showPutter(false);
+        this.ball.update(
+          new THREE.Vector3(0, 0.16, 0),
+          new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.22),
+          dt,
+          false,
+          false,
+        );
       } else {
         this.ball.update(new THREE.Vector3(0, 0.16, 0), new THREE.Vector3(), dt, false, false);
         this.ball.showPutter(this.slot === 'putter', Math.PI / 2, 0.15);
@@ -159,6 +194,12 @@ export class LockerPreview {
       this.camera.position.set(0, 0.62, 1.25);
       this.camera.lookAt(0, 0.12, 0);
     }
+    if (this.zoom !== 1) {
+      // Step back along the same line of sight.
+      const dir = new THREE.Vector3();
+      this.camera.getWorldDirection(dir);
+      this.camera.position.addScaledVector(dir, -(this.zoom - 1) * this.camera.position.length() * 0.9);
+    }
     this.particles.update(dt);
     this.gl.render(this.scene, this.camera);
   }
@@ -170,6 +211,13 @@ export class LockerPreview {
     this.ro.disconnect();
     this.ball?.dispose();
     this.floor.geometry.dispose();
+    // The hero plinth owns its materials; the lawn's checker material may be shared.
+    if (this.hero)
+      this.floor.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (o !== this.floor) m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
     this.particles.points.geometry.dispose();
     (this.particles.points.material as THREE.Material).dispose();
     this.gl.dispose();

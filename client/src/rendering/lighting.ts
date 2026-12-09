@@ -36,6 +36,8 @@ export interface GoldenLook {
   /** Light shafts / sunlit haze density (0 = none) and colour. */
   rays: number;
   rayColor: string;
+  /** How much sunlight the drifting clouds take away where they pass (0 = no clouds). */
+  clouds: number;
 }
 
 export const GOLDEN: Record<Kit, GoldenLook> = {
@@ -54,6 +56,7 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     azimuth: 34,
     rays: 1,
     rayColor: '#ffc887',
+    clouds: 0.42,
   },
   candy: {
     skyTop: '#a774d8',
@@ -70,6 +73,7 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     azimuth: 45,
     rays: 0.75,
     rayColor: '#ffc8a0',
+    clouds: 0.32,
   },
   frozen: {
     skyTop: '#4d72c4',
@@ -86,6 +90,7 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     azimuth: 56,
     rays: 0.8,
     rayColor: '#ffd0b0',
+    clouds: 0.36,
   },
   clockwork: {
     skyTop: '#9a5f7c',
@@ -102,6 +107,7 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     azimuth: 33,
     rays: 0.8,
     rayColor: '#ffb874',
+    clouds: 0.3,
   },
   // Space has no atmosphere: no golden hour, only a slightly lower star for longer shadows.
   space: {
@@ -119,6 +125,7 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     azimuth: 34,
     rays: 0,
     rayColor: '#000000',
+    clouds: 0,
   },
 };
 
