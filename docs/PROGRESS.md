@@ -33,7 +33,7 @@
 | v1.12.0 Planet Hopper prestige, rest-stop shop, curses, combos, 6 trinkets, host-only keepsake, 1/13 cases; ball stickers; stat awards; ace replays; photo mode; HUD size | ✅ released ([v1.12.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.0)) |
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
 | v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ released ([v1.13.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.13.0)) |
-| v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | 🚧 releasing |
+| v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | ✅ released ([v1.14.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.14.0)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -351,7 +351,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   M2: 14.6-16.4 ms a frame before the post-processing rework, 5.9-9.7 ms after it.
 - Not yet tried: real phones, Windows graphics hardware, a direct (app-hosted) game.
 
-## v1.14.0 — a toybox frame for every screen, floating islands, ground shade and clouds (releasing)
+## v1.14.0 — a toybox frame for every screen, floating islands, ground shade and clouds (released)
 
 - Shared frame (`ui/shell.ts`, `ui/icons.ts`, `shell.css`): full-width top bar with tabs, wallet
   and XP ring, key and pad prompts, keyboard and gamepad focus, stagger and exit motion, screens
