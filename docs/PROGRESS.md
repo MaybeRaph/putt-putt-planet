@@ -369,3 +369,17 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   average, about +4%. A sun rim light was tried and dropped: it did not show.
 - No protocol, course or physics change.
 
+## After v1.14.0 — grass on the greens (on `main`, not yet released)
+
+- Every green has short grass with depth (`turf.ts`, Medium and up): each pixel follows the view
+  ray down through two interleaved grids of thin, pointed, leaning blades (one cone test per
+  blade), and colours the first blade it meets: darker deep down, lit on the sun's side, warm
+  gold in sunlight and glowing at the tips when looking into the low sun. Tinted per planet. No
+  extra geometry, so the cup, pads and decals stay on top. It fades to its average tone where
+  blades would be under a few pixels wide.
+- Ball tracks (`grassTrail.ts`): a map of the hole that each ball presses into every frame (with
+  its direction and height). The blades there shorten and lean the way the ball went, with a
+  sheen that turns lighter or darker against the camera; the grass springs back over about 8 s.
+- Cost on Ultra + FXAA at 2880×1620 (busy M2): about +0.3 ms a frame from the tee, +1.3 ms with
+  the camera low behind the ball.
+

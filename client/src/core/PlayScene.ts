@@ -999,6 +999,7 @@ export class PlayScene {
       );
     }
 
+    this.renderer.pressGrass(frozen ? 0 : dt, balls);
     const t = this.session.obstacleTime();
     // The practice green is part of the new lobby, whichever HUD style is picked for play.
     const world = this.game.settings.worldHud || this.practice;

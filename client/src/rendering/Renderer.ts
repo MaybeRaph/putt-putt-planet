@@ -10,6 +10,8 @@ import { GOLDEN, liveSun, sunAt } from './lighting';
 import { GodRaysPass } from './GodRays';
 import { CompositePass, FinishPass, GlowPass } from './post';
 import { BREEZE, bakeGround, worldLight } from './worldLight';
+import { turfGrass } from './turf';
+import { GrassTrail, type PressingBall } from './grassTrail';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** Anti-aliasing setting: the preset's own choice, or a fixed method. */
@@ -57,6 +59,8 @@ interface Tier {
   rayScale: number;
   /** Height-map contact shade and cloud shadows (see worldLight.ts). */
   world: boolean;
+  /** Steps down the green's grass bed (see turf.ts); 0 = flat turf. */
+  turf: number;
 }
 
 /**
@@ -91,6 +95,7 @@ export const TIERS: Record<Quality, Tier> = {
     rays: 0,
     rayScale: 0.5,
     world: false,
+    turf: 0,
   },
   medium: {
     dpr: 1.5,
@@ -109,6 +114,7 @@ export const TIERS: Record<Quality, Tier> = {
     rays: 12,
     rayScale: 0.35,
     world: true,
+    turf: 4,
   },
   high: {
     dpr: 1.5,
@@ -127,6 +133,7 @@ export const TIERS: Record<Quality, Tier> = {
     rays: 16,
     rayScale: 0.4,
     world: true,
+    turf: 5,
   },
   ultra: {
     dpr: 2,
@@ -145,6 +152,7 @@ export const TIERS: Record<Quality, Tier> = {
     rays: 20,
     rayScale: 0.45,
     world: true,
+    turf: 6,
   },
 };
 
@@ -485,6 +493,22 @@ export class Renderer {
       console.warn('[render] ground bake failed', e);
       this.grounded = false;
     }
+    try {
+      (this.trail ??= new GrassTrail(this.gl)).reset(min, max);
+    } catch (e) {
+      console.warn('[render] grass trail failed', e);
+      this.trail?.dispose();
+      this.trail = null;
+    }
+  }
+
+  /** Where balls roll over the green, its grass is pressed down for a few seconds. */
+  private trail: GrassTrail | null = null;
+
+  /** Presses the balls into the green's grass; call once a frame (dt 0 while paused). */
+  pressGrass(dt: number, balls: readonly PressingBall[]): void {
+    if (this.contextLost) return;
+    this.trail?.update(dt, balls, TIERS[this.quality].turf > 0);
   }
 
   /** Lowest point of the current hole: the light-shaft haze lies on it. */
@@ -596,12 +620,16 @@ export class Renderer {
       const c = this.composer;
       if (c.readBuffer !== c.renderTarget2) c.swapBuffers();
       worldLight.on.value = this.grounded && TIERS[this.quality].world ? 1 : 0;
+      turfGrass.value = TIERS[this.quality].turf;
       try {
         c.render();
       } finally {
         // Off again for the menus' own little renderers, which share some materials.
         worldLight.on.value = 0;
       }
-    } else this.gl.render(this.scene, this.camera);
+    } else {
+      turfGrass.value = TIERS[this.quality].turf;
+      this.gl.render(this.scene, this.camera);
+    }
   }
 }
