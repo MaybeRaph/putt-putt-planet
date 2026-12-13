@@ -774,6 +774,7 @@ export class BallView {
   private putterSwing = 0;
   private hopT = -1;
   private hopOnTheSpot = false;
+  private hopHigh = 1;
   /** Case-skin effects (v1.11). */
   private mythic: MythicFx | null = null;
   private glow: THREE.Sprite | null = null;
@@ -900,9 +901,32 @@ export class BallView {
    * Victory hop played when the ball is holed. `onTheSpot` is the same move kept low, with no
    * pop out of a cup, for a ball that is already standing on something (the results podium).
    */
-  celebrate(onTheSpot = false): void {
+  celebrate(onTheSpot = false, high = onTheSpot ? 0.22 : 1): void {
     this.hopT = 0;
     this.hopOnTheSpot = onTheSpot;
+    this.hopHigh = high;
+  }
+
+  /** The victory move on the spot and no higher than `reach`, for a ball in a boxed-in view. */
+  celebrateWithin(reach: number): void {
+    const kind = this.loadout.victory;
+    // How high each move goes at full size.
+    const full =
+      kind === 'victory.flip' || kind === 'victory.rocket'
+        ? 0.9
+        : kind === 'victory.dance'
+          ? 0.25
+          : kind === 'victory.spin'
+            ? 0.5
+            : 0.55;
+    this.celebrate(true, THREE.MathUtils.clamp(reach / full, 0, 1));
+  }
+
+  /** How far above its centre the ball reaches, hat and all. */
+  crownHeight(): number {
+    this.root.updateMatrixWorld(true);
+    const hat = new THREE.Box3().setFromObject(this.hat);
+    return hat.isEmpty() ? R : Math.max(R, hat.max.y - this.root.position.y);
   }
 
   /** @param room how far behind the ball the head can go before it meets a wall. */
@@ -975,7 +999,7 @@ export class BallView {
       const k = Math.min(1, this.hopT / 1.2);
       const spot = this.hopOnTheSpot;
       const pop = spot ? 0 : 0.32 * Math.min(1, k * 3);
-      const high = spot ? 0.22 : 1;
+      const high = this.hopHigh;
       const kind = this.loadout.victory;
       this.root.rotation.set(0, 0, 0);
       if (kind === 'victory.spin') {
@@ -986,7 +1010,7 @@ export class BallView {
         this.root.rotation.x = -k * Math.PI * 2;
       } else if (kind === 'victory.rocket') {
         // A rocket leaves for good out of a cup; on the spot it has to come back down.
-        this.root.position.y += pop + (spot ? Math.sin(k * Math.PI) * 0.2 : k * k * 5);
+        this.root.position.y += pop + (spot ? Math.sin(k * Math.PI) * 0.9 * high : k * k * 5);
         this.root.rotation.y = k * 20;
       } else if (kind === 'victory.dance') {
         this.root.position.y += pop + Math.abs(Math.sin(k * Math.PI * 4)) * 0.25 * high;

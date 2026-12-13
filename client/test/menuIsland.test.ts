@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { ISLAND, arrange, buildPlaces } from '../src/ui/menuPlaces';
 
@@ -9,6 +9,19 @@ const meshes = (root: THREE.Object3D) => {
   root.traverse((o) => ((o as THREE.Mesh).isMesh ? n++ : 0));
   return n;
 };
+
+// The models paint their own textures: a canvas and an image that do nothing will do here.
+const nothing = () => ({ addColorStop() {} });
+const context = new Proxy({} as Record<string | symbol, unknown>, {
+  get: (set, key) => set[key] ?? nothing,
+});
+beforeAll(() => {
+  vi.stubGlobal('document', {
+    createElement: () => ({ getContext: () => context }),
+    createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }),
+  });
+});
+afterAll(() => vi.unstubAllGlobals());
 
 describe('main menu island', () => {
   it('has a place for everywhere the menu goes, standing apart on the turf in both layouts', () => {

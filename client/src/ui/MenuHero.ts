@@ -74,7 +74,7 @@ export class MenuHero {
   readonly tags: HTMLButtonElement[];
   private readonly places: Place[];
   private readonly lift: number[];
-  private readonly ownMaterials: THREE.Material[] = [];
+  private readonly own: { dispose(): void }[] = [];
   private hover: PlaceId | null = null;
   private readonly ray = new THREE.Raycaster();
 
@@ -89,7 +89,7 @@ export class MenuHero {
     this.gl.setClearColor(0x000000, 0);
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.1;
+    this.gl.toneMappingExposure = 0.86;
 
     // Warm key with soft shadows, cool fill, a pink rim from behind and a soft room to reflect.
     this.lights = stageLights(this.scene, this.gl, 1.75);
@@ -113,7 +113,7 @@ export class MenuHero {
 
     this.scene.add(this.char, this.shadow, this.particles.points);
 
-    this.places = buildPlaces(state, this.ownMaterials);
+    this.places = buildPlaces(state, this.own);
     this.lift = this.places.map(() => 0);
     for (const p of this.places) {
       this.scene.add(p.root);
@@ -165,7 +165,10 @@ export class MenuHero {
   /** Poke: play the equipped victory animation with a burst of confetti. */
   poke(): void {
     if (!this.ball) return;
-    this.ball.celebrate();
+    // Its own idle hop would add to the jump and carry it out of the picture.
+    this.hopT = -1;
+    this.nextHop = 3;
+    this.ball.celebrateWithin(this.headroom(this.ball));
     this.particles.burst(new THREE.Vector3(0, R * 2, 0), {
       count: 70,
       colors: CONFETTI,
@@ -177,6 +180,15 @@ export class MenuHero {
       gravity: -2.6,
     });
     this.onPoke?.();
+  }
+
+  /** How far the ball can rise before its hat leaves the top of the picture. */
+  private headroom(ball: BallView): number {
+    this.ray.setFromCamera(new THREE.Vector2(0, 1), this.camera);
+    const { origin, direction } = this.ray.ray;
+    // The height at which the top edge of the view passes over the ball (z = 0).
+    const top = origin.y - (origin.z / direction.z) * direction.y;
+    return top - R - ball.crownHeight() - 0.04;
   }
 
   /** The place under a pointer position, if any. */
@@ -244,31 +256,18 @@ export class MenuHero {
   private buildIsland(upright: boolean): void {
     this.upright = upright;
     this.island?.dispose();
-    const box = new THREE.Box3(),
-      part = new THREE.Box3(),
-      rel = new THREE.Matrix4();
     const feet = this.places.map((p) => {
-      p.root.updateMatrixWorld(true);
-      const inv = p.root.matrixWorld.clone().invert();
-      box.makeEmpty();
-      p.root.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || !m.visible) return;
-        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        part.copy(m.geometry.boundingBox!).applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld));
-        // Only what stands on the ground marks out the footprint.
-        if (part.min.y < 0.04) box.union(part);
-      });
+      const { min, max } = p.foot;
       const yaw = p.root.rotation.y;
       return {
         x: p.root.position.x,
         z: p.root.position.z,
         cos: Math.cos(yaw),
         sin: Math.sin(yaw),
-        cx: (box.min.x + box.max.x) / 2,
-        cz: (box.min.z + box.max.z) / 2,
-        hx: (box.max.x - box.min.x) / 2,
-        hz: (box.max.z - box.min.z) / 2,
+        cx: (min.x + max.x) / 2,
+        cz: (min.z + max.z) / 2,
+        hx: (max.x - min.x) / 2,
+        hz: (max.z - min.z) / 2,
       };
     });
     const growth = (x: number, z: number): number => {
@@ -406,7 +405,7 @@ export class MenuHero {
     this.island?.dispose();
     this.lights.dispose();
     for (const p of this.places) p.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-    for (const m of this.ownMaterials) m.dispose();
+    for (const x of this.own) x.dispose();
     this.shadow.geometry.dispose();
     const sm = this.shadow.material as THREE.MeshBasicMaterial;
     sm.map?.dispose();

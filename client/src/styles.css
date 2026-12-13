@@ -524,8 +524,8 @@ input[type='checkbox'] {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background:
-    radial-gradient(circle, rgba(255, 246, 200, 0.75) 0 18%, rgba(255, 246, 200, 0) 48%),
-    repeating-conic-gradient(rgba(255, 255, 255, 0.24) 0 9deg, rgba(255, 255, 255, 0) 9deg 18deg);
+    radial-gradient(circle, rgba(255, 246, 200, 0.4) 0 18%, rgba(255, 246, 200, 0) 48%),
+    repeating-conic-gradient(rgba(255, 255, 255, 0.12) 0 9deg, rgba(255, 255, 255, 0) 9deg 18deg);
   -webkit-mask: radial-gradient(circle, #000 25%, transparent 66%);
   mask: radial-gradient(circle, #000 25%, transparent 66%);
   animation: spin 60s linear infinite;
@@ -3675,6 +3675,18 @@ input[type='checkbox'] {
   translate: 0 -5px;
   z-index: 1;
 }
+/* Planet Hopper is a headline mode, like Play Solo, in its own colour. */
+.place-tag.p-rocket {
+  background: linear-gradient(180deg, #b28cff, var(--grape) 50%, var(--grape-2));
+  color: #fff;
+  text-shadow: 0 2px 0 var(--ink);
+  font-size: 19px;
+  padding: 3px 16px 5px 12px;
+}
+.place-tag.p-rocket.on,
+.place-tag.p-rocket:focus-visible {
+  background: linear-gradient(180deg, #cbb0ff, #ab84ff 50%, var(--grape));
+}
 .pt-count {
   position: absolute;
   top: -9px;
@@ -3808,7 +3820,8 @@ input[type='checkbox'] {
     font-size: 13px;
     padding: 2px 8px 3px 6px;
   }
-  .place-tag.p-play {
+  .place-tag.p-play,
+  .place-tag.p-rocket {
     font-size: 16px;
   }
 }
@@ -3845,7 +3858,8 @@ input[type='checkbox'] {
     font-size: 28px;
   }
   .place-tag,
-  .place-tag.p-play {
+  .place-tag.p-play,
+  .place-tag.p-rocket {
     font-size: 12px;
     padding: 0 7px 1px 5px;
   }
