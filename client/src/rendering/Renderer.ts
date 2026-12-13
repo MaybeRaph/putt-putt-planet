@@ -701,7 +701,15 @@ export class Renderer {
       this.scene.fog as THREE.Fog,
       window.innerHeight * this.gl.getPixelRatio(),
     );
-    const farLit = this.farDirty ? this.bakeFar() : [];
+    // The far bake switches the far trees on as shadow casters for one frame. The near map must
+    // not draw them too (that frame went about 15% darker: the shadow flicker in v1.15.0), so it
+    // keeps last frame's picture then. Not before it has one, though: the bake waits a frame.
+    const near = this.sun.shadow;
+    const farLit = this.farDirty && near.map ? this.bakeFar() : [];
+    if (farLit.length) {
+      near.autoUpdate = false;
+      near.needsUpdate = false;
+    }
     try {
       if (this.warmIn > 0) {
         this.warmIn--;
@@ -711,6 +719,7 @@ export class Renderer {
       this.draw();
     } finally {
       for (const o of farLit) o.castShadow = false;
+      near.autoUpdate = true;
     }
   }
 
