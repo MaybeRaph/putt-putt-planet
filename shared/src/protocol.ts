@@ -19,7 +19,13 @@ export const OnlineModeSchema = z.enum(['relay', 'parallel', 'versus', 'hopper']
 // ---------------------------------------------------------------------------------------------
 
 export const C2S = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('hello'), profile: ProfileSchema, token: z.string().max(64).optional() }),
+  z.object({
+    t: z.literal('hello'),
+    profile: ProfileSchema,
+    token: z.string().max(64).optional(),
+    /** The sender's CONTENT_VERSION. */
+    content: z.number().int().optional(),
+  }),
   z.object({ t: z.literal('profile'), profile: ProfileSchema }),
   z.object({ t: z.literal('createRoom') }),
   z.object({ t: z.literal('joinRoom'), code: z.string().regex(/^[A-Za-z0-9]{6}$/) }),
@@ -185,7 +191,13 @@ export const GrantSchema = z.object({
 });
 
 export const S2C = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('welcome'), playerId: id, profile: ProfileSchema, dev: z.boolean() }),
+  z.object({
+    t: z.literal('welcome'),
+    playerId: id,
+    profile: ProfileSchema,
+    dev: z.boolean(),
+    content: z.number().int().optional(),
+  }),
   z.object({ t: z.literal('error'), code: z.string(), message: z.string() }),
   z.object({ t: z.literal('joined'), code: z.string(), token: z.string() }),
   z.object({ t: z.literal('left') }),

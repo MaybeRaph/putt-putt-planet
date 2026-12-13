@@ -1,4 +1,5 @@
 import {
+  CONTENT_VERSION,
   COURSES,
   HopperMatch,
   buildRunSummary,
@@ -353,6 +354,22 @@ export class Game {
     if (code) this.net.send({ t: 'joinRoom', code });
   }
 
+  /** The host builds different holes from ours: don't join them. */
+  private refuseOtherVersion(theirs: number): void {
+    this.joinCode = null;
+    this.room = null;
+    this.net.token = null;
+    this.net.disconnect();
+    this.endDirect();
+    this.goMenu();
+    this.screens.notice(
+      'Different game versions',
+      theirs < CONTENT_VERSION
+        ? "The host's game is older than yours. Ask them to update to the latest version, then join again."
+        : 'Your game is older than the host\'s. Update to the latest version to play together.',
+    );
+  }
+
   /** True while the host has gone quiet (see watchLink). */
   private linkQuiet = false;
 
@@ -516,6 +533,10 @@ export class Game {
         if (this.localHost) this.localHost.roomCode = m.code;
         break;
       case 'welcome':
+        if ((m.content ?? 1) !== CONTENT_VERSION) {
+          this.refuseOtherVersion(m.content ?? 1);
+          break;
+        }
         this.serverDev = m.dev;
         this.profile.mergeFrom(m.profile);
         break;

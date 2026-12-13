@@ -121,6 +121,46 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
     shift: num.default(1.0),
     segments: z.number().int().default(28),
   }),
+  /** v1.16: a hammer swinging across the fairway from a frame that straddles it. */
+  z.object({
+    ...ObstacleBase,
+    type: z.literal('pendulum'),
+    /** Floor point under the pivot, in the middle of the fairway. */
+    pos: Vec3Schema,
+    /** Direction the fairway runs through the frame. */
+    rotY: num.default(0),
+    /** Width of the fairway the frame stands either side of. */
+    width: num.default(2.4),
+    /** Seconds for a full swing there and back. */
+    period: num.positive().default(2.8),
+    /** Largest swing from upright, radians. */
+    swing: num.min(0.3).max(1.4).default(1),
+    color: z.string().optional(),
+  }),
+  /** v1.16: a big ball rolling from side to side (jawbreaker, snowball, boulder, steel ball). */
+  z.object({
+    ...ObstacleBase,
+    type: z.literal('roller'),
+    /** Floor points at the two ends of its run. */
+    from: Vec3Schema,
+    to: Vec3Schema,
+    radius: num.min(0.2).max(1).default(0.4),
+    /** Seconds there and back. */
+    period: num.positive().default(3.6),
+    look: z.enum(['jawbreaker', 'snowball', 'boulder', 'steel']).default('jawbreaker'),
+  }),
+  /** v1.16: a floor magnet that bends rolling balls towards its middle. Nothing to bump into. */
+  z.object({
+    ...ObstacleBase,
+    type: z.literal('magnet'),
+    pos: Vec3Schema,
+    /** Reach of the pull. */
+    radius: num.positive().default(2),
+    /** Pull half way out (units/s^2); it fades to nothing at the middle and the edge. */
+    strength: num.positive().default(4),
+    /** 0: always on. Otherwise it switches on and off, this many seconds per cycle. */
+    period: num.min(0).default(0),
+  }),
 ]);
 export type Obstacle = z.infer<typeof ObstacleSchema>;
 export type ObstacleType = Obstacle['type'];

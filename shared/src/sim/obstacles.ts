@@ -25,12 +25,12 @@ import {
  */
 
 export interface KinematicPart {
-  shape: 'box' | 'cylinder';
-  size: Vec3; // box: full extents; cylinder: [diameter, height, diameter]
+  shape: 'box' | 'cylinder' | 'ball';
+  size: Vec3; // box: full extents; cylinder: [diameter, height, diameter]; ball: [diameter x3]
   offset: Vec3;
   rot: Quat;
   /** Visual hint for renderer. */
-  look: 'blade' | 'bar' | 'platform' | 'block';
+  look: 'blade' | 'bar' | 'platform' | 'block' | 'rod' | 'hammer' | 'roller';
 }
 
 export interface Pose {
@@ -47,6 +47,24 @@ function windmillDims(o: Extract<Obstacle, { type: 'windmill' }>) {
   const hubH = o.bladeLength + 0.06;
   const height = hubH + 0.8;
   return { depth, tunnelH, hubH, height };
+}
+
+/** Pendulum dimensions. Local frame: +X along the fairway, the hammer swinging in the Y-Z plane. */
+export function pendulumDims(o: Extract<Obstacle, { type: 'pendulum' }>) {
+  const pivot = 1.75;
+  const head: Vec3 = [0.5, 0.62, 0.44];
+  /** Pivot to the middle of the head; it clears the floor by a little under half a ball. */
+  const length = pivot - head[1] / 2 - 0.07;
+  /** The posts stand outside the fairway's rails. */
+  const postZ = o.width / 2 + 0.34;
+  return { pivot, head, length, postZ };
+}
+
+/** Is a magnet pulling at time t? */
+export function magnetOn(o: Extract<Obstacle, { type: 'magnet' }>, t: number): boolean {
+  if (o.period <= 0) return true;
+  const k = t / o.period + o.phase / (Math.PI * 2);
+  return k - Math.floor(k) < 0.55;
 }
 
 export function obstacleSolids(o: Obstacle): Solid[] {
@@ -98,8 +116,28 @@ export function obstacleSolids(o: Obstacle): Solid[] {
       ];
     case 'loop':
       return loopSolids(o);
+    case 'pendulum': {
+      const { pivot, postZ } = pendulumDims(o);
+      const q = yawQuat(o.rotY);
+      const mk = (local: Vec3, size: Vec3): Solid => ({
+        shape: 'box',
+        role: 'block',
+        center: add(o.pos, rotateVec(q, local)),
+        size,
+        rot: [0, yawFor(o.rotY), 0],
+        surface: 'metal',
+        color: '#8a5a34',
+      });
+      return [
+        mk([0, (pivot + 0.2) / 2, postZ], [0.22, pivot + 0.2, 0.22]),
+        mk([0, (pivot + 0.2) / 2, -postZ], [0.22, pivot + 0.2, 0.22]),
+        mk([0, pivot + 0.16, 0], [0.24, 0.2, postZ * 2 + 0.34]),
+      ];
+    }
     case 'mover':
     case 'teleporter':
+    case 'roller':
+    case 'magnet':
       return [];
   }
 }
@@ -200,6 +238,19 @@ export function kinematicParts(o: Obstacle): KinematicPart[] | null {
           look: o.role === 'floor' ? 'platform' : 'block',
         },
       ];
+    case 'pendulum': {
+      const { head, length } = pendulumDims(o);
+      const arm = length - head[1] / 2;
+      return [
+        { shape: 'box', size: [0.1, arm, 0.1], offset: [0, -arm / 2, 0], rot: QUAT_ID, look: 'rod' },
+        // Flat faces, so it swats a ball sideways rather than squashing it into the floor.
+        { shape: 'box', size: head, offset: [0, -length, 0], rot: QUAT_ID, look: 'hammer' },
+      ];
+    }
+    case 'roller': {
+      const d = o.radius * 2;
+      return [{ shape: 'ball', size: [d, d, d], offset: [0, 0, 0], rot: QUAT_ID, look: 'roller' }];
+    }
     default:
       return null;
   }
@@ -222,6 +273,22 @@ export function obstaclePose(o: Obstacle, t: number): Pose {
     case 'mover': {
       const k = (1 - Math.cos((Math.PI * 2 * t) / o.period + o.phase)) / 2;
       return { p: lerp3(o.from, o.to, k), q: yawQuat(o.rotY) };
+    }
+    case 'pendulum': {
+      const { pivot } = pendulumDims(o);
+      const angle = o.swing * Math.sin((Math.PI * 2 * t) / o.period + o.phase);
+      return { p: add(o.pos, [0, pivot, 0]), q: quatMul(yawQuat(o.rotY), quatAxisAngle(1, 0, 0, angle)) };
+    }
+    case 'roller': {
+      const k = (1 - Math.cos((Math.PI * 2 * t) / o.period + o.phase)) / 2;
+      const dx = o.to[0] - o.from[0],
+        dz = o.to[2] - o.from[2];
+      const run = Math.hypot(dx, dz) || 1;
+      // Turns as far as it has travelled, about the axis lying across its path.
+      return {
+        p: add(lerp3(o.from, o.to, k), [0, o.radius, 0]),
+        q: quatAxisAngle(dz / run, 0, -dx / run, (k * run) / o.radius),
+      };
     }
     default:
       return { p: 'pos' in o ? o.pos : [0, 0, 0], q: QUAT_ID };

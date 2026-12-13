@@ -1,5 +1,5 @@
 import type { CourseInput, Obstacle } from '../schema';
-import { coinLine, fairway, item, makeHole, zone } from './builder';
+import { coinLine, fairway, item, makeHole, riser, zone, FLOOR_T } from './builder';
 
 const H = (n: number) => `clockwork-${n}`;
 const piston = (id: string, x: number, period: number, phase: number, y = 0, z = 0): Obstacle => ({
@@ -100,8 +100,9 @@ export const clockwork: CourseInput = {
           thickness: 0.18,
           phase: 0.4,
         },
+        { type: 'magnet', id: 'mg', pos: [7.4, 0, 1], radius: 2.2, strength: 4, period: 0, phase: 0 },
       ],
-      tip: 'Gears grind both ways. Sneak through between the teeth.',
+      tip: 'An electromagnet drags your ball round the corner. Sneak between the gear teeth.',
       collectibles: [
         ...coinLine(H(3), [1.5, 0, 0], [2.5, 0, 0], 2),
         item(H(3), 'coin', 8.8, 0, -0.8),
@@ -207,17 +208,42 @@ export const clockwork: CourseInput = {
       id: H(6),
       name: 'Spring Loaded',
       par: 3,
-      fairway: { width: 2.2, surface: M },
+      fairway: false,
       points: [
         [0, 0, 0],
         [5, 0, 0],
-        [8, 1.5, 0],
-        [14, 1.5, 0],
+        [6.1, 0.8, 0],
+        [14, 0.8, 0],
       ],
-      zones: [zone('boost', 3.6, 0, 1.2, 2.2, 0, { dir: 0, strength: 12 })],
-      obstacles: [piston('p1', 11, 2.4, 0, 1.5)],
-      tip: 'The spring pad launches you up the ramp. Then dodge the piston.',
-      collectibles: [item(H(6), 'crate', 13.4, 1.5, -0.8), ...coinLine(H(6), [9, 1.5, 0], [10, 1.5, 0], 2)],
+      solids: [
+        ...fairway(
+          [
+            [0, 0, 0],
+            [5, 0, 0],
+          ],
+          { width: 2.2, surface: M, openEnd: true },
+        ),
+        ...fairway(
+          [
+            [6.1, 0.8, 0],
+            [14, 0.8, 0],
+          ],
+          { width: 2.2, surface: M, openStart: true },
+        ),
+        // The face of the ledge, so a ball that drops short bounces off it.
+        riser([6.097, 0, 0], [6.4, 0, 0], 2.2, 0.8 - FLOOR_T, -FLOOR_T),
+      ],
+      zones: [
+        zone('spring', 4.45, 0, 1, 2, 0, { strength: 5.4 }),
+        zone('water', 5.55, 0, 1.4, 5.2, 0),
+      ],
+      obstacles: [piston('p1', 11, 2.4, 0, 0.8)],
+      tip: 'The spring pad throws you over the oil: not too soft, not too hard. Then dodge the piston.',
+      collectibles: [
+        item(H(6), 'crate', 13.4, 0.8, -0.8),
+        ...coinLine(H(6), [9, 0.8, 0], [10, 0.8, 0], 2),
+        ...coinLine(H(6), [5.3, 0.9, 0], [5.9, 0.95, 0], 2),
+      ],
     }),
     makeHole({
       id: H(7),
@@ -241,9 +267,9 @@ export const clockwork: CourseInput = {
           phase: 0,
           color: '#8d6e63',
         },
-        piston('p1', 12, 2.0, 0),
+        { type: 'pendulum', id: 'pd', pos: [12.2, 0, 0], width: 2.4, period: 2.2, swing: 1.1, rotY: 0, phase: 0 },
       ],
-      tip: 'This fan spins fast. Then one more piston.',
+      tip: 'This fan spins fast. Then slip past the steam hammer.',
       collectibles: [
         ...coinLine(H(7), [2, 0, 0], [4, 0, 0], 2),
         item(H(7), 'gem', 9.5, 0, 0.9),

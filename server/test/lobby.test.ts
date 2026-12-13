@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Lobby, defaultProfile, initPhysics, parseS2C, type Conn, type S2CMsg } from '@ppp/shared';
+import { CONTENT_VERSION, Lobby, defaultProfile, initPhysics, parseS2C, type Conn, type S2CMsg } from '@ppp/shared';
 import { DailyBoard, ProfileStore } from '../src/store';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppp-test-'));
@@ -48,8 +48,8 @@ describe('Lobby + Room', () => {
   it('runs a 2-player synced game with reconnect', async () => {
     const a = fakeConn(),
       b = fakeConn();
-    a.send({ t: 'hello', profile: defaultProfile('g_alice', 'Alice') });
-    b.send({ t: 'hello', profile: defaultProfile('g_bob', 'Bob') });
+    a.send({ t: 'hello', profile: defaultProfile('g_alice', 'Alice'), content: CONTENT_VERSION });
+    b.send({ t: 'hello', profile: defaultProfile('g_bob', 'Bob'), content: CONTENT_VERSION });
     expect(a.last('welcome')?.playerId).toBe('g_alice');
 
     a.send({ t: 'createRoom' });
@@ -92,7 +92,7 @@ describe('Lobby + Room', () => {
     lobby.onClose(b.conn);
     await until(() => a.last('room')!.room.players.some((p) => p.id === 'g_bob' && !p.connected));
     const b2 = fakeConn();
-    b2.send({ t: 'hello', profile: defaultProfile('g_bob', 'Bob'), token });
+    b2.send({ t: 'hello', profile: defaultProfile('g_bob', 'Bob'), token, content: CONTENT_VERSION });
     expect(b2.last('matchStart')).toBeTruthy();
     expect(b2.last('score')).toBeTruthy();
     await until(() => a.last('room')!.room.players.every((p) => p.connected));
@@ -109,7 +109,7 @@ describe('Lobby + Room', () => {
     expect(c.last('error')?.code).toBe('no_hello');
     c.send({ t: 'hello', profile: { id: 'x' } });
     expect(c.last('error')?.code).toBe('bad_message');
-    c.send({ t: 'hello', profile: defaultProfile('g_carol', 'Carol') });
+    c.send({ t: 'hello', profile: defaultProfile('g_carol', 'Carol'), content: CONTENT_VERSION });
     c.send({ t: 'joinRoom', code: 'ZZZZZZ' });
     expect(c.last('error')?.code).toBe('no_room');
     c.send({ t: 'shot', seq: 1, dir: [1, 0], power: 'lots' });
@@ -118,7 +118,7 @@ describe('Lobby + Room', () => {
 
   it('serves the daily challenge as a private server-side room', async () => {
     const d = fakeConn();
-    d.send({ t: 'hello', profile: defaultProfile('g_dan', 'Dan') });
+    d.send({ t: 'hello', profile: defaultProfile('g_dan', 'Dan'), content: CONTENT_VERSION });
     d.send({ t: 'dailyStart' });
     const start = d.last('matchStart')!;
     expect(start.mode).toBe('daily');
@@ -129,7 +129,7 @@ describe('Lobby + Room', () => {
 
   it('holds up to 6 players and turns the 7th away', () => {
     const conns = Array.from({ length: 7 }, () => fakeConn());
-    conns.forEach((c, i) => c.send({ t: 'hello', profile: defaultProfile(`g_six${i}`, `P${i}`) }));
+    conns.forEach((c, i) => c.send({ t: 'hello', profile: defaultProfile(`g_six${i}`, `P${i}`), content: CONTENT_VERSION }));
     conns[0].send({ t: 'createRoom' });
     const code = conns[0].last('joined')!.code;
     for (let i = 1; i < 7; i++) conns[i].send({ t: 'joinRoom', code });

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { makeHole } from '../src/courses/builder';
 import { SLICK_SURFACES } from '../src/hopper/generate';
 import {
+  CONTENT_VERSION,
   HoleSchema,
   HopperMatch,
   Lobby,
@@ -161,7 +162,7 @@ function fakeConn(lobby: Lobby) {
 function party(lobby: Lobby, names: string[]) {
   const conns = names.map((n) => {
     const c = fakeConn(lobby);
-    c.send({ t: 'hello', profile: defaultProfile(`g_${n.toLowerCase()}`, n) });
+    c.send({ t: 'hello', profile: defaultProfile(`g_${n.toLowerCase()}`, n), content: CONTENT_VERSION });
     return c;
   });
   conns[0].send({ t: 'createRoom' });
@@ -199,7 +200,7 @@ describe('v1.7 lobby: ready state', () => {
     } = party(lobby, ['Hana', 'Gus']);
     // The same player arrives on a second link (a retried invite); the old link closes late.
     const fresh = fakeConn(lobby);
-    fresh.send({ t: 'hello', profile: defaultProfile('g_gus', 'Gus') });
+    fresh.send({ t: 'hello', profile: defaultProfile('g_gus', 'Gus'), content: CONTENT_VERSION });
     fresh.send({ t: 'joinRoom', code });
     lobby.onClose(old.conn);
     const gus = () => host.last('room')!.room.players.find((p) => p.id === 'g_gus')!;
@@ -263,12 +264,12 @@ describe('v1.7.2 force start and lost hellos', () => {
     gus.send({ t: 'ready', ready: true });
     expect(gus.last('error')?.code).toBe('no_hello');
     // What the client now does on no_hello.
-    gus.send({ t: 'hello', profile: defaultProfile('g_gus', 'Gus') });
+    gus.send({ t: 'hello', profile: defaultProfile('g_gus', 'Gus'), content: CONTENT_VERSION });
     gus.send({ t: 'joinRoom', code });
     gus.send({ t: 'ready', ready: true });
     expect(host.last('room')!.room.players.find((p) => p.id === 'g_gus')!.ready).toBe(true);
     // Saying it twice (the retry raced the original) keeps one seat.
-    gus.send({ t: 'hello', profile: defaultProfile('g_gus', 'Gus') });
+    gus.send({ t: 'hello', profile: defaultProfile('g_gus', 'Gus'), content: CONTENT_VERSION });
     gus.send({ t: 'joinRoom', code });
     expect(host.last('room')!.room.players.filter((p) => p.id === 'g_gus')).toHaveLength(1);
     lobby.shutdown();
@@ -284,7 +285,7 @@ describe('v1.7.2 force start and lost hellos', () => {
     big.collected = Array.from({ length: 400 }, (_, i) => `meadow.h${i % 9}.gem.${i}`);
     const vet = fakeConn(lobby);
     expect(JSON.stringify({ t: 'hello', profile: big }).length).toBeGreaterThan(4096);
-    vet.send({ t: 'hello', profile: big });
+    vet.send({ t: 'hello', profile: big, content: CONTENT_VERSION });
     vet.send({ t: 'joinRoom', code });
     expect(vet.isClosed()).toBe(false);
     expect(host.last('room')!.room.players.some((p) => p.id === 'g_vet')).toBe(true);

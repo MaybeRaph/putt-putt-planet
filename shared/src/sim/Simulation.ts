@@ -14,7 +14,7 @@ import {
   rotateVec,
   solidRibbon,
 } from '../math';
-import { kinematicParts, obstaclePose, obstacleSolids } from './obstacles';
+import { kinematicParts, magnetOn, obstaclePose, obstacleSolids, pendulumDims } from './obstacles';
 
 let ready: Promise<void> | null = null;
 /** Must be awaited once before constructing a Simulation (loads the Rapier WASM). */
@@ -152,6 +152,16 @@ export class Simulation {
             role: 'block',
             center: c,
             size: o.size,
+            rot: [0, 0, 0],
+            surface: 'grass',
+          });
+      if (o.type === 'roller')
+        for (const c of [o.from, o.to])
+          allSolids.push({
+            shape: 'box',
+            role: 'block',
+            center: c,
+            size: [o.radius * 2, o.radius * 2, o.radius * 2],
             rot: [0, 0, 0],
             surface: 'grass',
           });
@@ -414,7 +424,9 @@ export class Simulation {
 
     // 3. Physics.
     if (this.safeTee) this.updateSafeTee();
+    const before = this.ballsNearSwats();
     this.world.step(this.eventQueue);
+    for (const s of before) this.softenSwat(s);
 
     // 4. Collision events.
     this.eventQueue.drainCollisionEvents((h1, h2, started) => {
@@ -460,6 +472,39 @@ export class Simulation {
       if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < PHYSICS.ballRadius * 2 + 0.01) return true;
     }
     return false;
+  }
+
+  /** Balls within reach of a swinging hammer or rolling ball, as they are before the step. */
+  private ballsNearSwats(): { b: BallInternal; p: RAPIER.Vector; v: RAPIER.Vector }[] {
+    const out: { b: BallInternal; p: RAPIER.Vector; v: RAPIER.Vector }[] = [];
+    for (const k of this.kinematic) {
+      if (k.o.type !== 'pendulum' && k.o.type !== 'roller') continue;
+      const pose = obstaclePose(k.o, (this.tick + 1) * DT);
+      const arm = k.o.type === 'pendulum' ? pendulumDims(k.o).length : 0;
+      const off = rotateVec(pose.q, [0, -arm, 0]);
+      const reach = (k.o.type === 'roller' ? k.o.radius : 0.55) + PHYSICS.ballRadius + 0.25;
+      for (const b of this.balls.values()) {
+        const p = b.body.translation();
+        if (Math.hypot(p.x - pose.p[0] - off[0], p.y - pose.p[1] - off[1], p.z - pose.p[2] - off[2]) < reach)
+          out.push({ b, p: { x: p.x, y: p.y, z: p.z }, v: b.body.linvel() });
+      }
+    }
+    return out;
+  }
+
+  /** A swat knocks a ball along the green; it never pops it up and over the rails. */
+  private softenSwat({ b, p: p0, v: v0 }: { b: BallInternal; p: RAPIER.Vector; v: RAPIER.Vector }): void {
+    // Pinned against a rail, the physics would squeeze it out upwards: hold it down instead.
+    const p = b.body.translation();
+    const rise = Math.max(0, v0.y) * DT;
+    if (p.y > p0.y + rise + SWAT_STEP) b.body.setTranslation({ x: p.x, y: p0.y + rise, z: p.z }, true);
+    const v = b.body.linvel();
+    const up = Math.max(SWAT_LIFT, v0.y);
+    const fast = Math.max(SWAT_SPEED, Math.hypot(v0.x, v0.z));
+    const speed = Math.hypot(v.x, v.z);
+    if (v.y <= up && speed <= fast) return;
+    const k = speed > fast ? fast / speed : 1;
+    b.body.setLinvel({ x: v.x * k, y: Math.min(v.y, up), z: v.z * k }, true);
   }
 
   private findBallByCollider(handle: number): BallInternal | undefined {
@@ -589,6 +634,17 @@ export class Simulation {
         }
       }
     }
+    // Magnets bend a rolling ball; a slow one is left to settle.
+    if (ground && Math.hypot(v[0], v[2]) > 0.35)
+      for (const o of this.hole.obstacles) {
+        if (o.type !== 'magnet' || !magnetOn(o, this.tick * DT)) continue;
+        const dx = o.pos[0] - pos[0],
+          dz = o.pos[2] - pos[2];
+        const d = Math.hypot(dx, dz);
+        if (d >= o.radius || d < 1e-3 || Math.abs(pos[1] - o.pos[1]) > 0.8) continue;
+        const k = (o.strength * Math.sin((Math.PI * d) / o.radius) * DT) / d;
+        v = [v[0] + dx * k, v[1], v[2] + dz * k];
+      }
     if (ground) {
       // Rolling resistance acts along the velocity, scaled by how flat the ground is.
       const speed = Math.hypot(v[0], v[1], v[2]);
@@ -903,10 +959,18 @@ export class Simulation {
   }
 }
 
-function solidColliderDesc(shape: 'box' | 'cylinder', size: Vec3): RAPIER.ColliderDesc {
+/** The most a swinging or rolling obstacle can send a ball upwards, and along the ground. */
+const SWAT_LIFT = 0.6;
+const SWAT_SPEED = 3.2;
+/** Most a ball may be lifted in one tick by being pressed, on top of what it was already doing. */
+const SWAT_STEP = 0.03;
+
+function solidColliderDesc(shape: 'box' | 'cylinder' | 'ball', size: Vec3): RAPIER.ColliderDesc {
   return shape === 'box'
     ? RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2)
-    : RAPIER.ColliderDesc.cylinder(size[1] / 2, size[0] / 2);
+    : shape === 'ball'
+      ? RAPIER.ColliderDesc.ball(size[0] / 2)
+      : RAPIER.ColliderDesc.cylinder(size[1] / 2, size[0] / 2);
 }
 
 /**

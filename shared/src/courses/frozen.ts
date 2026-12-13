@@ -1,5 +1,18 @@
-import type { CourseInput, Obstacle } from '../schema';
-import { coinLine, fairway, item, makeHole, pillar, room, slab, zone } from './builder';
+import type { CourseInput, Obstacle, Vec3 } from '../schema';
+import {
+  coinLine,
+  dome,
+  fairway,
+  item,
+  makeHole,
+  moved,
+  pillar,
+  rails,
+  ribbon,
+  room,
+  slab,
+  zone,
+} from './builder';
 
 const H = (n: number) => `frozen-${n}`;
 const bump = (id: string, x: number, z: number, r = 0.36): Obstacle => ({
@@ -11,6 +24,14 @@ const bump = (id: string, x: number, z: number, r = 0.36): Obstacle => ({
   strength: 0.9,
   phase: 0,
 });
+
+/** The twisting chute on hole 2: an S that leaves and rejoins the line smoothly on the way down. */
+const chute = (u: number): Vec3 => [
+  2.5 + 6.5 * u,
+  (-1.2 * (1 - Math.cos(Math.PI * u))) / 2,
+  (0.4 * (Math.sin(Math.PI * 2 * u) - 0.5 * Math.sin(Math.PI * 4 * u))) / 1.3,
+];
+const CHUTE: Vec3[] = Array.from({ length: 13 }, (_, k) => chute(k / 12));
 
 /** World 3 — ice physics: the ball barely slows down. Finesse over force. */
 export const frozen: CourseInput = {
@@ -55,20 +76,39 @@ export const frozen: CourseInput = {
       id: H(2),
       name: 'Slippery Slope',
       par: 3,
-      fairway: { width: 2.2 },
+      fairway: false,
       points: [
         [0, 0, 0],
-        [4, 0, 0],
-        [7, -0.8, 0],
-        [10, -0.8, 0],
-        [10, -0.8, 7],
+        ...CHUTE,
+        [10, -1.2, 0],
+        [10, -1.2, 7],
       ],
-      zones: [zone('ice', 10, 4.6, 2.2, 3.4, -0.8)],
-      tip: 'Downhill onto ice. Let gravity do the work.',
+      solids: [
+        ...fairway(
+          [
+            [0, 0, 0],
+            [2.5, 0, 0],
+          ],
+          { width: 2.2, openEnd: true },
+        ),
+        ribbon(CHUTE, 2.2, 'ice', true, 0, 0),
+        ...rails(CHUTE, 2.2),
+        ...fairway(
+          [
+            [9, -1.2, 0],
+            [10, -1.2, 0],
+            [10, -1.2, 7],
+          ],
+          { width: 2.2, openStart: true },
+        ),
+      ],
+      zones: [zone('ice', 10, 4.6, 2.2, 3.4, -1.2)],
+      tip: 'A twisting ice chute. Let gravity do the work.',
       collectibles: [
-        ...coinLine(H(2), [5, -0.27, 0], [6, -0.53, 0], 2),
-        item(H(2), 'gem', 10.8, -0.8, -0.8),
-        ...coinLine(H(2), [10, -0.8, 2.5], [10, -0.8, 5], 2),
+        moved(item(H(2), 'coin', 5, -0.27, 0), ...chute(0.34)),
+        moved(item(H(2), 'coin', 6, -0.53, 0), ...chute(0.68)),
+        item(H(2), 'gem', 10.8, -1.2, -0.8),
+        ...coinLine(H(2), [10, -1.2, 2.5], [10, -1.2, 5], 2),
       ],
     }),
     // Two bridges over the lagoon: a narrow direct one and a wide icy one.
@@ -109,9 +149,13 @@ export const frozen: CourseInput = {
         pillar(8.5, 1.4, 0.7, 0),
         pillar(10.5, -1.2, 0.7, 0),
         pillar(12, 1.6, 0.7, 0),
+        // Snow mounds: the ball curls off them.
+        { ...dome(8.2, -2.1, 0, 1.9, 0.26), surface: 'ice' },
+        { ...dome(11.4, -2.3, 0, 1.5, 0.2), surface: 'ice' },
+        { ...dome(10.2, 2.3, 0, 1.7, 0.23), surface: 'ice' },
       ],
       zones: [zone('ice', 9.5, 0, 9, 8, 0)],
-      tip: 'The whole rink is ice. Use the walls to slow down.',
+      tip: 'The whole rink is ice. Snow mounds bend your line; the walls slow you down.',
       collectibles: [item(H(4), 'golden', 13.4, 0, 3.4), ...coinLine(H(4), [6.5, 0, 0], [8, 0, -1], 2)],
     }),
     makeHole({
@@ -159,7 +203,20 @@ export const frozen: CourseInput = {
         [18, 0, 10],
       ],
       zones: [zone('ice', 6, 2.5, 2.2, 3, 0), zone('ice', 12, 7.5, 2.2, 3, 0)],
-      tip: 'Icy corners. Bank shots go further than you expect.',
+      obstacles: [
+        { type: 'roller', id: 'n1', from: [9, 0, 4.3], to: [9, 0, 5.7], radius: 0.4, period: 3.4, look: 'snowball', phase: 0 },
+        {
+          type: 'roller',
+          id: 'n2',
+          from: [15, 0, 10.7],
+          to: [15, 0, 9.3],
+          radius: 0.4,
+          period: 2.8,
+          look: 'snowball',
+          phase: 0,
+        },
+      ],
+      tip: 'Icy corners, and two snowballs rolling loose. Pick your moment.',
       collectibles: [
         ...coinLine(H(6), [8, 0, 5], [10, 0, 5], 3),
         item(H(6), 'gem', 12.8, 0, 4.2),

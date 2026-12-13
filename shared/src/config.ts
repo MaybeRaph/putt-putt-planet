@@ -5,6 +5,13 @@
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
+
+/**
+ * Raise this whenever courses, obstacles, the Hopper generator or the physics change. Every
+ * player builds the holes from their own copy of the game, so a room only takes players whose
+ * number matches its host's. A game too old to send one counts as 1.
+ */
+export const CONTENT_VERSION = 2;
 export const SNAPSHOT_RATE = 20; // Hz, server -> client ball state
 
 export type SurfaceKind = 'grass' | 'sand' | 'ice' | 'sticky' | 'rubber' | 'metal' | 'candy' | 'slick' | 'frost' | 'rime';

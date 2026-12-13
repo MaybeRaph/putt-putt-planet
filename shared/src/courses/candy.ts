@@ -1,5 +1,20 @@
-import type { CourseInput, Obstacle } from '../schema';
-import { block, coinLine, decor, fairway, item, makeHole, pillar, room, zone } from './builder';
+import type { CourseInput, Obstacle, Vec3 } from '../schema';
+import { funnelHeightAt } from '../math';
+import {
+  block,
+  coinLine,
+  decor,
+  fairway,
+  funnel,
+  item,
+  makeHole,
+  moved,
+  pillar,
+  ringWall,
+  room,
+  zone,
+  WALL_T,
+} from './builder';
 
 const H = (n: number) => `candy-${n}`;
 const bump = (id: string, x: number, z: number, r = 0.36, s = 1): Obstacle => ({
@@ -11,6 +26,15 @@ const bump = (id: string, x: number, z: number, r = 0.36, s = 1): Obstacle => ({
   strength: s,
   phase: 0,
 });
+
+/** The sundae bowl: a basin on the upper green that drops the ball through to the green below. */
+const BOWL = { x: 16.55, y: 2, r: 2.05, depth: 0.6, hole: 0.3 };
+const bowlCoin = (turn: number): Vec3 => {
+  const rr = 1.15;
+  const a = Math.PI / 2 + turn * ((Math.PI * 2) / 3);
+  const y = BOWL.y + funnelHeightAt([BOWL.r * 2, BOWL.depth, BOWL.hole * 2], rr) + 0.2;
+  return [BOWL.x + Math.cos(a) * rr, y, Math.sin(a) * rr];
+};
 
 /** World 2 — sticky caramel, gumdrop bumpers, sugar-rush boost pads, a loop-the-loop. */
 export const candy: CourseInput = {
@@ -62,7 +86,8 @@ export const candy: CourseInput = {
         [9, 0, 8],
       ],
       zones: [zone('sticky', 9, 0, 2.6, 2.6, 0)],
-      tip: 'Caramel is sticky. Bank off the wall before it, not into it.',
+      obstacles: [{ type: 'roller', id: 'jb', from: [8.3, 0, 4.4], to: [9.7, 0, 4.4], radius: 0.4, period: 3.2, look: 'jawbreaker', phase: 0 }],
+      tip: 'Caramel is sticky, and a jawbreaker is loose on the way to the cup.',
       collectibles: [
         item(H(2), 'gem', 9.75, 0, -0.75),
         ...coinLine(H(2), [3, 0, 0], [6, 0, 0], 3),
@@ -73,17 +98,56 @@ export const candy: CourseInput = {
       id: H(3),
       name: 'Sugar Rush',
       par: 3,
-      fairway: { width: 2.2 },
+      fairway: false,
       points: [
         [0, 0, 0],
         [7, 0, 0],
-        [10.5, 1.3, 0],
-        [16, 1.3, 0],
+        [12.5, BOWL.y, 0],
+        [14.77, BOWL.y, 0],
+        [BOWL.x, BOWL.y - BOWL.depth, 0],
+        [19, 0, 0],
+        [23, 0, 0],
       ],
-      zones: [zone('boost', 5, 0, 1.4, 2.2, 0, { dir: 0, strength: 10.5 })],
-      solids: [pillar(13.6, 0, 0.7, 1.3, 0.6, '#ffd166')],
-      tip: 'Boost pads add speed in their direction. The ramp is steep!',
-      collectibles: [...coinLine(H(3), [1.5, 0, 0], [3.5, 0, 0], 3), item(H(3), 'crate', 15.4, 1.3, 0.75)],
+      solids: [
+        ...fairway(
+          [
+            [0, 0, 0],
+            [7, 0, 0],
+            [12.5, BOWL.y, 0],
+            [14.77, BOWL.y, 0],
+          ],
+          { width: 2.2, openEnd: true },
+        ),
+        funnel(BOWL.x, 0, BOWL.y, BOWL.r, BOWL.depth, BOWL.hole),
+        ...ringWall(BOWL.x, 0, BOWL.y, BOWL.r, Math.PI, 2.2 + WALL_T),
+        // The green underneath, shut at the back so nobody rolls in under the top one.
+        ...fairway(
+          [
+            [14.87, 0.55, 0],
+            [19, 0, 0],
+          ],
+          { width: 2.2, openEnd: true, endPad: 0 },
+        ),
+        ...fairway(
+          [
+            [19, 0, 0],
+            [23, 0, 0],
+          ],
+          { width: 2.2, openStart: true },
+        ),
+        pillar(21.3, 0, 0.7, 0, 0.6, '#ffd166'),
+      ],
+      zones: [
+        zone('boost', 5, 0, 1.4, 2.2, 0, { dir: 0, strength: 12.5 }),
+        // A one-way flap: into the bowl, never back out.
+        zone('oneWay', 14.47, 0, 0.4, 2.2, BOWL.y, { dir: 0 }),
+      ],
+      tip: 'Boost up the ramp into the sundae bowl: it swirls you down to the green below.',
+      collectibles: [
+        ...coinLine(H(3), [1.5, 0, 0], [3.5, 0, 0], 3),
+        ...[0, 1, 2].map((k) => item(H(3), 'coin', ...bowlCoin(k))),
+        moved(item(H(3), 'crate', 15.4, 1.3, 0.75), 22.4, 0, 0.75),
+      ],
     }),
     // Loop-the-loop: the only way from the entry lane (z=-0.6) to the exit lane (z=+0.6).
     makeHole({
@@ -209,7 +273,8 @@ export const candy: CourseInput = {
         [15, 0, 7],
       ],
       zones: [zone('sticky', 15, 4.2, 2.2, 1.2, 0)],
-      tip: 'Up, over, down — then a caramel patch guards the green.',
+      obstacles: [{ type: 'pendulum', id: 'pd', pos: [13.3, 0, 0], width: 2.2, period: 2.6, swing: 1.05, rotY: 0, phase: 0 }],
+      tip: 'Up, over, down, past the candy hammer — and mind the caramel by the cup.',
       collectibles: [
         ...coinLine(H(7), [7.4, 1, 0], [8.6, 1, 0], 2),
         ...coinLine(H(7), [12.5, 0, 0], [14, 0, 0], 2),

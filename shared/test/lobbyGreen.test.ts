@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  CONTENT_VERSION,
   GREEN_SPOTS,
   Lobby,
   PracticeGreen,
@@ -107,7 +108,7 @@ describe('lobby practice green in a room', () => {
     const send = (msg: object) => lobby.onMessage(conn, JSON.stringify(msg));
     const last = <T extends S2CMsg['t']>(t: T) =>
       [...inbox].reverse().find((m) => m.t === t) as Extract<S2CMsg, { t: T }> | undefined;
-    send({ t: 'hello', profile: defaultProfile(`g_${name}`, name) });
+    send({ t: 'hello', profile: defaultProfile(`g_${name}`, name), content: CONTENT_VERSION });
     return { inbox, send, last };
   }
 

@@ -1,4 +1,4 @@
-import { NET, parseS2C, type C2SMsg, type Profile, type S2CMsg } from '@ppp/shared';
+import { CONTENT_VERSION, NET, parseS2C, type C2SMsg, type Profile, type S2CMsg } from '@ppp/shared';
 import { EventBus } from '../core/EventBus';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
@@ -228,7 +228,7 @@ export class NetClient {
   hello(): void {
     // Room tokens only make sense on the server that issued them.
     const token = this.target.kind === 'server' ? (this.token ?? undefined) : undefined;
-    this.sendNow({ t: 'hello', profile: this.getProfile(), token });
+    this.sendNow({ t: 'hello', profile: this.getProfile(), token, content: CONTENT_VERSION });
   }
 
   private scheduleReconnect(): void {

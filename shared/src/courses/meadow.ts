@@ -1,5 +1,5 @@
 import type { CourseInput } from '../schema';
-import { block, coinLine, decor, item, makeHole, pillar, slab, wall, zone, WALL_T } from './builder';
+import { block, coinLine, decor, dome, item, makeHole, pillar, slab, wall, zone, WALL_T } from './builder';
 
 const H = (n: number) => `meadow-${n}`;
 const o = WALL_T / 2;
@@ -71,7 +71,8 @@ export const meadow: CourseInput = {
         [14, 0, 0],
         [18, 0, 0],
       ],
-      tip: 'Uphill needs a firmer putt. Watch your speed coming down!',
+      solids: [dome(2.6, 0.45, 0, 1.1, 0.17), dome(15.75, -0.55, 0, 1.2, 0.19)],
+      tip: 'Uphill needs a firmer putt. The molehills will nudge you off line.',
       collectibles: [
         ...coinLine(H(3), [5, 0.35, 0], [6.5, 0.6, 0], 2),
         item(H(3), 'gem', 10.5, 0.7, -0.75),
@@ -143,7 +144,8 @@ export const meadow: CourseInput = {
       ],
       solids: [slab(6, -0.45, 13, 0.45, 0, 'grass')],
       zones: [zone('water', 9.5, 0, 7, 2.4, 0)],
-      tip: 'Splash = +1 stroke and back to your last spot. Stay on the bridge!',
+      obstacles: [{ type: 'pendulum', id: 'pd', pos: [16.2, 0, 0], width: 2.4, period: 2.8, swing: 1, rotY: 0, phase: 0 }],
+      tip: 'Stay on the bridge (a splash costs a stroke), then slip past the swinging mallet.',
       collectibles: [...coinLine(H(6), [7, 0, 0], [12, 0, 0], 5), item(H(6), 'gem', 18.4, 0, 0.9)],
     }),
     // 7 ─ bumper garden (open room), golden ball hidden behind the bumpers

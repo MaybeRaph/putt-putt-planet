@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { defaultProfile, initPhysics, parseS2C, type S2CMsg } from '@ppp/shared';
+import { CONTENT_VERSION, defaultProfile, initPhysics, parseS2C, type S2CMsg } from '@ppp/shared';
 import { candidateVariant, decodeCode, encodeCode, encodeLegacyCode, splitCandidates } from '../src/net/p2p';
 import { NetClient } from '../src/net/NetClient';
 import { LocalHost } from '../src/net/LocalHost';
@@ -181,7 +181,7 @@ describe('direct connection', () => {
     const inbox: S2CMsg[] = [];
     tr.onmessage = (d) => inbox.push(parseS2C(JSON.parse(d))!);
     await new Promise((r) => setTimeout(r, 0));
-    tr.send(JSON.stringify({ t: 'hello', profile: defaultProfile('g_host', 'Host') }));
+    tr.send(JSON.stringify({ t: 'hello', profile: defaultProfile('g_host', 'Host'), content: CONTENT_VERSION }));
     tr.send(JSON.stringify({ t: 'createRoom' }));
     await new Promise((r) => setTimeout(r, 10));
     const joined = inbox.find((m) => m.t === 'joined') as Extract<S2CMsg, { t: 'joined' }>;
@@ -190,7 +190,7 @@ describe('direct connection', () => {
     // A guest connection as the data channel would deliver it.
     const guestInbox: S2CMsg[] = [];
     const guest = { id: null, profile: null, room: null, bucket: 60, lastRefill: Date.now(), sendRaw: (d: string) => guestInbox.push(parseS2C(JSON.parse(d))!), close: () => {} };
-    host.lobby.onMessage(guest, JSON.stringify({ t: 'hello', profile: defaultProfile('g_guest', 'Guest') }));
+    host.lobby.onMessage(guest, JSON.stringify({ t: 'hello', profile: defaultProfile('g_guest', 'Guest'), content: CONTENT_VERSION }));
     host.lobby.onMessage(guest, JSON.stringify({ t: 'joinRoom', code: joined.code }));
     await new Promise((r) => setTimeout(r, 10));
     const room = [...inbox].reverse().find((m) => m.t === 'room') as Extract<S2CMsg, { t: 'room' }>;

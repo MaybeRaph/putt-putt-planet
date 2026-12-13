@@ -71,6 +71,16 @@ export function introBlockers(hole: Pick<Hole, 'solids' | 'obstacles'>): { min: 
         min: [o.pos[0] - r, o.pos[1], o.pos[2] - r],
         max: [o.pos[0] + r, o.pos[1] + height + 1.2, o.pos[2] + r],
       });
+    } else if (o.type === 'roller') {
+      const r = o.radius;
+      for (const c of [o.from, o.to])
+        out.push({ min: [c[0] - r, c[1], c[2] - r], max: [c[0] + r, c[1] + r * 2, c[2] + r] });
+    } else if (o.type === 'magnet') {
+      // The horseshoe hanging over it.
+      out.push({
+        min: [o.pos[0] - 0.4, o.pos[1] + 1, o.pos[2] - 0.4],
+        max: [o.pos[0] + 0.4, o.pos[1] + 1.7, o.pos[2] + 0.4],
+      });
     } else if (o.type === 'mover') {
       for (const c of [o.from, o.to])
         out.push({

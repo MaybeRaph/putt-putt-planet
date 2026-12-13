@@ -445,6 +445,9 @@ type Feature =
   | 'spinner'
   | 'mover'
   | 'windmill'
+  | 'pendulum'
+  | 'roller'
+  | 'magnet'
   | 'pools'
   | 'ice'
   | 'conveyor'
@@ -754,11 +757,11 @@ const BOSS_SPECIAL: Record<string, Special> = {
   space: 'jump',
 };
 const BOSS_HEAVY: Record<string, Feature[]> = {
-  meadow: ['windmill', 'spinner', 'mover'],
-  candy: ['spinner', 'mover', 'sticky'],
-  frozen: ['windmill', 'ice', 'spinner'],
-  clockwork: ['gate', 'mover', 'windmill', 'conveyor'],
-  space: ['spinner', 'gate', 'windmill'],
+  meadow: ['windmill', 'spinner', 'mover', 'pendulum'],
+  candy: ['spinner', 'mover', 'sticky', 'roller'],
+  frozen: ['windmill', 'ice', 'spinner', 'roller'],
+  clockwork: ['gate', 'mover', 'windmill', 'conveyor', 'pendulum', 'magnet'],
+  space: ['spinner', 'gate', 'windmill', 'magnet'],
 };
 const TOWER: Record<string, string> = {
   meadow: '#8a6a4a',
@@ -773,6 +776,14 @@ const BRIDGE: Record<string, string> = {
   frozen: '#9fc6dd',
   clockwork: '#a17d45',
   space: '#7d7aa8',
+};
+/** What rolls about on each planet. */
+const ROLLERS: Record<string, 'jawbreaker' | 'snowball' | 'boulder' | 'steel'> = {
+  meadow: 'boulder',
+  candy: 'jawbreaker',
+  frozen: 'snowball',
+  clockwork: 'steel',
+  space: 'steel',
 };
 const ISLET: Record<string, string> = {
   meadow: 'rock',
@@ -2165,7 +2176,9 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
   if (!socks) pool.push('sand');
   if (depth >= 1) pool.push('boost', 'bumpers', 'bumps');
   if (depth >= 2) pool.push('spinner');
-  if (depth >= 3) pool.push('mover');
+  if (depth >= 3) pool.push('mover', 'roller');
+  if (depth >= 4) pool.push('pendulum');
+  if (depth >= 6) pool.push('magnet');
   // Lakesides turn up from the second hole (water is the signature hazard, as in classic party golf).
   if ((depth >= 1 || arch === 'waterworks') && socks < 3) pool.push('pools');
   if (depth >= 4 && socks < 3) pool.push('pools');
@@ -2175,13 +2188,15 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
   if (depth >= 9 && socks < 3) pool.push('pools');
   // Each planet leans on its own signature hazards.
   const flavour: Record<string, Feature[]> = {
-    meadow: socks ? ['pillars'] : ['pillars', 'sand'],
-    candy: socks ? ['bumpers'] : ['sticky', 'sticky'],
-    frozen: socks < 2 ? ['ice', 'ice'] : ['pillars'],
-    clockwork: depth >= 3 ? ['gate', 'mover', 'spinner'] : ['spinner'],
-    space: ['spinner', 'boost'],
+    meadow: socks ? ['pillars', 'pendulum'] : ['pillars', 'sand', 'pendulum'],
+    candy: socks ? ['bumpers', 'roller'] : ['sticky', 'sticky', 'roller'],
+    frozen: socks < 2 ? ['ice', 'ice', 'roller'] : ['pillars', 'roller'],
+    clockwork: depth >= 3 ? ['gate', 'mover', 'spinner', 'pendulum', 'magnet'] : ['spinner'],
+    space: ['spinner', 'boost', 'magnet'],
   };
-  pool.push(...(flavour[world] ?? []).filter((f) => depth >= 2 || (f !== 'gate' && f !== 'mover')));
+  // The moving and pulling machines wait for the second hole.
+  const early = new Set<Feature>(['gate', 'mover', 'pendulum', 'roller', 'magnet']);
+  pool.push(...(flavour[world] ?? []).filter((f) => depth >= 2 || !early.has(f)));
   for (const [f, n] of Object.entries(st.features) as [Feature, number][])
     if (pool.includes(f)) for (let k = 0; k < n; k++) pool.push(f);
   if (boss && depth >= 3 && socks < 3) pool.push('pools', 'pools');
@@ -2190,7 +2205,7 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         (f) => !(f === 'ice' && socks >= 2) && !(f === 'sticky' && socks),
       )
     : depth >= 5
-      ? ['windmill', 'spinner', 'mover', 'gate']
+      ? ['windmill', 'spinner', 'mover', 'gate', 'pendulum', 'roller']
       : ['spinner', 'mover', 'bumpers'];
 
   // Curves, corkscrews and slides get one smooth floor each: no seams to kick a fast ball, and
@@ -2315,7 +2330,16 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     for (let k = i0; k <= i1; k++) tunnelSegs.add(k);
   }
 
-  const BLOCKING: Feature[] = ['bumpers', 'pillars', 'spinner', 'mover', 'gate', 'windmill'];
+  const BLOCKING: Feature[] = [
+    'bumpers',
+    'pillars',
+    'spinner',
+    'mover',
+    'gate',
+    'windmill',
+    'pendulum',
+    'roller',
+  ];
   const flatSegs = tags.map((tg, i) => i).filter((i) => tags[i] === 'flat');
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i],
@@ -2347,6 +2371,10 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const calm = pool.filter((x) => !BLOCKING.includes(x));
         kind = calm.length ? pick(r, calm) : null;
       }
+      // A hammer or a rolling ball knocks whatever it meets sideways: never beside an open edge.
+      const swats = (f: Feature | null) => f === 'pendulum' || f === 'roller';
+      const open = openLeft.includes(i) || openRight.includes(i);
+      if ((swats(kind) && (open || prevKind === 'pools')) || (kind === 'pools' && swats(prevKind))) kind = 'bumps';
       if (!kind) break;
       prevKind = kind;
       const id = `${i}-${k}`;
@@ -2473,6 +2501,49 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
             phase: r() * 6,
           });
           difficulty += 1.3;
+          break;
+        }
+        case 'pendulum':
+          obstacles.push({
+            type: 'pendulum',
+            id: `h${id}`,
+            pos: c,
+            rotY: ang,
+            width: W,
+            period: range(r, 2.4, 3.1) / speed,
+            swing: range(r, 0.9, 1.15),
+            phase: r() * 6,
+          });
+          difficulty += 1.4;
+          break;
+        case 'roller': {
+          const radius = Math.min(0.42, W * 0.18);
+          const s = W / 2 - radius;
+          obstacles.push({
+            type: 'roller',
+            id: `r${id}`,
+            from: [c[0] - nx * s, c[1], c[2] - nz * s],
+            to: [c[0] + nx * s, c[1], c[2] + nz * s],
+            radius,
+            period: range(r, 2.8, 3.8) / speed,
+            look: ROLLERS[world] ?? 'boulder',
+            phase: r() * 6,
+          });
+          difficulty += 1.3;
+          break;
+        }
+        case 'magnet': {
+          const off = W * 0.25 * (r() < 0.5 ? 1 : -1);
+          obstacles.push({
+            type: 'magnet',
+            id: `n${id}`,
+            pos: [c[0] + nx * off, c[1], c[2] + nz * off],
+            radius: Math.min(2.2, W * 0.85),
+            strength: range(r, 3, 4.5),
+            period: depth >= 9 && r() < 0.5 ? 4.5 : 0,
+            phase: r() * 6,
+          });
+          difficulty += 0.8;
           break;
         }
         case 'windmill':

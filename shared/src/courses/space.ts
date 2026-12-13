@@ -1,5 +1,16 @@
-import type { CourseInput, Obstacle } from '../schema';
-import { coinLine, fairway, item, makeHole, pillar, room, zone } from './builder';
+import type { CourseInput, Obstacle, Vec3 } from '../schema';
+import {
+  coinLine,
+  decor,
+  fairway,
+  item,
+  makeHole,
+  moved,
+  rails,
+  ribbon,
+  room,
+  zone,
+} from './builder';
 
 const H = (n: number) => `space-${n}`;
 const G = 0.55; // station gravity
@@ -12,6 +23,13 @@ const rock = (id: string, x: number, z: number, r = 0.4): Obstacle => ({
   strength: 0.8,
   phase: 0,
 });
+
+/** The corkscrew on hole 5: `u` runs 0..1 once round the tower. */
+const orbit = (u: number): Vec3 => {
+  const a = Math.PI * 2 * u;
+  return [4.6 + 2.4 * Math.sin(a), 2.4 * (1 - u), 2.4 * (1 - Math.cos(a))];
+};
+const ORBIT = { y: 2.4, lead: 4.6, r: 2.4, track: Array.from({ length: 41 }, (_, k) => orbit(k / 40)) };
 
 /** World 5 (stretch) — low gravity: balls fly further off ramps and float over gaps. */
 export const space: CourseInput = {
@@ -177,6 +195,7 @@ export const space: CourseInput = {
       cup: [12.4, 0, 1.4],
       solids: room(4, -3.5, 14, 3.5, 0, [{ side: 'xmin', from: -1, to: 1 }]),
       obstacles: [
+        { type: 'magnet', id: 'bh', pos: [8.6, 0, -0.3], radius: 2.2, strength: 3.5, period: 4.5, phase: 0 },
         rock('a1', 6.5, -0.8),
         rock('a2', 7.5, 1.5, 0.5),
         rock('a3', 9, -1.8),
@@ -185,48 +204,54 @@ export const space: CourseInput = {
         rock('a6', 12, 2.8, 0.3),
         rock('a7', 11, 2.2, 0.3),
       ],
-      tip: 'Asteroids bounce you around. Find a clean line.',
+      tip: 'Asteroids bounce you, and the black hole pulses. Find a clean line.',
       collectibles: [item(H(4), 'golden', 13.4, 0, -3), ...coinLine(H(4), [5, 0, 2.8], [8, 0, 2.8], 3)],
     }),
+    // A corkscrew: once round the tower and out underneath the tee lane.
     makeHole({
       id: H(5),
       name: 'Orbit',
       par: 3,
-      gravityScale: G,
-      fairway: { width: 2.8 },
+      gravityScale: 0.9,
+      fairway: false,
       points: [
-        [0, 0, 0],
-        [7, 0, 0],
-        [7, 0, 7],
-        [0, 0, 7],
+        [0, ORBIT.y, 0],
+        ...ORBIT.track,
+        [9.8, 0, 0],
       ],
-      obstacles: [
+      solids: [
+        ...fairway(
+          [
+            [0, ORBIT.y, 0],
+            [ORBIT.lead, ORBIT.y, 0],
+          ],
+          { width: 2.4, openEnd: true, noSkirt: [0] },
+        ),
+        ribbon(ORBIT.track, 2.4, 'metal', false, 0, 0),
+        ...rails(ORBIT.track, 2.4),
+        ...fairway(
+          [
+            [ORBIT.lead, 0, 0],
+            [9.8, 0, 0],
+          ],
+          { width: 2.4, openStart: true },
+        ),
         {
-          type: 'spinner',
-          id: 'o1',
-          pos: [7, 0, 0],
-          length: 2.6,
-          arms: 2,
-          speed: 0.9,
-          height: 0.3,
-          thickness: 0.18,
-          phase: 0,
-        },
-        {
-          type: 'spinner',
-          id: 'o2',
-          pos: [7, 0, 7],
-          length: 2.6,
-          arms: 2,
-          speed: -0.9,
-          height: 0.3,
-          thickness: 0.18,
-          phase: 1.2,
+          shape: 'cylinder',
+          role: 'block',
+          center: [ORBIT.lead, 0.55, ORBIT.r],
+          size: [2.36, 7.1, 2.36],
+          rot: [0, 0, 0],
+          surface: 'grass',
+          color: '#6d6a99',
         },
       ],
-      solids: [pillar(3.5, 3.5, 3, 0, 0.5, '#00bcd4')],
-      tip: 'Two satellites orbit the corners.',
-      collectibles: [...coinLine(H(5), [7, 0, 2.5], [7, 0, 4.5], 3), item(H(5), 'gem', 7.9, 0, 3.5)],
+      decor: [decor('spacerock', ORBIT.lead, 4.1, ORBIT.r, 1)],
+      tip: 'Roll into the corkscrew and let it swing you once round the tower.',
+      collectibles: [
+        ...coinLine(H(5), [7, 0, 2.5], [7, 0, 4.5], 3).map((c, i) => moved(c, ...orbit((i + 1) / 4))),
+        moved(item(H(5), 'gem', 7.9, 0, 3.5), 8.9, 0, 0.9),
+      ],
     }),
     // Gravity well: a low-gravity column carries the ball over a long void.
     makeHole({
@@ -324,7 +349,8 @@ export const space: CourseInput = {
         [16, 0, 0],
       ],
       zones: [zone('conveyor', 8.5, 0, 7, 2.8, 0, { dir: -Math.PI / 2, strength: 2.2 })],
-      tip: 'Solar wind blows towards the void. Aim upwind!',
+      obstacles: [{ type: 'magnet', id: 'tb', pos: [9.4, 0, 0.9], radius: 1.9, strength: 3.5, period: 0, phase: 0 }],
+      tip: 'Solar wind blows towards the void. Aim upwind, or let the tractor beam catch you.',
       collectibles: [...coinLine(H(8), [6, 0, 1], [11, 0, 1], 4)],
     }),
     makeHole({

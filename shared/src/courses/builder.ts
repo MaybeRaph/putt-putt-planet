@@ -382,6 +382,16 @@ export function item(holeId: string, kind: CollectibleKind, x: number, y: number
   return { id: `${holeId}:${kind}@${x.toFixed(1)},${z.toFixed(1)}`, kind, pos: [x, y + 0.3, z] };
 }
 
+/** The same collectible somewhere else: its id stays, so anyone who has it keeps it. */
+export function moved(c: Collectible, x: number, y: number, z: number): Collectible {
+  return { ...c, pos: [x, y + 0.3, z] };
+}
+
+/** Rails along both sides of a curving centreline; its floor is a `ribbon`. */
+export function rails(path: Vec3[], width: number): Solid[] {
+  return fairway(path, { width, openStart: true, openEnd: true, noFloor: path.map((_, i) => i) });
+}
+
 /** A hidden case (v1.11) on a floor point; the id names its planet (see caseOfItem). */
 export function caseItem(holeId: string, planet: string, x: number, y: number, z: number): Collectible {
   return { id: `${holeId}:case:${planet}@${x.toFixed(1)},${z.toFixed(1)}`, kind: 'case', pos: [x, y + 0.3, z] };

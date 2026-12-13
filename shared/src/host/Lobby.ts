@@ -1,4 +1,4 @@
-import { NET } from '../config';
+import { CONTENT_VERSION, NET } from '../config';
 import { dateKey, makeRoomCode } from '../rng';
 import { dailyCourse } from '../daily';
 import { parseC2S, sanitizeName, type S2CMsg } from '../protocol';
@@ -18,6 +18,8 @@ export interface Conn {
   id: string | null;
   profile: Profile | null;
   room: Room | null;
+  /** The player's CONTENT_VERSION, from their hello. */
+  content?: number;
   sendRaw(data: string): void;
   close(code?: number, reason?: string): void;
   /** token-bucket rate limiter */
@@ -108,14 +110,34 @@ export class Lobby {
         prev.close(4000, 'replaced');
       }
       conn.id = incoming.id;
+      conn.content = msg.content ?? 1;
       conn.profile = this.profiles.merge(incoming);
       this.online.set(conn.id, conn);
-      this.send(conn, { t: 'welcome', playerId: conn.id, profile: conn.profile, dev: this.dev });
+      this.send(conn, {
+        t: 'welcome',
+        playerId: conn.id,
+        profile: conn.profile,
+        dev: this.dev,
+        content: CONTENT_VERSION,
+      });
       if (msg.token) this.tryResume(conn, msg.token);
       return true;
     }
     if (!conn.id || !conn.profile) {
       this.error(conn, 'no_hello', 'Say hello first');
+      return true;
+    }
+
+    const theirs = conn.content ?? 1;
+    if (theirs !== CONTENT_VERSION && ['createRoom', 'joinRoom', 'dailyStart', 'resume'].includes(msg.t)) {
+      // Worded for the player who reads it: the one being turned away.
+      this.error(
+        conn,
+        'version',
+        theirs < CONTENT_VERSION
+          ? 'Your game is out of date. Update to the latest version to play together.'
+          : "Your game is newer than the host's. Ask them to update, then join again.",
+      );
       return true;
     }
 

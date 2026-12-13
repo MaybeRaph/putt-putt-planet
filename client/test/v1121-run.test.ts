@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  CONTENT_VERSION,
   HopperMatch,
   Lobby,
   SKELETON,
@@ -59,8 +60,8 @@ describe('v1.12.1 a long Planet Hopper run on a bad link', () => {
         queue.push({ at: lastAt, data });
       });
       const say = (c: Conn, msg: object) => lobby.onMessage(c, JSON.stringify(msg));
-      say(host, { t: 'hello', profile: defaultProfile('g_host', 'Host') });
-      say(guest, { t: 'hello', profile: defaultProfile('g_guest', 'Guest') });
+      say(host, { t: 'hello', profile: defaultProfile('g_host', 'Host'), content: CONTENT_VERSION });
+      say(guest, { t: 'hello', profile: defaultProfile('g_guest', 'Guest'), content: CONTENT_VERSION });
       say(host, { t: 'createRoom' });
       const room = [...lobby.rooms.values()][0];
       say(guest, { t: 'joinRoom', code: room.code });

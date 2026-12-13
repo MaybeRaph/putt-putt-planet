@@ -7,6 +7,11 @@ import {
   sanitizeLoadout,
   sanitizeName,
   DEFAULT_LOADOUT,
+  CONTENT_VERSION,
+  Lobby,
+  memoryStorage,
+  type Conn,
+  type S2CMsg,
 } from '../src/index';
 
 describe('protocol validation', () => {
@@ -58,5 +63,47 @@ describe('protocol validation', () => {
     expect(sanitizeLoadout({ ball: 'hat.crown', hat: 'nope' })).toEqual(DEFAULT_LOADOUT);
     expect(sanitizeLoadout({ ball: 'ball.gold' }, new Set()).ball).toBe(DEFAULT_LOADOUT.ball);
     expect(sanitizeLoadout({ ball: 'ball.gold' }, new Set(['ball.gold'])).ball).toBe('ball.gold');
+  });
+});
+
+describe('game versions', () => {
+  /** A player connected straight to a lobby, sending whatever version it is told to. */
+  const player = (lobby: Lobby, name: string, content?: number) => {
+    const inbox: S2CMsg[] = [];
+    const conn: Conn = {
+      id: null,
+      profile: null,
+      room: null,
+      bucket: 60,
+      lastRefill: Date.now(),
+      sendRaw: (d) => void inbox.push(parseS2C(JSON.parse(d))!),
+      close: () => {},
+    };
+    const send = (msg: object) => lobby.onMessage(conn, JSON.stringify(msg));
+    send({ t: 'hello', profile: defaultProfile(`g_${name}`, name), content });
+    const got = <T extends S2CMsg['t']>(t: T) =>
+      inbox.find((m) => m.t === t) as Extract<S2CMsg, { t: T }> | undefined;
+    return { send, got };
+  };
+
+  it('turns away a player whose holes would not match, older or newer', () => {
+    const lobby = new Lobby(memoryStorage(), false, { daily: false });
+    const host = player(lobby, 'hana', CONTENT_VERSION);
+    expect(host.got('welcome')!.content).toBe(CONTENT_VERSION);
+    host.send({ t: 'createRoom' });
+    const code = host.got('joined')!.code;
+
+    const same = player(lobby, 'sam', CONTENT_VERSION);
+    same.send({ t: 'joinRoom', code });
+    expect(same.got('joined')).toBeTruthy();
+
+    // A game from before the check sends no number at all.
+    for (const [name, content] of [['old', undefined], ['new', CONTENT_VERSION + 1]] as const) {
+      const other = player(lobby, name, content);
+      other.send({ t: 'joinRoom', code });
+      expect(other.got('joined'), name).toBeUndefined();
+      expect(other.got('error')!.code, name).toBe('version');
+    }
+    lobby.shutdown();
   });
 });
