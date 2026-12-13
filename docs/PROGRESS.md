@@ -34,7 +34,7 @@
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
 | v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ released ([v1.13.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.13.0)) |
 | v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | ✅ released ([v1.14.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.14.0)) |
-| v1.15.0 grass on the greens with ball tracks, modelled cup, new bunkers, caramel and ice, hole-number flag, new coins and gems, dimpled ball, far tree shadows, shader warm-up, VSync setting | 🚧 releasing |
+| v1.15.0 grass on the greens with ball tracks, modelled cup, new bunkers, caramel and ice, hole-number flag, new coins and gems, dimpled ball, far tree shadows, shader warm-up, VSync setting | ✅ released ([v1.15.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.0)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -370,7 +370,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   average, about +4%. A sun rim light was tried and dropped: it did not show.
 - No protocol, course or physics change.
 
-## v1.15.0 — grass on the greens, a modelled cup, new hazards, pickups and ball, far shadows, VSync (releasing)
+## v1.15.0 — grass on the greens, a modelled cup, new hazards, pickups and ball, far shadows, VSync (released)
 
 - Every green has short grass with depth (`turf.ts`, Medium and up): each pixel follows the view
   ray down through two interleaved grids of thin, pointed, leaning blades (one cone test per
