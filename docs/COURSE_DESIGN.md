@@ -1,0 +1,84 @@
+# Course design: how a hole should play
+
+Written 2026-12-13 for the hole overhaul. Sunny Meadow is rebuilt to these rules first; the other
+four worlds follow once it has been played and judged.
+
+## What the old holes did wrong
+
+Measured over all 45 course holes before the overhaul:
+
+- 23 were one straight strip.
+- Every turn was a square corner, so a firm putt bounced straight back off the end wall.
+- 32 were completely flat.
+- Almost none offered a second way to play.
+- Obstacles sat one at a time on the line: wait, then putt straight.
+
+## What other courses do
+
+| Source | What it says | What we take |
+|---|---|---|
+| [Don Carson on Walkabout Mini Golf](https://www.uploadvr.com/principles-of-course-design-in-walkabout-mini-golf/) | Orient the player with a view; light and colour should single out what matters; reward exploring | The whole hole reads from the tee |
+| [Walkabout interview](https://developers.meta.com/horizon/blog/walkabout-mini-golf-don-carson-interview-20000-leagues/) | Alternate tight and open spaces; plan a midpoint and a finale; keep some holes easy | The rhythm below |
+| [Golftacular developers](https://news.xbox.com/en-us/2026/08/31/hole-in-zero/) | Each obstacle asks one question; uphill shots that roll back on a miss frustrate, more so while others wait | One idea per hole; a miss never sends you back to the tee |
+| [Minigolf sport](https://www.wikipedia.com/wiki/Minigolf) | Lanes are standard shapes that are mastered by line and pace | Every hole has a line worth learning |
+
+## Rules
+
+1. **A good line from the tee.** The best putt uses the ground (a bank, a curve, a slope) and the
+   ball keeps moving after it.
+2. **Two ways to play.** A safe one for par and a bold one for a better score, both in view.
+3. **No dead corners.** Turns are curves, usually banked, so speed carries round them.
+4. **Overshoot comes back.** Ground rises behind the cup where the shape allows it.
+5. **Misses are cheap.** A stroke at most. No climb that rolls you back to the start.
+6. **One idea per hole.** Named by the hole and visible before the first putt.
+7. **Rhythm.** Holes 1–3 teach, 4 opens up, 5 is the midpoint set piece, 6–7 press, 8 is a
+   breather with a trick, 9 is the finale.
+
+## Sunny Meadow
+
+| Hole | Idea | Safe way | Bold way |
+|---|---|---|---|
+| 1 First Putt | Pace | Roll up to the round green | Overshoot and let the backboard return it |
+| 2 Dogleg | Ride the bank | Two putts round the curve | One firm putt held up on the bank |
+| 3 Little Hill | A fork | The wide way round the hill | Straight over the crest |
+| 4 Sand Trap | An S-bend | Follow the outside of each bend | Cut across the sand |
+| 5 The Windmill | Midpoint | The lane round the mill | Through the tunnel between blades |
+| 6 Lily Pond | Island | The long bank round the pond | The narrow bridge |
+| 7 Bumper Garden | Open room | Pick a way between the bumpers | Ricochet off the curved wall |
+| 8 Spin Cycle | A U-turn | Round the bend past the spinner | The chute across the middle |
+| 9 Meadow Finale | Big descent | Climb, sweep down, time the mallet | Carry enough pace to do it in two |
+
+## Building blocks
+
+`shared/src/courses/shapes.ts` draws lanes along smooth curves (width and bank can change along the
+way) and round greens, and puts rails only round the outside of whatever they add up to.
+
+Sand and other patches are drawn flat, so keep the floor under them flat (no bank there).
+
+## Planet Hopper
+
+Two kinds of golf stage, dealt from the run seed so everyone sees the same holes.
+
+**Set pieces** (`shared/src/hopper/setpieces.ts`, a little over half of all stages): one landmark
+each, more than one way to play, and a change of height. Every one is recoloured and renamed per
+planet, built mirrored at random, and turned up with depth.
+
+| Set piece | Meadow name | From | The choice | What gets harder |
+|---|---|---|---|---|
+| Volcano | Mole Mountain | start | Climb the cone, or thread the cave at its side | Taller cone, smaller crater and cave, a boulder |
+| Cascade | Stepping Falls | start | Narrow gap or wide gap off each terrace | Narrower gaps, a rolling ball on the bottom tier |
+| Lighthouse | The Lighthouse | stage 2 | Sand one side of the tower, a speed pad the other; one arm swings round the back from side to side | Faster beam, a bumper |
+| Pipe drop | Log Flumes | stage 2 | Three pipes; the gold one drops you by the cup | Tighter gold mouth, a bumper and a rolling ball |
+| Castle | The Keep | stage 3 | Time the sliding door, or ramp over the wall | Faster door, narrower ramp, a spinner |
+| Flyover | The Footbridge | stage 3 | A long banked loop that crosses over its own tee | Narrower, flatter banks, a swinging mallet |
+
+Moats and ponds hug each one (`ponds` in the same file), and no two floors are laid on top of each
+other: lanes end flush against round greens (`disc(..., from)` with `chord`).
+
+To preview one: `?hopStage=2&seed=3&piece=volcano&depth=8` (`piece=none` shows a generated hole).
+
+**Generated holes** (the rest): banked curves (steeper early, flatter deep), wavy stretches, more
+forks, rounded corners, and a round green with a backboard at the end where there is room.
+
+**Landmarks** (`client/src/rendering/landmarks.ts`) are scenery only. Anything a ball can hit is an
+ordinary solid in the hole, so the simulation and the picture cannot disagree.

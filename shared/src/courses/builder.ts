@@ -1,6 +1,6 @@
 import type { Collectible, CollectibleKind, Decor, HoleInput, Obstacle, Solid, Tunnel, Vec3, Zone } from '../schema';
 import { PHYSICS, type SurfaceKind } from '../config';
-import { ribbonEdges, yawFor } from '../math';
+import { ribbonEdges, unloopRuns, yawFor } from '../math';
 
 /**
  * Authoring helpers. A hole is usually one `fairway` (a centreline polyline that becomes floors,
@@ -28,6 +28,9 @@ export interface FairwayOpts {
   widths?: Record<number, number>;
   /** Per-segment rail height overrides. */
   wallHs?: Record<number, number>;
+  /** Per point: how far a banked curve's outside edge is raised (+ the left edge, - the right),
+   * so the rails ride up with a banked floor. */
+  banks?: number[];
   /** Segment indices whose floor gets no earth skirt (it passes over another track). */
   noSkirt?: number[];
   /**
@@ -129,6 +132,7 @@ export function fairway(points: Vec3[], opts: FairwayOpts = {}): Solid[] {
   // Walls: offset polylines with mitred joints.
   for (const side of [1, -1] as const) {
     const open = side === 1 ? opts.openLeft : opts.openRight;
+    const runs: { a: Vec3; b: Vec3; h: number }[] = [];
     for (let i = 0; i < segs.length; i++) {
       if (open?.includes(i)) continue;
       const off = (j: number, segIdx: number): Vec3 => {
@@ -150,7 +154,8 @@ export function fairway(points: Vec3[], opts: FairwayOpts = {}): Solid[] {
           k = w / Math.max(cosHalf, 0.3);
         }
         const p = points[j];
-        return [p[0] + nx * k, p[1], p[2] + nz * k];
+        const lift = Math.max(0, (opts.banks?.[j] ?? 0) * side);
+        return [p[0] + nx * k, p[1] + lift, p[2] + nz * k];
       };
       let a = off(i, i),
         b = off(i + 1, i);
@@ -165,9 +170,10 @@ export function fairway(points: Vec3[], opts: FairwayOpts = {}): Solid[] {
       // A short segment beside a sharp turn: the inner mitre swallows it whole, and the
       // neighbouring rails already close the corner.
       if ((b[0] - a[0]) * s.dx + (b[2] - a[2]) * s.dz < 0.05) continue;
-      const h = opts.wallHs?.[i] ?? wallH;
-      out.push(beam(a, b, WALL_T, h + FLOOR_T, 'wall', 'grass', h));
+      runs.push({ a, b, h: opts.wallHs?.[i] ?? wallH });
     }
+    // Bends tighter than the lane is wide would cross their own inner rail.
+    for (const r of unloopRuns(runs)) out.push(beam(r.a, r.b, WALL_T, r.h + FLOOR_T, 'wall', 'grass', r.h));
   }
 
   // End caps

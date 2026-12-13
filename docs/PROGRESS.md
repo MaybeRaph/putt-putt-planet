@@ -36,6 +36,7 @@
 | v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | ✅ released ([v1.14.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.14.0)) |
 | v1.15.0 grass on the greens with ball tracks, modelled cup, new bunkers, caramel and ice, hole-number flag, new coins and gems, dimpled ball, far tree shadows, shader warm-up, VSync setting | ✅ released ([v1.15.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.0)) |
 | v1.15.1 fix: one-frame dark flicker whenever the far shadows were rebaked | ✅ released ([v1.15.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.1)) |
+| v1.16.0 course update: set-piece holes, new obstacles, Sunny Meadow rebuilt, new models | ✅ released ([v1.16.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.16.0)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -417,4 +418,23 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   a bake frame (and a bake waits until the near map exists). Measured: bake frames match their
   neighbours.
 - No protocol, course or physics change.
+
+## v1.16.0 — the course update (released)
+
+- **Planet Hopper:** a little over half of all stages are now one of six set-piece holes
+  (`hopper/setpieces.ts`): volcano, cascade, lighthouse, pipe drop, castle and flyover, each
+  recoloured and renamed per planet and harder with depth. Generated holes have banked curves,
+  wavy stretches, more forks and round greens with backboards. Design notes: `COURSE_DESIGN.md`.
+- **Courses:** Sunny Meadow rebuilt on curved lanes (`courses/shapes.ts`); 14 holes elsewhere
+  reworked. The other four worlds still need the same layout overhaul.
+- **Obstacles:** swinging hammer, rolling ball, floor magnet; a spinner can sweep back and forth
+  (`swing`), which the lighthouse uses so a ball is never carried round for ever.
+- **Pipes:** the ball rides the tube in the simulation (`sim/pipes.ts`), so everyone sees it.
+- **Models:** new windmill and volcano, new main menu models.
+- **Fixes:** flickering shared faces, rails and floors that looped over themselves on tight curves,
+  scenery growing into big models.
+- **Online:** rooms only take players on the same `CONTENT_VERSION` (2). Raise it whenever
+  courses, obstacles, the generator or the physics change.
+- Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
+  tried on Windows hardware or phones.
 

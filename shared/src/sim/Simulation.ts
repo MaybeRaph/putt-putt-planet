@@ -15,6 +15,7 @@ import {
   solidRibbon,
 } from '../math';
 import { kinematicParts, magnetOn, obstaclePose, obstacleSolids, pendulumDims } from './obstacles';
+import { pipeLine, pipeRadius, type Teleporter } from './pipes';
 
 let ready: Promise<void> | null = null;
 /** Must be awaited once before constructing a Simulation (loads the Rapier WASM). */
@@ -52,6 +53,19 @@ export type SimEvent =
   | { type: 'stuck'; ball: string }
   | { type: 'collect'; ball: string; item: string };
 
+/** A ball on its way down a pipe: the line it follows and how far along it is. */
+interface PipeRide {
+  line: Vec3[];
+  length: number[];
+  at: number;
+  speed: number;
+  out: Vec3;
+}
+
+/** How much a pipe's drop speeds the ball up, and the slowest and fastest it travels inside. */
+const PIPE_PULL = 5;
+const PIPE_SPEED = [3, 6.5] as const;
+
 const GROUP_WORLD = 0x0001;
 const GROUP_BALL = 0x0002;
 const GROUP_RAY = 0x0004;
@@ -82,6 +96,8 @@ interface BallInternal {
   /** Scripted ride through a loop-the-loop. */
   loop: { o: Extract<Obstacle, { type: 'loop' }>; phi: number; v: number } | null;
   loopCooldown: number;
+  /** Scripted ride down a drop pipe. */
+  ride: PipeRide | null;
   /** Whether other balls can hit this one (and it them). */
   solid: boolean;
 }
@@ -178,7 +194,7 @@ export class Simulation {
     }
     this.bounds = computeBounds(allSolids);
     // Out of bounds just below the lowest green: a ball that drops off an edge resets quickly.
-    const floorTops = hole.solids.filter((s) => s.role === 'floor').map((s) => computeBounds([s]).max[1]);
+    const floorTops = greenHeights(hole.solids);
     this.killY = (floorTops.length ? Math.min(...floorTops) : this.bounds.min[1]) - 0.6;
   }
 
@@ -293,6 +309,7 @@ export class Simulation {
       sinkFrom: [...p],
       loop: null,
       loopCooldown: 0,
+      ride: null,
       solid,
     });
     return state;
@@ -385,6 +402,8 @@ export class Simulation {
   placeBall(id: string, pos: Vec3): void {
     const b = this.balls.get(id);
     if (!b) return;
+    b.loop = null;
+    b.ride = null;
     b.body.setEnabled(true);
     b.body.setTranslation({ x: pos[0], y: pos[1], z: pos[2] }, true);
     b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -403,6 +422,8 @@ export class Simulation {
     const b = this.balls.get(id);
     if (!b) return;
     b.state.phase = 'holed';
+    b.loop = null;
+    b.ride = null;
     b.body.setEnabled(false);
   }
 
@@ -539,6 +560,10 @@ export class Simulation {
     if (s.phase === 'holed' || s.phase === 'sinking') return;
     if (b.loop) {
       this.rideLoop(b);
+      return;
+    }
+    if (b.ride) {
+      this.ridePipe(b);
       return;
     }
     const t = b.body.translation();
@@ -731,7 +756,7 @@ export class Simulation {
 
   private postStep(b: BallInternal): void {
     const s = b.state;
-    if (s.phase === 'holed' || b.loop) return;
+    if (s.phase === 'holed' || b.loop || b.ride) return;
     if (s.phase === 'sinking') {
       b.sinkT += DT;
       const k = Math.min(1, b.sinkT / 0.28);
@@ -803,13 +828,17 @@ export class Simulation {
           (o.maxSpeed === undefined || Math.hypot(lv.x, lv.z) < o.maxSpeed)
         ) {
           const d = dirVec(o.exitDir);
-          const speed = Math.max(2.5, Math.hypot(lv.x, lv.z));
+          const speed = o.exitSpeed ?? Math.max(2.5, Math.hypot(lv.x, lv.z));
           const np: Vec3 = [o.b[0] + d[0] * 0.45, o.b[1] + PHYSICS.ballRadius + 0.02, o.b[2] + d[2] * 0.45];
+          b.teleCooldown = PHYSICS.teleportCooldown;
+          this.events.push({ type: 'teleport', ball: s.id, obstacle: o.id });
+          if (o.look === 'pipe') {
+            this.enterPipe(b, o, np, [d[0] * speed, 0, d[2] * speed], Math.hypot(lv.x, lv.z));
+            return;
+          }
           b.body.setTranslation({ x: np[0], y: np[1], z: np[2] }, true);
           b.body.setLinvel({ x: d[0] * speed, y: 0, z: d[2] * speed }, true);
           s.pos = np;
-          b.teleCooldown = PHYSICS.teleportCooldown;
-          this.events.push({ type: 'teleport', ball: s.id, obstacle: o.id });
           break;
         }
       }
@@ -918,6 +947,48 @@ export class Simulation {
     if (L.v <= 0.05 || normal < 0) release(b.state.vel); // fall off / roll back
   }
 
+  /** Take a ball off the green and send it down a pipe, to come out at `exit` going `out`. */
+  private enterPipe(b: BallInternal, o: Teleporter, exit: Vec3, out: Vec3, speed: number): void {
+    // The ball rolls on the bottom of the tube, not down its middle.
+    const sag = pipeRadius(o) - PHYSICS.ballRadius - 0.01;
+    const inside = pipeLine(o).map((p): Vec3 => [p[0], p[1] - sag, p[2]]);
+    const line: Vec3[] = [[...b.state.pos], ...inside, exit];
+    const length = [0];
+    for (let i = 1; i < line.length; i++) {
+      const p = line[i - 1],
+        q = line[i];
+      length.push(length[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
+    }
+    b.ride = { line, length, at: 0, speed: clamp(speed, PIPE_SPEED[0], PIPE_SPEED[1]), out };
+    b.body.setEnabled(false);
+    b.state.grounded = false;
+  }
+
+  private ridePipe(b: BallInternal): void {
+    const ride = b.ride!;
+    const { line, length } = ride;
+    const drop = line[0][1] - b.state.pos[1];
+    const v = clamp(Math.sqrt(Math.max(0, ride.speed ** 2 + 2 * PIPE_PULL * drop)), PIPE_SPEED[0], PIPE_SPEED[1]);
+    ride.at += v * DT;
+    let i = 1;
+    while (i < line.length - 1 && length[i] < ride.at) i++;
+    const p = line[i - 1],
+      q = line[i];
+    const span = length[i] - length[i - 1] || 1;
+    const k = clamp((ride.at - length[i - 1]) / span, 0, 1);
+    b.state.pos = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k];
+    b.state.vel = [((q[0] - p[0]) / span) * v, ((q[1] - p[1]) / span) * v, ((q[2] - p[2]) / span) * v];
+    if (ride.at < length[length.length - 1]) return;
+    const [x, y, z] = line[line.length - 1];
+    b.body.setEnabled(true);
+    b.body.setTranslation({ x, y, z }, true);
+    b.body.setLinvel({ x: ride.out[0], y: 0, z: ride.out[2] }, true);
+    b.state.pos = [x, y, z];
+    b.state.vel = [...ride.out];
+    b.ride = null;
+    b.teleCooldown = PHYSICS.teleportCooldown;
+  }
+
   private toRest(b: BallInternal): void {
     b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     b.body.setGravityScale(0, true);
@@ -1005,7 +1076,17 @@ function ribbonColliderDesc(s: Solid): RAPIER.ColliderDesc {
       r0 = i * 2 + 1,
       l1 = i * 2 + 2,
       r1 = i * 2 + 3;
-    idx.push(r0, l0, l1, r0, l1, r1);
+    // (Where a tight bend's inner edge is gathered to a point, one half is empty: leave it out.)
+    for (const tri of [
+      [r0, l0, l1],
+      [r0, l1, r1],
+    ]) {
+      const [a, b, c] = tri.map((k) => [v[k * 3], v[k * 3 + 1], v[k * 3 + 2]]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      if (Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) > 1e-6)
+        idx.push(...tri);
+    }
   }
   return RAPIER.ColliderDesc.trimesh(v, new Uint32Array(idx), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
 }
@@ -1013,6 +1094,16 @@ function ribbonColliderDesc(s: Solid): RAPIER.ColliderDesc {
 function defaultRestitution(role: Solid['role'], surface: SurfaceKind): number {
   if (role === 'floor') return SURFACES[surface].restitution;
   return surface === 'rubber' ? 0.95 : PHYSICS.wallRestitution;
+}
+
+/**
+ * The height of each green, for finding the lowest. A curved floor can climb along its length, so
+ * it counts at its lowest point; the rest at their tops.
+ */
+export function greenHeights(solids: Solid[]): number[] {
+  return solids
+    .filter((s) => s.role === 'floor')
+    .map((s) => (s.shape === 'ribbon' ? computeBounds([s]).min[1] + s.size[1] : computeBounds([s]).max[1]));
 }
 
 export function computeBounds(solids: Solid[]): { min: Vec3; max: Vec3 } {

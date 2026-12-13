@@ -79,6 +79,12 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
     speed: num.default(1),
     height: num.default(0.35),
     thickness: num.default(0.18),
+    /**
+     * Sweep back and forth this far (radians) either side of `facing` instead of turning full
+     * circle; `speed` is then the fastest it moves. A full circle in a ring can carry a ball for ever.
+     */
+    swing: num.optional(),
+    facing: num.optional(),
   }),
   z.object({
     ...ObstacleBase,
@@ -108,6 +114,12 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
     radius: num.default(0.4),
     /** Only a ball rolling slower than this (m/s) warps; faster ones roll over the pad. */
     maxSpeed: num.positive().optional(),
+    /** The ball leaves at exactly this speed (a pipe's drop sets the pace, not the putt). */
+    exitSpeed: num.positive().optional(),
+    /** How it is drawn: a wormhole pad (default), a pipe from a to b, or a cave mouth. */
+    look: z.enum(['portal', 'pipe', 'cave']).optional(),
+    /** Marks the mouth worth aiming for (a gold rim). */
+    prize: z.boolean().optional(),
   }),
   z.object({
     ...ObstacleBase,
@@ -148,6 +160,17 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
     /** Seconds there and back. */
     period: num.positive().default(3.6),
     look: z.enum(['jawbreaker', 'snowball', 'boulder', 'steel']).default('jawbreaker'),
+  }),
+  /** v1.16: a big set-piece model (volcano rim, castle, lighthouse). Scenery only: whatever a
+   * ball can hit there is made of ordinary solids. */
+  z.object({
+    ...ObstacleBase,
+    type: z.literal('landmark'),
+    kind: z.enum(['volcano', 'castle', 'lighthouse', 'piers', 'falls']),
+    pos: Vec3Schema,
+    rotY: num.default(0),
+    /** Footprint and height, read by each kind in its own way. */
+    size: Vec3Schema,
   }),
   /** v1.16: a floor magnet that bends rolling balls towards its middle. Nothing to bump into. */
   z.object({

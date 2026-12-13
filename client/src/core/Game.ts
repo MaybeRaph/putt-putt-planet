@@ -138,7 +138,10 @@ export class Game {
       const omen = (OMEN_IDS as readonly string[]).includes(q.get('omen') ?? '')
         ? (q.get('omen') as OmenId)
         : null;
-      const hole = stageHole(m.seed, i, m.makeSpec(i, omen, null, Number(q.get('variant') ?? 0)));
+      const spec = m.makeSpec(i, omen, null, Number(q.get('variant') ?? 0));
+      // &piece=volcano shows a set piece, &depth=9 sets how hard it is.
+      if (q.get('depth')) spec.depth = Number(q.get('depth'));
+      const hole = stageHole(m.seed, i, spec, undefined, q.get('piece') ?? undefined);
       this.startLocal({ ...hopperCourse(m.seed, [hole]), id: 'hopper-preview' }, 'solo');
     } else this.goMenu();
     // Invite links: ?join=ABC123

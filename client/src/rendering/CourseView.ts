@@ -7,6 +7,7 @@ import {
   PHYSICS,
   caseOfItem,
   computeBounds,
+  greenHeights,
   dirVec,
   kinematicParts,
   obstaclePose,
@@ -17,13 +18,13 @@ import {
   funnelGridIndex,
   funnelHeightAt,
   solidRibbon,
-  windmillVisual,
   type Collectible,
   type Hole,
   type Obstacle,
   type Solid,
   type Theme,
   type Tunnel,
+  type Vec3,
   type Zone,
 } from '@ppp/shared';
 import { canvasTexture, checkerMaterial, darken, mottleTexture, toon, woodTexture } from './materials';
@@ -34,6 +35,7 @@ import { buildDecor } from './decor';
 import { setSceneryFade } from './fade';
 import { buildWater } from './water';
 import { buildMagnet, buildPendulum, buildRoller, type Machine } from './machines';
+import { buildCave, buildLandmark, buildPipe, buildWindmill } from './landmarks';
 import { FLAG_H, FLAG_W, cropToCloth, paintFlagCloth, paintFlagPole, printBothSides } from './flagArt';
 import { Footprint } from './footprint';
 import { Landscape } from './Landscape';
@@ -103,7 +105,7 @@ export class CourseView {
     for (const o of hole.obstacles) all.push(...obstacleSolids(o));
     const b = computeBounds(all);
     this.bounds = { min: new THREE.Vector3(...b.min), max: new THREE.Vector3(...b.max) };
-    const floorTops = hole.solids.filter((s) => s.role === 'floor').map((s) => computeBounds([s]).max[1]);
+    const floorTops = greenHeights(hole.solids);
     // Ground sits just under the lowest green so courses look built into the landscape
     // (raised sections become terraces). In space the course floats high above a moon surface.
     this.groundY = Math.min(...floorTops) - (theme.decorKit === 'space' ? 9 : 0.32);
@@ -114,7 +116,8 @@ export class CourseView {
     this.root.add(posts.group);
     for (const o of hole.obstacles) this.addObstacle(o);
     for (const z of hole.zones) this.addZone(z);
-    this.courseCover = new Footprint(all, [], b.min, b.max);
+    const models = this.groundCover(this.groundY + 1);
+    this.courseCover = new Footprint(all, [], b.min, b.max, models);
     this.addWater();
     for (const t of hole.tunnels ?? []) this.addTunnel(t);
     for (const c of hole.collectibles) this.addItem(c, opts.ownedItems?.has(c.id) ?? false);
@@ -123,7 +126,7 @@ export class CourseView {
 
     // Exact footprint of the course (floors, rails, blocks, ponds): grass and scenery grow right
     // up to it, but never through it.
-    const foot = new Footprint(all, hole.zones, b.min, b.max);
+    const foot = new Footprint(all, hole.zones, b.min, b.max, models);
     const solidFoot = this.courseCover;
     // Keep the camera's usual spot behind the tee clear of trees.
     const t0 = hole.tee,
@@ -174,6 +177,33 @@ export class CourseView {
     const onCourse = (x: number, z: number, margin: number) => solidFoot.near(x, z, margin);
     this.scenery = { nearCourse, keepOut, onCourse, distance: (x, z) => foot.distance(x, z) };
     this.buildScenery(opts.decorDensity ?? 1, opts.grass ?? 40000);
+  }
+
+  /**
+   * The ground under everything built so far that comes lower than `below`: castle towers,
+   * volcano crags, a waterfall's trough and other models reach past the solids, and grass, trees
+   * and ponds must not grow through them.
+   */
+  private groundCover(below: number): [number, number][][] {
+    const out: [number, number][][] = [];
+    const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.root.updateMatrixWorld(true);
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      // (Glows and haze take up no ground.)
+      if (mats.every((m) => m.transparent && m.opacity < 0.5)) return;
+      const pos = mesh.geometry.getAttribute('position');
+      const index = mesh.geometry.getIndex();
+      const n = index ? index.count : pos.count;
+      for (let i = 0; i + 2 < n; i += 3) {
+        for (let k = 0; k < 3; k++)
+          v[k].fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld);
+        if (Math.min(v[0].y, v[1].y, v[2].y) < below) out.push(v.map((p) => [p.x, p.z] as [number, number]));
+      }
+    });
+    return out;
   }
 
   /** Footprint tests the scenery is placed with (kept so it can be rebuilt). */
@@ -310,10 +340,14 @@ export class CourseView {
       Object.assign(toon(darken(this.theme.ground, 0.62)).clone(), { side: THREE.DoubleSide }),
     );
     const sideMat = this.ribbonSideMat;
-    const mesh = new THREE.Mesh(geo, [this.floorTopMaterial(s), sideMat]);
+    // Painted ribbons (a volcano's flanks) keep their colour over the checker.
+    const mesh = new THREE.Mesh(geo, [s.color ? toon(s.color) : this.floorTopMaterial(s), sideMat]);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     this.root.add(mesh);
+    // A bridge (green with nothing under it, well off the ground) turns see-through when the ball
+    // rolls beneath it.
+    if (s.skirt === false && Math.min(...left.map((p) => p[1])) - this.groundY > 0.9) this.occluders.push(mesh);
     if (s.skirt === false || this.theme.decorKit === 'space') return;
     // Earth curtains under both edges so a slide reads as a bank, not a floating plank.
     const cpos: number[] = [];
@@ -340,6 +374,18 @@ export class CourseView {
     this.root.add(curtain);
   }
 
+  private railIndex = 0;
+
+  /**
+   * Rails that overlap (a curve's joints, a block against a rail) would share faces and flicker,
+   * so each is drawn a few millimetres bigger than its neighbours. Physics is unchanged.
+   */
+  private railSize(size: Solid['size']): [number, number, number] {
+    const grow = 0.004 * (1 + (this.railIndex++ % 3));
+    const alongX = size[0] >= size[2];
+    return [size[0] + (alongX ? 0 : grow), size[1] + grow, size[2] + (alongX ? grow : 0)];
+  }
+
   /**
    * @param separate keep a floor as its own mesh instead of merging it into the static batch.
    *   Obstacle tracks (the loop-the-loop) are added after the batch is flushed, and they stand
@@ -362,8 +408,9 @@ export class CourseView {
     const t = this.theme;
     if (s.role === 'floor') {
       // Floors never move or fade: they are baked into a few merged meshes (one per material).
+      // (Painted pieces such as planks sit a hair proud, so they never flicker into the green.)
       const m = new THREE.Matrix4().compose(
-        new THREE.Vector3(...s.center),
+        new THREE.Vector3(s.center[0], s.center[1] + (s.color ? 0.003 : 0), s.center[2]),
         new THREE.Quaternion().setFromEuler(new THREE.Euler(s.rot[0], s.rot[1], s.rot[2])),
         new THREE.Vector3(1, 1, 1),
       );
@@ -411,7 +458,7 @@ export class CourseView {
     } else if (s.role === 'wall') {
       // Plain rails get the planet's dressing (cap and all); painted ones stay as authored.
       const dressed = !s.color && s.shape === 'box';
-      const geo = dressed ? this.own(railGeometry(s.size, true)) : this.solidGeometry(s, true);
+      const geo = dressed ? this.own(railGeometry(this.railSize(s.size), true)) : this.solidGeometry(s, true);
       mesh = new THREE.Mesh(geo, s.color ? toon(s.color) : dressed ? this.railMat() : this.woodMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -638,6 +685,11 @@ export class CourseView {
         color: darken(this.theme.ground, 0.7),
         map: mottleTexture(),
         roughness: 0.95,
+        // Banks only fill in under the course: wherever one lies flat against a floor, rail or
+        // block, the other surface wins instead of the two flickering.
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 4,
       }),
     );
     return this.skirtMat;
@@ -1027,6 +1079,11 @@ export class CourseView {
     const own = <T extends { dispose(): void }>(x: T): T => this.own(x);
     if (o.type === 'pendulum') return this.addMachine(o, buildPendulum(o, this.theme, own));
     if (o.type === 'roller') return this.addMachine(o, buildRoller(o, this.theme, own));
+    if (o.type === 'landmark') {
+      const m = buildLandmark(o, this.theme, own, this.hole.cupScale);
+      for (const part of m.tall) part.traverse((x) => (x as THREE.Mesh).isMesh && this.occluders.push(x));
+      return this.addMachine(o, m);
+    }
     if (o.type === 'magnet') {
       const onGreen = (x: number, z: number): boolean =>
         this.hole.solids.some(
@@ -1036,6 +1093,12 @@ export class CourseView {
             inYawBox([x, s.center[1], z], s.center, s.size, s.rot[1]),
         );
       return this.addMachine(o, buildMagnet(o, this.theme, own, onGreen));
+    }
+    if (o.type === 'windmill') {
+      const m = buildWindmill(o, this.theme.decorKit, own);
+      this.movers.push({ o, obj: m.sails });
+      this.root.add(m.sails);
+      return this.addMachine(o, m);
     }
     // Static parts are rendered like solids.
     for (const s of obstacleSolids(o)) {
@@ -1074,14 +1137,6 @@ export class CourseView {
         g.add(m);
         this.colliders.push(m);
       }
-      if (o.type === 'windmill') {
-        const hub = new THREE.Mesh(
-          this.own(new THREE.CylinderGeometry(0.16, 0.16, 0.16, 12)),
-          toon('#5d4037'),
-        );
-        hub.rotation.z = Math.PI / 2;
-        g.add(hub);
-      }
       if (o.type === 'mover' && o.role === 'floor') {
         // Checker top so platforms read as walkable.
         const top = new THREE.Mesh(
@@ -1096,31 +1151,6 @@ export class CourseView {
       this.movers.push({ o, obj: g });
     }
     switch (o.type) {
-      case 'windmill': {
-        const { depth, height } = windmillVisual(o);
-        const roof = new THREE.Mesh(
-          this.own(new THREE.ConeGeometry(o.baseWidth * 0.62, 1.2, 4)),
-          toon('#6d4c41'),
-        );
-        roof.position.set(o.pos[0], o.pos[1] + height + 0.6, o.pos[2]);
-        roof.rotation.y = -o.rotY + Math.PI / 4;
-        roof.castShadow = true;
-        this.root.add(roof);
-        // door frame trim
-        const d = dirVec(o.rotY);
-        const trim = new THREE.Mesh(
-          this.own(new THREE.TorusGeometry(o.tunnelWidth / 2, 0.05, 6, 16, Math.PI)),
-          toon('#fff3e0'),
-        );
-        trim.position.set(
-          o.pos[0] - d[0] * (depth / 2 + 0.01),
-          o.pos[1] + 0.62 - o.tunnelWidth / 2 + 0.02,
-          o.pos[2] - d[2] * (depth / 2 + 0.01),
-        );
-        trim.rotation.y = -o.rotY + Math.PI / 2;
-        this.root.add(trim);
-        break;
-      }
       case 'bumper': {
         const g = new THREE.Group();
         g.position.set(...o.pos);
@@ -1151,6 +1181,29 @@ export class CourseView {
         break;
       }
       case 'teleporter': {
+        if (o.look === 'pipe') {
+          const index = this.hole.obstacles.filter((x) => x.type === 'teleporter').indexOf(o);
+          const pipe = buildPipe(o, index, own);
+          this.root.add(pipe);
+          // (The glass itself never blocks the view: the ball is meant to be seen inside it.)
+          pipe.traverse((x) => {
+            const m = x as THREE.Mesh;
+            if (m.isMesh && !(m.material as THREE.Material).transparent) this.occluders.push(m);
+          });
+          break;
+        }
+        if (o.look === 'cave') {
+          // Half toward the player, half in toward the green: its arch stays off the rail beside it.
+          const aim = (p: Vec3) => {
+            const dx = p[0] - o.a[0],
+              dz = p[2] - o.a[2],
+              l = Math.hypot(dx, dz) || 1;
+            return [dx / l, dz / l];
+          };
+          const [t, c] = [aim(this.hole.tee), aim(this.hole.cup)];
+          this.root.add(buildCave(o, this.theme.decorKit, own, [o.a[0] + t[0] + c[0], o.a[1], o.a[2] + t[1] + c[1]]));
+          break;
+        }
         // A gold entry pad is the jackpot kind: it warps a slow ball to the green.
         for (const [p, col] of [
           [o.a, o.maxSpeed !== undefined ? '#ffb300' : '#7c4dff'],

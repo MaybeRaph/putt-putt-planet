@@ -46,7 +46,42 @@ export function ribbonEdges(
     left.push([p[0] - tz * k, p[1], p[2] + tx * k]);
     right.push([p[0] + tz * k, p[1], p[2] - tx * k]);
   }
-  return { left, right };
+  return { left: unloop(left), right: unloop(right) };
+}
+
+/** Where two segments cross seen from above, as fractions along each, or null. */
+export function crossingXZ(a: Vec3, b: Vec3, c: Vec3, d: Vec3): { t: number; u: number; x: Vec3 } | null {
+  const rx = b[0] - a[0],
+    rz = b[2] - a[2],
+    sx = d[0] - c[0],
+    sz = d[2] - c[2];
+  const k = rx * sz - rz * sx;
+  if (Math.abs(k) < 1e-9) return null;
+  const t = ((c[0] - a[0]) * sz - (c[2] - a[2]) * sx) / k,
+    u = ((c[0] - a[0]) * rz - (c[2] - a[2]) * rx) / k;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+  const y = (a[1] + (b[1] - a[1]) * t + c[1] + (d[1] - c[1]) * u) / 2;
+  return { t, u, x: [a[0] + rx * t, y, a[2] + rz * t] };
+}
+
+/**
+ * Cuts the little loops out of an edge line. Where a lane bends tighter than half its width the
+ * inner edge runs past itself and back, which lays floor over floor and crosses the rails. The
+ * points inside each loop are gathered at the crossing (the count stays the same, so the two
+ * edges of a floor still pair up).
+ */
+export function unloop(edge: Vec3[]): Vec3[] {
+  const out = edge.map((p) => [...p] as Vec3);
+  for (let i = 0; i < out.length - 3; i++)
+    for (let j = Math.min(out.length - 2, i + 40); j >= i + 2; j--) {
+      const c = crossingXZ(out[i], out[i + 1], out[j], out[j + 1]);
+      // (A corkscrew passes over itself a turn later: that is a different height, not a loop.)
+      if (!c || Math.abs(out[i][1] - out[j + 1][1]) > 0.5) continue;
+      for (let k = i + 1; k <= j; k++) out[k] = [...c.x];
+      i = j;
+      break;
+    }
+  return out;
 }
 
 /** Edges of a ribbon solid: explicit edge lines when it has them, else its centreline widened. */
@@ -335,4 +370,63 @@ export function progressAlong(
     acc += segLen;
   }
   return { along: bestAlong, dist: best, total: acc };
+}
+
+/** A straight piece of rail, from one end to the other. */
+export interface Run {
+  a: Vec3;
+  b: Vec3;
+}
+
+/** The point `d` metres further along a run's line from `from` (negative: back). */
+function along(r: Run, from: number, d: number): Vec3 {
+  const l = Math.hypot(r.b[0] - r.a[0], r.b[2] - r.a[2]) || 1;
+  const t = from + d / l;
+  return [r.a[0] + (r.b[0] - r.a[0]) * t, r.a[1] + (r.b[1] - r.a[1]) * t, r.a[2] + (r.b[2] - r.a[2]) * t];
+}
+
+/**
+ * Tidies the rails along one edge, in order: where two run on past each other and make an X, both
+ * are cut back to the crossing and whatever looped between them is dropped. (Neighbours at an
+ * ordinary mitre overlap by half a rail and are left alone.)
+ */
+export function unloopRuns<T extends Run>(runs: T[]): T[] {
+  const out = runs.map((r) => ({ ...r }));
+  for (let i = 0; i < out.length - 1; i++)
+    for (let j = Math.min(out.length - 1, i + 30); j > i; j--) {
+      const p = out[i],
+        q = out[j];
+      const c = crossingXZ(p.a, p.b, q.a, q.b);
+      if (!c || Math.abs(p.a[1] - q.b[1]) > 0.5) continue;
+      const past = (1 - c.t) * Math.hypot(p.b[0] - p.a[0], p.b[2] - p.a[2]);
+      const before = c.u * Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]);
+      if (past < 0.16 || before < 0.16) continue;
+      p.b = along(p, c.t, 0.08);
+      q.a = along(q, c.u, -0.08);
+      out.splice(i + 1, j - i - 1);
+      break;
+    }
+  return out;
+}
+
+/** Cuts off rail ends that poke a little way through another rail (where one lane leaves another). */
+export function trimStubs<T extends Run>(runs: T[]): T[] {
+  const out = runs.map((r) => ({ ...r }));
+  for (let i = 0; i < out.length; i++)
+    for (let j = 0; j < out.length; j++) {
+      if (i === j) continue;
+      const p = out[i],
+        q = out[j];
+      const c = crossingXZ(p.a, p.b, q.a, q.b);
+      if (!c || Math.abs(c.x[1] - (p.a[1] + (p.b[1] - p.a[1]) * c.t)) > 0.2) continue;
+      const lp = Math.hypot(p.b[0] - p.a[0], p.b[2] - p.a[2]),
+        lq = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]);
+      const sin = Math.abs((p.b[0] - p.a[0]) * (q.b[2] - q.a[2]) - (p.b[2] - p.a[2]) * (q.b[0] - q.a[0])) / (lp * lq || 1);
+      if (sin < 0.35) continue;
+      const head = c.t * lp,
+        tail = (1 - c.t) * lp;
+      if (tail > 0.16 && tail <= 0.45 && tail < head) p.b = along(p, c.t, 0.08);
+      else if (head > 0.16 && head <= 0.45 && head < tail) p.a = along(p, c.t, -0.08);
+    }
+  return out;
 }

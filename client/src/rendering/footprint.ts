@@ -18,15 +18,25 @@ export class Footprint {
   private readonly dist: Float32Array;
   private static readonly FAR = 99;
 
-  constructor(solids: Solid[], zones: Zone[], min: Vec3, max: Vec3) {
+  /** `models` are extra ground shapes: what the big models cover beyond the solids themselves. */
+  constructor(solids: Solid[], zones: Zone[], min: Vec3, max: Vec3, models: P2[][] = []) {
     const pad = 3;
-    this.x0 = min[0] - pad;
-    this.z0 = min[2] - pad;
-    this.nx = Math.max(1, Math.ceil((max[0] - min[0] + 2 * pad) / this.cell));
-    this.nz = Math.max(1, Math.ceil((max[2] - min[2] + 2 * pad) / this.cell));
+    let [lx, lz, hx, hz] = [min[0], min[2], max[0], max[2]];
+    for (const poly of models)
+      for (const [x, z] of poly) {
+        lx = Math.min(lx, x);
+        lz = Math.min(lz, z);
+        hx = Math.max(hx, x);
+        hz = Math.max(hz, z);
+      }
+    this.x0 = lx - pad;
+    this.z0 = lz - pad;
+    this.nx = Math.max(1, Math.ceil((hx - lx + 2 * pad) / this.cell));
+    this.nz = Math.max(1, Math.ceil((hz - lz + 2 * pad) / this.cell));
     const covered = new Uint8Array(this.nx * this.nz);
     for (const s of solids) for (const poly of solidPolys(s)) this.fill(covered, poly);
     for (const z of zones) if (z.kind === 'water') this.fill(covered, rectPoly(z.center, z.size[0], z.size[2], z.rotY));
+    for (const poly of models) this.fill(covered, poly);
     this.dist = this.distanceField(covered);
   }
 

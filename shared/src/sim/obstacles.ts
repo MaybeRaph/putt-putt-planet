@@ -138,6 +138,7 @@ export function obstacleSolids(o: Obstacle): Solid[] {
     case 'teleporter':
     case 'roller':
     case 'magnet':
+    case 'landmark':
       return [];
   }
 }
@@ -268,7 +269,10 @@ export function obstaclePose(o: Obstacle, t: number): Pose {
     }
     case 'spinner': {
       const p = add(o.pos, [0, o.height / 2 + 0.01, 0]);
-      return { p, q: quatAxisAngle(0, 1, 0, o.phase + o.speed * t) };
+      const yaw = o.swing
+        ? (o.facing ?? 0) + o.swing * Math.sin((o.speed / o.swing) * t + o.phase)
+        : o.phase + o.speed * t;
+      return { p, q: quatAxisAngle(0, 1, 0, yaw) };
     }
     case 'mover': {
       const k = (1 - Math.cos((Math.PI * 2 * t) / o.period + o.phase)) / 2;
