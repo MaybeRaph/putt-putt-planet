@@ -35,7 +35,7 @@
 | v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ released ([v1.13.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.13.0)) |
 | v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | ✅ released ([v1.14.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.14.0)) |
 | v1.15.0 grass on the greens with ball tracks, modelled cup, new bunkers, caramel and ice, hole-number flag, new coins and gems, dimpled ball, far tree shadows, shader warm-up, VSync setting | ✅ released ([v1.15.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.0)) |
-| v1.15.1 fix: one-frame dark flicker whenever the far shadows were rebaked | 🚧 releasing |
+| v1.15.1 fix: one-frame dark flicker whenever the far shadows were rebaked | ✅ released ([v1.15.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.1)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -409,7 +409,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   72 at 144), for even frame pacing when the GPU can't keep up (`pacing.ts`).
 - No protocol, course or physics change.
 
-## v1.15.1 — the far-shadow flicker (releasing)
+## v1.15.1 — the far-shadow flicker (released)
 
 - Each far-shadow rebake (every 2° of sun movement) turned the far trees on as casters for one
   frame, and the near shadow map drew them too: that frame came out about 15% darker, a brief
