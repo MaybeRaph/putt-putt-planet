@@ -27,7 +27,8 @@ import {
 } from '@ppp/shared';
 import { canvasTexture, checkerMaterial, darken, mottleTexture, toon, woodTexture } from './materials';
 import { buildPosts, railGeometry, railMaterial } from './rails';
-import { turfClock, turfMaterial } from './turf';
+import { turfClock, turfCup, turfMaterial } from './turf';
+import { iceMaterial, sandMaterial, stickyMaterial } from './hazards';
 import { buildDecor } from './decor';
 import { setSceneryFade } from './fade';
 import { buildWater } from './water';
@@ -70,6 +71,9 @@ export class CourseView {
   private flag!: THREE.Group;
   private flagCloth!: THREE.Mesh;
   private flagLift = 0;
+  private readonly flagNumber: string | null;
+  /** The cloth's flat shape, which the waving starts from each frame. */
+  private clothRest!: Float32Array;
   private colliderDebug: THREE.Group | null = null;
   private landscape: Landscape | null = null;
   private skirtIndex = 0;
@@ -78,9 +82,18 @@ export class CourseView {
   constructor(
     readonly hole: Hole,
     readonly theme: Theme,
-    opts: { decorDensity?: number; ownedItems?: Set<string>; grass?: number; teeSign?: boolean; signAhead?: number[] } = {},
+    opts: {
+      decorDensity?: number;
+      ownedItems?: Set<string>;
+      grass?: number;
+      teeSign?: boolean;
+      signAhead?: number[];
+      /** The number printed on the flag (a star when not given). */
+      flagNumber?: string;
+    } = {},
   ) {
     this.root.name = `hole:${hole.id}`;
+    this.flagNumber = opts.flagNumber ?? null;
     const all: Solid[] = [...hole.solids];
     for (const o of hole.obstacles) all.push(...obstacleSolids(o));
     const b = computeBounds(all);
@@ -116,7 +129,13 @@ export class CourseView {
     const nearCourse = (x: number, z: number, margin: number) => foot.near(x, z, margin);
     // In-world HUD: the tee sign and the windsock need clear ground and a clear view.
     const spot = opts.teeSign
-      ? signSpot(t0, t1, (x, z, m) => foot.near(x, z, m), hole.decor, opts.signAhead && { ahead: opts.signAhead })
+      ? signSpot(
+          t0,
+          t1,
+          (x, z, m) => foot.near(x, z, m),
+          hole.decor,
+          opts.signAhead && { ahead: opts.signAhead },
+        )
       : null;
     if (spot) {
       this.sign = new TeeSign(spot, t0[1], this.groundY);
@@ -422,7 +441,11 @@ export class CourseView {
         dz = p[2] - s.center[2];
       const rho = Math.hypot(dx, dz);
       const slope = rho > 1e-6 && rho < a ? ((h * Math.PI) / (2 * a)) * Math.sin((Math.PI * rho) / a) : 0;
-      const n = new THREE.Vector3(rho > 1e-6 ? (slope * dx) / rho : 0, 1, rho > 1e-6 ? (slope * dz) / rho : 0).normalize();
+      const n = new THREE.Vector3(
+        rho > 1e-6 ? (slope * dx) / rho : 0,
+        1,
+        rho > 1e-6 ? (slope * dz) / rho : 0,
+      ).normalize();
       nrm.set([n.x, n.y, n.z], i * 3);
     });
     const geo = this.own(new THREE.BufferGeometry());
@@ -480,7 +503,9 @@ export class CourseView {
         dz = pos[i * 3 + 2] - s.center[2];
       const rho = Math.hypot(dx, dz);
       const e = 0.01;
-      const slope = (funnelHeightAt(s.size, Math.min(R, rho + e)) - funnelHeightAt(s.size, Math.max(0, rho - e))) / (2 * e);
+      const slope =
+        (funnelHeightAt(s.size, Math.min(R, rho + e)) - funnelHeightAt(s.size, Math.max(0, rho - e))) /
+        (2 * e);
       const v = new THREE.Vector3((-slope * dx) / (rho || 1), 1, (-slope * dz) / (rho || 1)).normalize();
       nrm.setXYZ(i, v.x, v.y, v.z);
     }
@@ -613,43 +638,6 @@ export class CourseView {
     return this.skirtMat;
   }
 
-  /**
-   * Ice: a mid-blue, semi-glossy surface. Kept well below pure white so that a whole frozen green
-   * (Slick Greens) under a strong sun doesn't blow out or bloom on high quality.
-   */
-  private iceMaterial(rx: number, ry: number, overlay = false, base = '#9ccbe3'): THREE.MeshStandardMaterial {
-    const tex = this.own(
-      canvasTexture(256, (c, s) => {
-        c.fillStyle = base;
-        c.fillRect(0, 0, s, s);
-        c.strokeStyle = 'rgba(235,248,255,0.55)';
-        c.lineWidth = 2;
-        for (let i = 0; i < 14; i++) {
-          c.beginPath();
-          const x = Math.random() * s,
-            y = Math.random() * s;
-          c.moveTo(x, y);
-          c.lineTo(x + 40 + Math.random() * 40, y + 10 + Math.random() * 20);
-          c.stroke();
-        }
-      }),
-    );
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(Math.max(1, rx), Math.max(1, ry));
-    return this.own(
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        color: 0xd8e6ee,
-        roughness: 0.42,
-        metalness: 0,
-        envMapIntensity: 0.6,
-        ...(overlay
-          ? { transparent: true, opacity: 0.94, polygonOffset: true, polygonOffsetFactor: -2 }
-          : {}),
-      }),
-    );
-  }
-
   /** The way the hole sets off, snapped to 45 degrees: the turf is mown across it. */
   private playAxis(): number {
     const [t0, t1] = [this.hole.tee, this.hole.path[1] ?? this.hole.cup];
@@ -658,12 +646,14 @@ export class CourseView {
   }
 
   private readonly iceMats = new Map<string, THREE.Material>();
+  private sandFloor: THREE.Material | null = null;
+  private stickyFloor: THREE.Material | null = null;
   private ribbonSideMat: THREE.Material | null = null;
   private floorTopMaterial(s: Solid): THREE.Material {
     const t = this.theme;
     switch (s.surface) {
       case 'sand':
-        return toon('#ecd9a0');
+        return (this.sandFloor ??= this.own(sandMaterial(t.decorKit, null)));
       case 'ice':
       case 'slick':
       case 'frost':
@@ -679,12 +669,15 @@ export class CourseView {
               : key === 'frost'
                 ? '#c4dce6'
                 : `#${new THREE.Color(t.floorA).lerp(new THREE.Color('#d6e8ee'), 0.62).getHexString()}`;
-          this.iceMats.set(key, (m = this.iceMaterial(1, 1, false, base)));
+          this.iceMats.set(
+            key,
+            (m = this.own(iceMaterial(null, base, key === 'ice' ? 0.12 : key === 'frost' ? 0.55 : 0.4))),
+          );
         }
         return m;
       }
       case 'sticky':
-        return toon('#f28dc0');
+        return (this.stickyFloor ??= this.own(stickyMaterial(t.decorKit, null)));
       case 'rubber':
         return toon('#ff6f91');
       default: // grass, candy, metal: themed checker
@@ -867,49 +860,17 @@ export class CourseView {
       return g;
     };
     switch (z.kind) {
-      case 'sand': {
-        const tex = this.own(
-          canvasTexture(128, (c, s) => {
-            c.fillStyle = '#efd9a2';
-            c.fillRect(0, 0, s, s);
-            for (let i = 0; i < 900; i++) {
-              c.fillStyle = Math.random() < 0.5 ? '#e2c787' : '#f7e7bf';
-              c.fillRect(Math.random() * s, Math.random() * s, 2, 2);
-            }
-          }),
-        );
-        tex.repeat.set(z.size[0] / 2, z.size[2] / 2);
-        mkPlane(
-          this.own(new THREE.MeshToonMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2 })),
-          floorY + 0.003,
-        );
+      case 'sand':
+        mkPlane(this.own(sandMaterial(this.theme.decorKit, [z.size[0], z.size[2]])), floorY + 0.003);
         break;
-      }
       case 'ice': {
-        const mat = this.iceMaterial(z.size[0] / 3, z.size[2] / 3, true);
+        const mat = this.own(iceMaterial([z.size[0], z.size[2]], '#9ccbe3', 0.12));
         mkPlane(mat, floorY + 0.003);
         break;
       }
-      case 'sticky': {
-        const tex = this.own(
-          canvasTexture(128, (c, s) => {
-            c.fillStyle = '#f48fb1';
-            c.fillRect(0, 0, s, s);
-            for (let i = 0; i < 18; i++) {
-              c.fillStyle = 'rgba(255,255,255,0.35)';
-              c.beginPath();
-              c.arc(Math.random() * s, Math.random() * s, 4 + Math.random() * 10, 0, 7);
-              c.fill();
-            }
-          }),
-        );
-        tex.repeat.set(z.size[0] / 2, z.size[2] / 2);
-        mkPlane(
-          this.own(new THREE.MeshToonMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2 })),
-          floorY + 0.003,
-        );
+      case 'sticky':
+        mkPlane(this.own(stickyMaterial(this.theme.decorKit, [z.size[0], z.size[2]])), floorY + 0.003);
         break;
-      }
       case 'spring': {
         // Launch pad: a round striped pad on a squat coil.
         const r = Math.min(z.size[0], z.size[2]) / 2 - 0.02;
@@ -1206,28 +1167,166 @@ export class CourseView {
   // Items, cup, tee, ground
   // ------------------------------------------------------------------------------------------
 
+  private coinParts: {
+    body: THREE.BufferGeometry;
+    mark: THREE.BufferGeometry;
+    gold: THREE.Material;
+    face: THREE.Material;
+  } | null = null;
+
+  /**
+   * A chunky toy coin: thick, with a rounded rolled rim standing proud of a dished face, and the
+   * game's own mark (a flag on its pin) raised on both sides. Polished gold that catches the sun.
+   */
+  private coinModel(): THREE.Object3D {
+    if (!this.coinParts) {
+      const R = 0.19,
+        T = 0.035;
+      // Half profile (front face to rim); mirrored for the back.
+      const half: [number, number][] = [
+        [0, T * 0.55],
+        [R * 0.7, T * 0.62],
+        [R * 0.76, T * 0.9],
+        [R * 0.84, T * 1.18],
+        [R * 0.93, T * 1.15],
+        [R * 0.99, T * 0.85],
+        [R, T * 0.35],
+      ];
+      const prof = [
+        ...half,
+        ...half
+          .slice()
+          .reverse()
+          .map(([r, y]) => [r, -y] as [number, number]),
+      ];
+      const body = this.own(
+        // Lathe profiles run bottom to top, or the faces turn inside out.
+        new THREE.LatheGeometry(
+          prof.reverse().map(([r, y]) => new THREE.Vector2(r, y)),
+          40,
+        ),
+      );
+      const flag = new THREE.Shape();
+      flag.moveTo(-0.055, -0.085);
+      flag.lineTo(-0.03, -0.085);
+      flag.lineTo(-0.03, 0.02);
+      flag.lineTo(0.075, 0.048);
+      flag.lineTo(-0.03, 0.09);
+      flag.lineTo(-0.055, 0.09);
+      flag.closePath();
+      const mark = this.own(
+        new THREE.ExtrudeGeometry(flag, {
+          depth: 0.012,
+          bevelEnabled: true,
+          bevelThickness: 0.006,
+          bevelSize: 0.006,
+          bevelSegments: 2,
+        }),
+      );
+      mark.translate(0, 0, T * 0.55 - 0.004);
+      this.coinParts = {
+        body,
+        mark,
+        gold: this.own(
+          new THREE.MeshStandardMaterial({
+            color: '#ffc531',
+            metalness: 0.85,
+            roughness: 0.24,
+            emissive: '#7a4a00',
+            emissiveIntensity: 0.45,
+          }),
+        ),
+        face: this.own(
+          new THREE.MeshStandardMaterial({
+            color: '#fff0a6',
+            metalness: 0.7,
+            roughness: 0.18,
+            emissive: '#8a6200',
+            emissiveIntensity: 0.5,
+          }),
+        ),
+      };
+    }
+    const p = this.coinParts;
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(p.body, p.gold);
+    body.rotation.x = Math.PI / 2;
+    const front = new THREE.Mesh(p.mark, p.face);
+    const back = new THREE.Mesh(p.mark, p.face);
+    back.rotation.y = Math.PI;
+    g.add(body, front, back);
+    return g;
+  }
+
+  private gemParts = new Map<
+    number,
+    { geo: THREE.BufferGeometry; outer: THREE.Material; core: THREE.Material }
+  >();
+
+  /**
+   * A cut gem: a flat table on top, a short crown of facets, a girdle and a long pointed pavilion,
+   * flat-shaded so every facet flashes as it turns, with a glowing core showing through.
+   */
+  private gemModel(ghost: number): THREE.Object3D {
+    let p = this.gemParts.get(ghost);
+    if (!p) {
+      const prof: [number, number][] = [
+        [0, 0.13],
+        [0.12, 0.13],
+        [0.2, 0.06],
+        [0.215, 0.03],
+        [0.215, 0.0],
+        [0.12, -0.13],
+        [0, -0.27],
+      ];
+      const geo = this.own(
+        new THREE.LatheGeometry(
+          prof.reverse().map(([r, y]) => new THREE.Vector2(r, y)),
+          8,
+        ),
+      );
+      const fade = ghost < 1 ? { transparent: true, opacity: ghost } : {};
+      p = {
+        geo,
+        outer: this.own(
+          new THREE.MeshPhysicalMaterial({
+            color: '#0fc4b6',
+            metalness: 0.1,
+            roughness: 0.06,
+            clearcoat: 1,
+            clearcoatRoughness: 0.02,
+            emissive: '#08867c',
+            emissiveIntensity: 0.55,
+            flatShading: true,
+            ...fade,
+          }),
+        ),
+        core: this.own(new THREE.MeshBasicMaterial({ color: '#b9fff7', ...fade })),
+      };
+      this.gemParts.set(ghost, p);
+    }
+    const g = new THREE.Group();
+    const outer = new THREE.Mesh(p.geo, p.outer);
+    const core = new THREE.Mesh(p.geo, p.core);
+    core.scale.setScalar(0.42);
+    core.position.y = 0.01;
+    // The core only shows through the ghost of an owned gem; on a solid one it adds a bright
+    // sparkle at the table when seen from above.
+    g.add(outer, core);
+    g.scale.setScalar(1.05);
+    return g;
+  }
+
   private addItem(c: Collectible, alreadyOwned: boolean): void {
     let obj: THREE.Object3D;
     const ghost = alreadyOwned ? 0.45 : 1;
     switch (c.kind) {
-      case 'coin': {
-        const m = new THREE.Mesh(
-          this.own(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20)),
-          toon('#ffd23f', { emissive: 0.35 }),
-        );
-        m.rotation.x = Math.PI / 2;
-        obj = new THREE.Group();
-        obj.add(m);
+      case 'coin':
+        obj = this.coinModel();
         break;
-      }
-      case 'gem': {
-        obj = new THREE.Mesh(
-          this.own(new THREE.OctahedronGeometry(0.22, 0)),
-          toon('#2ee6d6', { emissive: 0.5, transparent: ghost }),
-        );
-        obj.scale.y = 1.4;
+      case 'gem':
+        obj = this.gemModel(ghost);
         break;
-      }
       case 'golden': {
         obj = new THREE.Group();
         const s = new THREE.Mesh(
@@ -1262,8 +1361,14 @@ export class CourseView {
           this.own(new RoundedBoxGeometry(0.5, 0.34, 0.2, 3, 0.06)),
           toon(def.color, { emissive: 0.25 }),
         );
-        const band = new THREE.Mesh(this.own(new THREE.BoxGeometry(0.52, 0.05, 0.22)), toon('#ffc94d', { emissive: 0.4, metalness: 0.6 }));
-        const latchL = new THREE.Mesh(this.own(new THREE.BoxGeometry(0.06, 0.08, 0.23)), toon('#ffe08a', { emissive: 0.5 }));
+        const band = new THREE.Mesh(
+          this.own(new THREE.BoxGeometry(0.52, 0.05, 0.22)),
+          toon('#ffc94d', { emissive: 0.4, metalness: 0.6 }),
+        );
+        const latchL = new THREE.Mesh(
+          this.own(new THREE.BoxGeometry(0.06, 0.08, 0.23)),
+          toon('#ffe08a', { emissive: 0.5 }),
+        );
         const latchR = latchL.clone();
         latchL.position.set(-0.13, 0.11, 0);
         latchR.position.set(0.13, 0.11, 0);
@@ -1302,67 +1407,228 @@ export class CourseView {
     this.items.set(c.id, { c, obj, base: new THREE.Vector3(...c.pos), taken: false, t: 0 });
   }
 
+  /** Depth of the cup (m): deep enough for a sunk ball to sit below the green. */
+  private static readonly CUP_DEPTH = 0.36;
+  private cupAt = new THREE.Vector4();
+
+  /**
+   * The cup, modelled: the green is cut away inside it (see turfCup) and a lathed liner sits in the
+   * hole, a white rolled lip at the top, a wall that darkens with depth, a flat bottom with a
+   * ferrule the flagstick stands in. A sunk ball drops visibly into it.
+   */
   private addCup(): void {
     const [x, y, z] = this.hole.cup;
     const r = PHYSICS.cupRadius * this.hole.cupScale;
-    const holeTex = this.own(
-      canvasTexture(64, (c, s) => {
-        const g = c.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
-        g.addColorStop(0, '#000000');
-        g.addColorStop(0.75, '#1b1b1b');
-        g.addColorStop(1, '#3a3a3a');
-        c.fillStyle = g;
-        c.fillRect(0, 0, s, s);
-      }),
-    );
-    const disc = new THREE.Mesh(
-      this.own(new THREE.CircleGeometry(r, 32)),
-      this.own(new THREE.MeshBasicMaterial({ map: holeTex, polygonOffset: true, polygonOffsetFactor: -4 })),
-    );
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.set(x, y + 0.004, z);
-    // The cup's lip and the flag ignore the scenery haze, so the goal can be found from the tee.
+    const D = CourseView.CUP_DEPTH;
+    // The cut is only in the turf; on any other floor a dark disc still marks the hole.
+    const plain = new Set(['grass', 'candy', 'metal', undefined]);
+    const onTurf = !this.hole.solids.some((s) => {
+      if (s.role !== 'floor' || plain.has(s.surface)) return false;
+      const bb = computeBounds([s]);
+      return (
+        x >= bb.min[0] && x <= bb.max[0] && z >= bb.min[2] && z <= bb.max[2] && Math.abs(bb.max[1] - y) < 0.1
+      );
+    });
+    // The lip and the flag ignore the scenery haze, so the goal can be found from the tee.
     // Not in real fog (the Fog Bank omen): there, barely seeing the cup is the point.
     const foggy = this.theme.fogFar < 40;
-    const rim = new THREE.Mesh(
-      this.own(new THREE.RingGeometry(r, r + 0.055, 32)),
-      this.own(new THREE.MeshBasicMaterial({ color: '#ffffff', fog: foggy, polygonOffset: true, polygonOffsetFactor: -4 })),
+    // Profile from the outer edge of the lip, over it, down the wall, across the floor.
+    const prof: [number, number][] = [
+      [r + 0.04, 0.002],
+      [r + 0.028, 0.011],
+      [r + 0.012, 0.014],
+      [r + 0.002, 0.006],
+      [r - 0.004, -0.012],
+      [r - 0.008, -0.045],
+      [r - 0.012, -D + 0.04],
+      [r - 0.024, -D + 0.008],
+      [r - 0.05, -D],
+      [0.05, -D],
+      [0.045, -D + 0.03],
+      [0.0, -D + 0.03],
+    ];
+    const geo = this.own(
+      new THREE.LatheGeometry(
+        prof.map(([a, b]) => new THREE.Vector2(a, b)),
+        40,
+      ),
     );
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.set(x, y + 0.005, z);
-    this.root.add(disc, rim);
-
-    this.flag = new THREE.Group();
-    this.flag.position.set(x, y, z);
-    const poleTex = this.own(
-      canvasTexture(16, (c, s) => {
-        for (let i = 0; i < 8; i++) {
-          c.fillStyle = i % 2 ? '#ffffff' : '#e53935';
-          c.fillRect(0, (i * s) / 8, s, s / 8);
-        }
-      }),
-    );
-    poleTex.repeat.set(1, 2);
-    const pole = new THREE.Mesh(
-      this.own(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 8)),
-      this.own(new THREE.MeshToonMaterial({ map: poleTex, fog: foggy })),
-    );
-    pole.position.y = 1.05;
-    pole.castShadow = true;
-    const clothGeo = this.own(new THREE.PlaneGeometry(0.7, 0.42, 8, 2));
-    clothGeo.translate(0.35, 0, 0);
-    this.flagCloth = new THREE.Mesh(
-      clothGeo,
+    // Shade by depth: bright plastic lip, then a wall that falls off into the dark like a real cup.
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const cols = new Float32Array(pos.count * 3);
+    const lip = new THREE.Color('#fbf8f0'),
+      wall = new THREE.Color('#9aa0a4'),
+      deep = new THREE.Color('#2b2e31');
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const py = pos.getY(i);
+      if (py > -0.02) c.copy(lip);
+      else c.lerpColors(wall, deep, Math.min(1, (-py - 0.02) / (D * 0.8)));
+      cols.set([c.r, c.g, c.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const liner = new THREE.Mesh(
+      geo,
       this.own(
-        new THREE.MeshToonMaterial({
-          color: '#ff3030',
-          emissive: '#a80c0c',
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.38,
+          metalness: 0.05,
           side: THREE.DoubleSide,
           fog: foggy,
         }),
       ),
     );
-    this.flagCloth.position.y = 1.85;
+    liner.position.set(x, y, z);
+    liner.receiveShadow = true;
+    this.root.add(liner);
+    if (onTurf) this.cupAt.set(x, y, z, r);
+    else {
+      const disc = new THREE.Mesh(
+        this.own(new THREE.CircleGeometry(r, 32)),
+        this.own(
+          new THREE.MeshBasicMaterial({ color: '#141414', polygonOffset: true, polygonOffsetFactor: -4 }),
+        ),
+      );
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(x, y + 0.004, z);
+      this.root.add(disc);
+    }
+    turfCup.value.copy(this.cupAt);
+
+    this.flag = new THREE.Group();
+    this.flag.position.set(x, y, z);
+    // The stick: glossy fibreglass in red and white bands, a touch thinner at the top.
+    const poleTex = this.own(
+      canvasTexture(64, (c, sz) => {
+        for (let i = 0; i < 8; i++) {
+          c.fillStyle = i % 2 ? '#fbfbf6' : '#e2262b';
+          c.fillRect(0, (i * sz) / 8, sz, sz / 8);
+        }
+      }),
+    );
+    poleTex.repeat.set(1, 2);
+    // The stick stands in the ferrule at the bottom of the cup.
+    const foot = -D + 0.03;
+    const poleLen = 2.12 - foot;
+    const pole = new THREE.Mesh(
+      this.own(new THREE.CylinderGeometry(0.022, 0.03, poleLen, 16)),
+      this.own(
+        new THREE.MeshPhysicalMaterial({
+          map: poleTex,
+          roughness: 0.32,
+          clearcoat: 0.8,
+          clearcoatRoughness: 0.15,
+          fog: foggy,
+        }),
+      ),
+    );
+    pole.position.y = foot + poleLen / 2;
+    pole.castShadow = true;
+
+    // The cloth: a 16 x 6 grid so it can ripple, with a sleeve sewn round the stick.
+    const W = 0.74,
+      H = 0.46;
+    const clothGeo = this.own(new THREE.PlaneGeometry(W, H, 16, 6));
+    clothGeo.translate(W / 2 + 0.02, 0, 0);
+    this.clothRest = Float32Array.from(clothGeo.attributes.position.array as Float32Array);
+    const clothTex = this.own(
+      canvasTexture(
+        256,
+        (c, sz) => {
+          const h = sz * (H / W);
+          const y0 = (sz - h) / 2;
+          // Red cloth, a little lighter at the fly end, with a woven grain.
+          const g = c.createLinearGradient(0, 0, sz, 0);
+          g.addColorStop(0, '#c9141c');
+          g.addColorStop(1, '#ff3b3b');
+          c.fillStyle = '#c9141c';
+          c.fillRect(0, 0, sz, sz);
+          c.fillStyle = g;
+          c.fillRect(0, y0, sz, h);
+          c.globalAlpha = 0.07;
+          c.fillStyle = '#000';
+          for (let i = 0; i < sz; i += 3) c.fillRect(i, y0, 1, h);
+          for (let j = 0; j < h; j += 3) c.fillRect(0, y0 + j, sz, 1);
+          c.globalAlpha = 1;
+          // The sleeve, and white piping along the other three edges.
+          c.fillStyle = '#f6f1e6';
+          c.fillRect(0, y0, sz * 0.07, h);
+          c.fillStyle = 'rgba(0,0,0,0.25)';
+          c.fillRect(sz * 0.07, y0, 2, h);
+          c.strokeStyle = '#fff6e8';
+          c.lineWidth = 5;
+          c.strokeRect(sz * 0.07 + 6, y0 + 6, sz * 0.93 - 12, h - 12);
+          // A white roundel with the hole's number (or a gold star), readable from the tee.
+          const cx = sz * 0.56,
+            cy = sz / 2,
+            r = h * 0.34;
+          c.fillStyle = '#fffaf0';
+          c.beginPath();
+          c.arc(cx, cy, r, 0, Math.PI * 2);
+          c.fill();
+          const num = this.flagNumber;
+          if (num) {
+            c.font = `${Math.round(r * (num.length > 1 ? 1.3 : 1.55))}px 'Lilita One', 'Baloo 2', sans-serif`;
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.lineJoin = 'round';
+            c.lineWidth = 6;
+            c.strokeStyle = '#7a0a0e';
+            c.fillStyle = '#d4161d';
+            c.strokeText(num, cx, cy + r * 0.06);
+            c.fillText(num, cx, cy + r * 0.06);
+          } else {
+            c.fillStyle = '#ffbf1f';
+            c.strokeStyle = '#b26b00';
+            c.lineWidth = 3;
+            c.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const a = -Math.PI / 2 + (k * Math.PI) / 5;
+              const rr = k % 2 ? r * 0.36 : r * 0.78;
+              c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+            }
+            c.closePath();
+            c.fill();
+            c.stroke();
+          }
+        },
+        true,
+      ),
+    );
+    clothTex.wrapS = clothTex.wrapT = THREE.ClampToEdgeWrapping;
+    // Only the middle band of the square image is the cloth.
+    {
+      const uv = clothGeo.attributes.uv as THREE.BufferAttribute;
+      const k = H / W;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 0.5 - k / 2 + uv.getY(i) * k);
+    }
+    this.flagCloth = new THREE.Mesh(
+      clothGeo,
+      this.own(
+        new THREE.MeshPhysicalMaterial({
+          map: clothTex,
+          roughness: 0.78,
+          sheen: 0.5,
+          sheenRoughness: 0.5,
+          sheenColor: new THREE.Color('#ffb0a0'),
+          emissive: '#ff2020',
+          emissiveIntensity: 0.12,
+          side: THREE.DoubleSide,
+          fog: foggy,
+        }),
+      ),
+    );
+    // Printed on both sides: seen from the back, the roundel reads the right way round too.
+    (this.flagCloth.material as THREE.Material).onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec2 flagUv = vMapUv;
+        if (!gl_FrontFacing && abs(flagUv.x - 0.56) < 0.2) flagUv.x = 1.12 - flagUv.x;
+        diffuseColor *= texture2D(map, flagUv);`,
+      );
+    };
+    this.flagCloth.position.y = 1.84;
     this.flagCloth.castShadow = true;
     // A far-off flag flies a little bigger, and in calm air it hangs broadside to the camera
     // (edge-on it vanished from the tee). In wind it points downwind, which is information.
@@ -1376,12 +1642,30 @@ export class CourseView {
       right.setFromMatrixColumn(camera.matrixWorld, 0);
       this.flagCloth.rotation.y = Math.atan2(-right.z, right.x);
     };
-    const knob = new THREE.Mesh(
-      this.own(new THREE.SphereGeometry(0.075, 12, 8)),
-      this.own(new THREE.MeshBasicMaterial({ color: '#ffd34a', fog: foggy })),
+    // The sleeve's clips, and a polished gold ball on top.
+    const gold = this.own(
+      new THREE.MeshStandardMaterial({
+        color: '#ffc531',
+        metalness: 0.85,
+        roughness: 0.22,
+        emissive: '#7a4a00',
+        emissiveIntensity: 0.5,
+        fog: foggy,
+      }),
     );
-    knob.position.y = 2.13;
-    this.flag.add(pole, this.flagCloth, knob);
+    const clipGeo = this.own(new THREE.TorusGeometry(0.034, 0.008, 6, 16));
+    for (const cy of [1.84 + H / 2 - 0.03, 1.84 - H / 2 + 0.03]) {
+      const clip = new THREE.Mesh(clipGeo, gold);
+      clip.rotation.x = Math.PI / 2;
+      clip.position.y = cy;
+      this.flag.add(clip);
+    }
+    const cap = new THREE.Mesh(this.own(new THREE.CylinderGeometry(0.03, 0.022, 0.05, 16)), gold);
+    cap.position.y = 2.14;
+    const knob = new THREE.Mesh(this.own(new THREE.SphereGeometry(0.07, 24, 16)), gold);
+    knob.position.y = 2.22;
+    knob.castShadow = true;
+    this.flag.add(pole, this.flagCloth, cap, knob);
     this.root.add(this.flag);
   }
 
@@ -1530,6 +1814,7 @@ export class CourseView {
   update(simTime: number, dt: number, balls: THREE.Vector3[]): void {
     this.clock += dt;
     turfClock.value = this.clock;
+    turfCup.value.copy(this.cupAt);
     this.landscape?.update(this.clock);
     for (const m of this.movers) {
       const p = obstaclePose(m.o, simTime);
@@ -1582,16 +1867,27 @@ export class CourseView {
       if (s.speed) s.obj.rotation.z += s.speed * dt;
       else s.obj.position.y = 0.45 + Math.sin(now * 3) * 0.06;
     }
-    // Flag: waves, and lifts when a ball approaches the cup.
+    // Flag: ripples from the stick out (more at the fly end, and faster in wind), droops a
+    // little in calm air, and lifts when a ball approaches the cup.
     const pos = this.flagCloth.geometry.attributes.position as THREE.BufferAttribute;
+    const rest = this.clothRest;
     const [wx, wz] = this.hole.wind ?? [0, 0];
     const blow = windStrength([wx, wz]);
     if (blow > 0) this.flagCloth.rotation.y = -Math.atan2(wz, wx);
+    const speed = 4 + blow * 7,
+      amp = 0.07 + blow * 0.03,
+      droop = 0.06 * (1 - Math.min(1, blow));
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      pos.setZ(i, Math.sin(x * 6 - now * (5 + blow * 7)) * (0.06 + blow * 0.03) * x);
+      const x = rest[i * 3],
+        y = rest[i * 3 + 1];
+      const f = Math.max(0, x - 0.02) / 0.74;
+      const wave = Math.sin(x * 7.5 - now * speed + y * 2.2) + 0.35 * Math.sin(x * 13 - now * speed * 1.7);
+      pos.setZ(i, wave * amp * f);
+      pos.setY(i, y - droop * f * f + Math.cos(x * 7.5 - now * speed) * 0.012 * f);
+      pos.setX(i, x - Math.abs(wave) * 0.015 * f);
     }
     pos.needsUpdate = true;
+    this.flagCloth.geometry.computeVertexNormals();
     const cup = new THREE.Vector3(...this.hole.cup);
     let near = false;
     for (const b of balls) if (b.distanceTo(cup) < 2.2) near = true;
@@ -1637,6 +1933,7 @@ export class CourseView {
   }
 
   dispose(): void {
+    if (turfCup.value.equals(this.cupAt)) turfCup.value.set(0, 0, 0, 0);
     this.sign?.dispose();
     this.wind?.dispose();
     setSceneryFade(null);

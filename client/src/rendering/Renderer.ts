@@ -12,6 +12,7 @@ import { CompositePass, FinishPass, GlowPass } from './post';
 import { BREEZE, bakeGround, worldLight } from './worldLight';
 import { turfGrass } from './turf';
 import { GrassTrail, type PressingBall } from './grassTrail';
+import { FramePacer } from './pacing';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 /** Anti-aliasing setting: the preset's own choice, or a fixed method. */
@@ -35,6 +36,8 @@ interface Tier {
   shadow: number;
   /** Softening of shadow edges (texels). */
   shadowRadius: number;
+  /** Far shadow map size: the whole landscape past the course, drawn once a hole (0 = none). */
+  far: number;
   /** MSAA samples on the scene render target ("Auto" anti-aliasing). */
   samples: number;
   /** Edge filter after tone mapping ("Auto" anti-aliasing): smooths what MSAA can't, such as
@@ -77,11 +80,16 @@ interface Tier {
  * "Auto" anti-aliasing is one method per tier: Low 2x MSAA, Medium and High FXAA, Ultra SMAA.
  * The MSAA and SMAA choices remain in Settings.
  */
+/** Frames from a hole's load to its shader warm-up, and from that to its warm-up draw. */
+const WARM_COMPILE = 2;
+const WARM_DRAW = 45;
+
 export const TIERS: Record<Quality, Tier> = {
   low: {
     dpr: 1,
     shadow: 0,
     shadowRadius: 1,
+    far: 0,
     samples: 2,
     filter: 'none',
     decor: 0.5,
@@ -101,6 +109,7 @@ export const TIERS: Record<Quality, Tier> = {
     dpr: 1.5,
     shadow: 2048,
     shadowRadius: 1,
+    far: 1024,
     samples: 0,
     filter: 'fxaa',
     decor: 1,
@@ -120,6 +129,7 @@ export const TIERS: Record<Quality, Tier> = {
     dpr: 1.5,
     shadow: 2048,
     shadowRadius: 2,
+    far: 2048,
     samples: 0,
     filter: 'fxaa',
     decor: 1,
@@ -139,6 +149,7 @@ export const TIERS: Record<Quality, Tier> = {
     dpr: 2,
     shadow: 3072,
     shadowRadius: 2,
+    far: 2048,
     samples: 0,
     filter: 'smaa',
     decor: 1.3,
@@ -169,9 +180,16 @@ export class Renderer {
   private smaa: SMAAPass | null = null;
   private fxaa = false;
   readonly gl: THREE.WebGLRenderer;
+  /** The VSync setting: every frame, or an even 60 fps (see pacing.ts). */
+  readonly pacer: FramePacer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly sun: THREE.DirectionalLight;
+  private readonly farSun: THREE.DirectionalLight;
+  /** The hole whose landscape the far shadow map shows, and whether it must be drawn again. */
+  private farRoot: THREE.Object3D | null = null;
+  private farDirty = false;
+  private readonly farDir = new THREE.Vector3();
   readonly hemi: THREE.HemisphereLight;
   private readonly sky: THREE.Mesh;
   private readonly skyMat: THREE.ShaderMaterial;
@@ -207,6 +225,7 @@ export class Renderer {
 
   constructor(container: HTMLElement) {
     this.gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.pacer = new FramePacer();
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.0;
@@ -245,6 +264,13 @@ export class Renderer {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.025;
     this.scene.add(this.sun, this.sun.target);
+    // Carries only the far shadow map (no light of its own; worldLight.ts skips it when shading).
+    this.farSun = new THREE.DirectionalLight(0xffffff, 0);
+    this.farSun.shadow.autoUpdate = false;
+    this.farSun.shadow.bias = -0.002;
+    this.farSun.shadow.normalBias = 0.12;
+    this.farSun.shadow.radius = 3;
+    this.scene.add(this.farSun, this.farSun.target);
 
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -294,6 +320,11 @@ export class Renderer {
     }
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    this.farSun.shadow.map?.dispose();
+    this.farSun.shadow.map = null;
+    this.farSun.castShadow = false;
+    worldLight.farOn.value = 0;
+    this.farDirty = true;
     this.composer?.passes.forEach((p) => p.dispose());
     this.composer?.dispose();
     this.composer = null;
@@ -493,6 +524,10 @@ export class Renderer {
       console.warn('[render] ground bake failed', e);
       this.grounded = false;
     }
+    this.farRoot = root;
+    this.farDirty = true;
+    // A couple of frames on, once the balls and their trimmings exist.
+    this.warmIn = WARM_COMPILE + WARM_DRAW;
     try {
       (this.trail ??= new GrassTrail(this.gl)).reset(min, max);
     } catch (e) {
@@ -523,6 +558,54 @@ export class Renderer {
     liveSun.copy(dir);
     const up = Math.max(0.15, dir.y);
     worldLight.sunSlope.value.set(dir.x / up, dir.z / up);
+    // A moving sun redraws the far shadows now and then (every couple of degrees).
+    if (this.farDir.dot(dir) < Math.cos(THREE.MathUtils.degToRad(2))) this.farDirty = true;
+  }
+
+  /**
+   * Draws the far shadow map: every tree, rock and hill round the hole, from the sun, into one
+   * coarse map (about 6 to 12 cm a texel). Only on a new hole, a quality change or a sun that has
+   * moved, so it costs one extra shadow pass then and a single lookup a pixel (past the course)
+   * after that. Far scenery that stays out of the sharp map (it never reaches the course) is
+   * marked `farCaster` and casts into this one only.
+   */
+  private bakeFar(): THREE.Object3D[] {
+    this.farDirty = false;
+    const size = TIERS[this.quality].far;
+    const root = this.farRoot;
+    if (!size || !this.gl.shadowMap.enabled || !root?.parent) {
+      worldLight.farOn.value = 0;
+      return [];
+    }
+    const c = this.shadowCenter;
+    const box = new THREE.Box3().setFromObject(root);
+    const reach = Math.min(
+      130,
+      Math.max(box.max.x - c.x, c.x - box.min.x, box.max.z - c.z, c.z - box.min.z, this.shadowRadius) + 4,
+    );
+    const L = this.farSun;
+    L.shadow.mapSize.set(size, size);
+    L.position.copy(c).addScaledVector(this.sunDir, reach + 60);
+    L.target.position.copy(c);
+    const cam = L.shadow.camera;
+    cam.left = cam.bottom = -reach;
+    cam.right = cam.top = reach;
+    cam.near = 1;
+    cam.far = (reach + 60) * 2;
+    cam.updateProjectionMatrix();
+    const lit: THREE.Object3D[] = [];
+    root.traverse((o) => {
+      if (o.userData.farCaster && !o.castShadow) {
+        o.castShadow = true;
+        lit.push(o);
+      }
+    });
+    // Drawn by this frame's shadow pass; after that it stays as it is (autoUpdate is off).
+    L.castShadow = true;
+    L.shadow.needsUpdate = true;
+    worldLight.farOn.value = 1;
+    this.farDir.copy(this.sunDir);
+    return lit;
   }
 
   /** Per-world light-shaft colour and strength (none in space or in thick fog). */
@@ -567,7 +650,11 @@ export class Renderer {
    */
   warmUp(): void {
     if (this.contextLost) return;
+    const prev = this.gl.getRenderTarget();
     try {
+      // For the target the scene is drawn into (the composer's): its programs differ from the
+      // screen's (tone mapping and colour space are applied later, in the finish pass).
+      if (this.composer) this.gl.setRenderTarget(this.composer.renderTarget2);
       this.gl.compile(this.scene, this.camera);
       const seen = new Set<THREE.Texture>();
       this.scene.traverse((o) => {
@@ -582,6 +669,8 @@ export class Renderer {
       });
     } catch (e) {
       console.warn('[render] warm-up failed', e);
+    } finally {
+      this.gl.setRenderTarget(prev);
     }
   }
 
@@ -612,6 +701,103 @@ export class Renderer {
       this.scene.fog as THREE.Fog,
       window.innerHeight * this.gl.getPixelRatio(),
     );
+    const farLit = this.farDirty ? this.bakeFar() : [];
+    try {
+      if (this.warmIn > 0) {
+        this.warmIn--;
+        if (this.warmIn === WARM_DRAW) this.warmCompile();
+        else if (this.warmIn === 0) this.warmDraw();
+      }
+      this.draw();
+    } finally {
+      for (const o of farLit) o.castShadow = false;
+    }
+  }
+
+  /** Frames left in the hole's warm-up (see warmCompile and warmDraw; 0 = nothing to do). */
+  private warmIn = 0;
+
+  /**
+   * Finishes what warmUp() starts, in two steps, so nothing compiles mid-play: the ball, putter,
+   * aim line, trails and the shadow variants of each only appear once the intro ends or the first
+   * shot is hit, and each first-time compile stalled its frame for 15 to 50 ms then.
+   *
+   * First every shader the hole can need, hidden things included, goes to the driver, which
+   * builds them on its own threads (KHR_parallel_shader_compile) while play goes on.
+   */
+  private warmCompile(): void {
+    const hidden = this.showHidden();
+    const prev = this.gl.getRenderTarget();
+    try {
+      if (this.composer) this.gl.setRenderTarget(this.composer.renderTarget2);
+      void this.gl.compileAsync(this.scene, this.camera).catch(() => undefined);
+    } catch (e) {
+      console.warn('[render] warm-up failed', e);
+    } finally {
+      this.gl.setRenderTarget(prev);
+      for (const o of hidden) o.visible = false;
+    }
+  }
+
+  /**
+   * Then, once those are built, one draw of everything with nothing culled: Metal (ANGLE) only
+   * finishes a shader on its first real draw. It goes into the composer's scene buffer, which the
+   * next frame clears, and only a pixel of it is touched, so nothing of it is ever seen. (Drawn
+   * as a whole frame straight away it took up to 2 s on an M2, and could flash black.)
+   */
+  private warmDraw(): void {
+    const hidden = this.showHidden();
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (o.frustumCulled) {
+        o.frustumCulled = false;
+        culled.push(o);
+      }
+    });
+    // The far shadows keep their last bake: everything shown here must not land in it.
+    const farBake = this.farSun.shadow.needsUpdate;
+    this.farSun.shadow.needsUpdate = false;
+    const rt = this.composer?.renderTarget2 ?? null;
+    const prev = this.gl.getRenderTarget();
+    const t = performance.now();
+    try {
+      if (rt) {
+        rt.scissor.set(0, 0, 1, 1);
+        rt.scissorTest = true;
+      }
+      worldLight.on.value = this.grounded && TIERS[this.quality].world ? 1 : 0;
+      turfGrass.value = TIERS[this.quality].turf;
+      this.gl.setRenderTarget(rt);
+      if (!rt) this.gl.setScissor(0, 0, 1, 1);
+      if (!rt) this.gl.setScissorTest(true);
+      this.gl.render(this.scene, this.camera);
+    } catch (e) {
+      console.warn('[render] warm-up failed', e);
+    } finally {
+      worldLight.on.value = 0;
+      if (rt) rt.scissorTest = false;
+      else this.gl.setScissorTest(false);
+      this.gl.setRenderTarget(prev);
+      this.farSun.shadow.needsUpdate = farBake;
+      for (const o of hidden) o.visible = false;
+      for (const o of culled) o.frustumCulled = true;
+    }
+    console.info(`[render] warm-up drew everything in ${Math.round(performance.now() - t)} ms`);
+  }
+
+  /** Shows everything hidden in the scene; returns what to hide again. */
+  private showHidden(): THREE.Object3D[] {
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) {
+        o.visible = true;
+        hidden.push(o);
+      }
+    });
+    return hidden;
+  }
+
+  private draw(): void {
     if (this.composer) {
       // The composer ping-pongs two buffers and only renderTarget2 is multisampled. With an odd
       // number of swapping passes (such as the finish pass alone) the

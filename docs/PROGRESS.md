@@ -34,6 +34,7 @@
 | v1.12.1 connection fixes: guest freeze on late Planet Hopper scorecard, ball jitter after stalls, frame loop survives errors, host drops dead links | ✅ released ([v1.12.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.12.1)) |
 | v1.13.0 island menu, in-world HUD, lobby practice green, results podium, safe tee in Chaos mode, richer and faster graphics | ✅ released ([v1.13.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.13.0)) |
 | v1.14.0 toybox UI frame for every screen, floating menu and podium islands, contact shade, cloud shadows, grass gusts | ✅ released ([v1.14.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.14.0)) |
+| v1.15.0 grass on the greens with ball tracks, modelled cup, new bunkers, caramel and ice, hole-number flag, new coins and gems, dimpled ball, far tree shadows, shader warm-up, VSync setting | 🚧 releasing |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -369,7 +370,7 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   average, about +4%. A sun rim light was tried and dropped: it did not show.
 - No protocol, course or physics change.
 
-## After v1.14.0 — grass on the greens (on `main`, not yet released)
+## v1.15.0 — grass on the greens, a modelled cup, new hazards, pickups and ball, far shadows, VSync (releasing)
 
 - Every green has short grass with depth (`turf.ts`, Medium and up): each pixel follows the view
   ray down through two interleaved grids of thin, pointed, leaning blades (one cone test per
@@ -382,4 +383,28 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   sheen that turns lighter or darker against the camera; the grass springs back over about 8 s.
 - Cost on Ultra + FXAA at 2880×1620 (busy M2): about +0.3 ms a frame from the tee, +1.3 ms with
   the camera low behind the ball.
+- The cup (`CourseView.addCup`): the turf shader cuts a real hole (shared `turfCup` uniform) and
+  a lathe-turned liner sits below it, with a white lip, a wall that darkens with depth and a
+  ferrule the flagstick stands in. A sunk ball drops visibly into it.
+- Hazards (`hazards.ts`): sand, sticky traps and ice are flat planes with a per-pixel height
+  field driving the normal. Sand: a raked bowl with a ragged grass fringe and damp edge. Sticky:
+  flowing caramel (candy) or pink goo with rare bubbles. Ice: parallax cracks, bubbles and murk
+  under a glossy top, frost patches and skate scratches.
+- Flag: banded fibreglass pole, a rippling cloth with a sleeve, piping and the hole number (a
+  star on the daily hole, the practice green and the menu), readable from both sides, gold clips
+  and topper.
+- Pickups: lathe-turned gold coins with a rolled rim and the game's flag mark on each face; a
+  brilliant-cut teal gem with a glowing core.
+- Ball dimples (`scripts/build-dimples.ts`, `assets/ball-dimples.webp`): 332 evenly spread cups
+  from a Blender test model, as a height map on the same light ball, with a fill light in the
+  cups so their shaded sides stay soft.
+- Far tree shadows (`Renderer.bakeFar`, `worldLight.ts`): a second, static shadow map of the
+  whole hole, baked once (again when the sun moves 2°), sampled with one tap only outside the
+  near shadow map. About +0.1-0.2 ms.
+- Hitches: each hole's shaders are compiled in the background during the intro, then drawn once
+  off screen (one pixel) so Metal finishes them; this replaced a full warm-up frame that froze
+  the Mac app for up to 2 s and could flash black.
+- VSync setting (Graphics): Full (every refresh, the default) or Half rate (60 fps at 120 Hz,
+  72 at 144), for even frame pacing when the GPU can't keep up (`pacing.ts`).
+- No protocol, course or physics change.
 

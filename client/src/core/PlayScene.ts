@@ -248,6 +248,8 @@ export class PlayScene {
       teeSign: true,
       // The wide lobby green: stand the sign further up it, clear of the screen's edge.
       signAhead: this.session.practice ? [4.4, 3.6, 5.2] : undefined,
+      // Like the tee sign: a number, but a star on the daily hole and the practice green.
+      flagNumber: this.session.practice || this.session.mode === 'daily' ? undefined : String(idx + 1),
     });
     this.view.syncItems(this.session.activeItems());
     this.renderer.scene.add(this.view.root);

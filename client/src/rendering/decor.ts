@@ -523,6 +523,8 @@ export function buildDecor(
     b.mats.forEach((m, i) => im.setMatrixAt(i, m));
     // The sun's shadow map only covers the course and a few metres round it.
     im.castShadow = !b.far;
+    // Far props cast only into the coarse far shadow map (see Renderer.bakeFar).
+    im.userData.farCaster = b.far;
     im.receiveShadow = true;
     im.computeBoundingSphere();
     group.add(im);

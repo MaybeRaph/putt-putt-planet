@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import dimplesUrl from '../assets/ball-dimples.webp?url';
 
 /**
  * Shared, cached materials. The look is "soft stylised": physically-based (MeshStandardMaterial)
@@ -166,31 +167,18 @@ export function mottleTexture(): THREE.CanvasTexture {
   return stoneTex;
 }
 
-let dimples: THREE.CanvasTexture | null = null;
-/** Golf-ball dimple bump map. */
-export function dimpleTexture(): THREE.CanvasTexture {
+let dimples: THREE.Texture | null = null;
+/**
+ * Golf-ball dimple height map, for the ball's bump map: the 332 evenly spread cups of the Blender
+ * test model, mapped onto the sphere's UVs (see scripts/build-dimples.ts). Loads in the
+ * background; the ball is plain smooth until it arrives.
+ */
+export function dimpleTexture(): THREE.Texture {
   if (dimples) return dimples;
-  dimples = canvasTexture(
-    256,
-    (c, s) => {
-      c.fillStyle = '#ffffff';
-      c.fillRect(0, 0, s, s);
-      const n = 16;
-      for (let y = 0; y < n; y++)
-        for (let x = 0; x < n * 2; x++) {
-          const cx = ((x + (y % 2) * 0.5) * s) / (n * 2),
-            cy = ((y + 0.5) * s) / n;
-          const g = c.createRadialGradient(cx, cy, 0, cx, cy, s / n / 2.4);
-          g.addColorStop(0, '#9a9a9a');
-          g.addColorStop(1, '#ffffff');
-          c.fillStyle = g;
-          c.beginPath();
-          c.arc(cx, cy, s / n / 2.4, 0, 7);
-          c.fill();
-        }
-    },
-    false,
-  );
+  dimples = new THREE.TextureLoader().load(dimplesUrl);
+  dimples.colorSpace = THREE.NoColorSpace;
+  dimples.wrapS = THREE.RepeatWrapping;
+  dimples.anisotropy = 8;
   return dimples;
 }
 

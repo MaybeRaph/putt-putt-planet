@@ -25,6 +25,12 @@ export const CONTOUR = 0.11;
  */
 export const turfGrass = { value: 0 };
 
+/**
+ * The cup on the hole being played: centre (x, y = green level, z) and radius; w = 0 for none.
+ * The turf is cut away inside it so the modelled cup below shows. Set by CourseView each frame.
+ */
+export const turfCup = { value: new THREE.Vector4(0, 0, 0, 0) };
+
 /** Depth of the grass bed and spacing of its blades (m). */
 export const grassShape = { value: new THREE.Vector2(0.1, 0.045) };
 
@@ -125,6 +131,7 @@ export function turfMaterial(a: string, b: string, kit: Kit, axis: number): THRE
       uTrail: grassTrail.map,
       uTrailRect: grassTrail.rect,
       uSunSlope: worldLight.sunSlope,
+      uCup: turfCup,
     });
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -143,7 +150,7 @@ export function turfMaterial(a: string, b: string, kit: Kit, axis: number): THRE
         '#include <common>',
         `#include <common>
         varying vec3 vWPos; varying vec3 vWNrm; varying float vLevel;
-        uniform vec3 uA; uniform vec3 uB; uniform vec2 uAxis; uniform float uClock; uniform float uGrass; uniform vec2 uBed; uniform sampler2D uTrail; uniform vec4 uTrailRect; uniform vec2 uSunSlope;
+        uniform vec3 uA; uniform vec3 uB; uniform vec2 uAxis; uniform float uClock; uniform float uGrass; uniform vec2 uBed; uniform sampler2D uTrail; uniform vec4 uTrailRect; uniform vec2 uSunSlope; uniform vec4 uCup;
         float h21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         // A square wave with edges softened to the pixel size.
         float bands(float x) {
@@ -154,6 +161,7 @@ export function turfMaterial(a: string, b: string, kit: Kit, axis: number): THRE
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        if (uCup.w > 0.0 && abs(vWPos.y - uCup.y) < 0.08 && distance(vWPos.xz, uCup.xz) < uCup.w) discard;
         vec2 p = vWPos.xz;
         float along = dot(p, uAxis), across = dot(p, vec2(-uAxis.y, uAxis.x));
         float cut = bands(along);

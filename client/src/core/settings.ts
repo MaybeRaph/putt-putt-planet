@@ -45,6 +45,11 @@ export interface Settings {
   quality: Quality;
   /** Anti-aliasing method ('auto' = the quality preset's choice). */
   aa: AntiAlias;
+  /**
+   * 'full' draws every refresh of the monitor (a browser always syncs to it); 'half' every other
+   * one, for even pacing when the GPU can't keep up (see pacing.ts).
+   */
+  vsync: 'full' | 'half';
   /** Film grain filter strength, 0 (off) to 100. */
   grain: number;
   /** The golden-hour sun drifts slowly across the sky (off under reduced motion too). */
@@ -99,6 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sfx: 0.8,
   quality: isMobile ? 'medium' : 'high',
   aa: 'auto',
+  vsync: 'full',
   grain: 0,
   movingSun: true,
   reducedMotion: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,

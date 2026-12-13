@@ -529,8 +529,9 @@ export class Landscape {
         );
         im.setMatrixAt(i, m.multiply(rock.local));
       }
-      // Well outside the shadow map round the course: no need to render them into it.
+      // Well outside the shadow map round the course: they cast into the far one only.
       im.castShadow = false;
+      im.userData.farCaster = true;
       im.receiveShadow = true;
       im.computeBoundingSphere();
       im.name = `cliffs:${v}`;

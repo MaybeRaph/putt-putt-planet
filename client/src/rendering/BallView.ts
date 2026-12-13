@@ -738,7 +738,11 @@ function rimLight(shader: { fragmentShader: string }): void {
     '#include <emissivemap_fragment>',
     `#include <emissivemap_fragment>
     float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-    totalEmissiveRadiance += (diffuseColor.rgb * 0.45 + 0.1) * rim;`,
+    totalEmissiveRadiance += (diffuseColor.rgb * 0.45 + 0.1) * rim;
+    // Light bouncing round inside the dimples: the more a point of a cup is tilted from the
+    // ball's surface, the more fill it gets, so their shaded sides stay soft, not near-black.
+    float cupTilt = saturate((1.0 - dot(normal, nonPerturbedNormal)) * 6.0);
+    totalEmissiveRadiance += diffuseColor.rgb * 0.35 * cupTilt;`,
   );
 }
 
@@ -809,7 +813,8 @@ export class BallView {
       emissiveMap: fx === 'glow' ? tex : fx === 'mythic' ? map : null,
       emissiveIntensity: fx === 'glow' ? 0.6 : 0,
       bumpMap: dimpleTexture(),
-      bumpScale: 0.6,
+      // The map's cups are gentle slopes over many pixels: this makes them read as real dents.
+      bumpScale: 14,
       transparent: ghost,
       opacity: ghost ? 0.5 : 1,
     });

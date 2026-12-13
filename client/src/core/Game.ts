@@ -75,6 +75,7 @@ export class Game {
     this.renderer.setQuality(this.settings.quality);
     this.renderer.setGrain(this.settings.grain);
     this.renderer.setDynamicSun(this.settings.movingSun && !this.settings.reducedMotion);
+    this.renderer.pacer.capped = this.settings.vsync === 'half';
     applyHudScale(this.settings.hudScale);
     this.ui = new UIRoot(container);
     this.screens = new Screens(this);
@@ -150,8 +151,12 @@ export class Game {
   private readonly frame = (now: number): void => {
     // Ask for the next frame first: an error below must cost one frame, not freeze the game.
     requestAnimationFrame(this.frame);
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const gap = (now - this.last) / 1000;
     this.last = now;
+    // On half-rate VSync every other refresh is skipped: nothing moves or draws.
+    const paced = this.renderer.pacer.tick(gap);
+    if (paced <= 0) return;
+    const dt = Math.min(0.1, paced);
     try {
       // The lobby has a scene too once the host's practice green arrives.
       if (this.scene && (this.state === 'playing' || this.state === 'lobby')) this.scene.update(dt);
@@ -367,7 +372,9 @@ export class Game {
     const silent = this.net.silentMs;
     if (!this.linkQuiet && silent > LINK_QUIET_MS) {
       this.linkQuiet = true;
-      console.warn(`[net] nothing from the host for ${Math.round(silent / 1000)} s (link ${this.net.status})`);
+      console.warn(
+        `[net] nothing from the host for ${Math.round(silent / 1000)} s (link ${this.net.status})`,
+      );
       this.ui.toast("The host isn't getting through — trying to reconnect…", 'bad', 6000);
     } else if (this.linkQuiet && silent < 2500) {
       this.linkQuiet = false;
@@ -649,6 +656,7 @@ export class Game {
     this.renderer.setAntiAlias(this.settings.aa);
     this.renderer.setGrain(this.settings.grain);
     this.renderer.setDynamicSun(this.settings.movingSun && !this.settings.reducedMotion);
+    this.renderer.pacer.capped = this.settings.vsync === 'half';
     audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     applyHudScale(this.settings.hudScale);
     if (this.scene) {

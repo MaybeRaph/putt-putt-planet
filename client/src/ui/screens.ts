@@ -2203,7 +2203,7 @@ export class Screens {
           g.applySettings();
         },
       );
-    const pick = <K extends 'quality' | 'palette' | 'aa'>(key: K, opts: [Settings[K], string][]) =>
+    const pick = <K extends 'quality' | 'palette' | 'aa' | 'vsync'>(key: K, opts: [Settings[K], string][]) =>
       cycler(
         opts as [string, string][],
         () => s[key] as string,
@@ -2285,6 +2285,14 @@ export class Screens {
             ['smaa', 'SMAA'],
           ]),
           'Smooths jagged edges. Auto picks the best method for your quality preset; FXAA is the fastest, SMAA the sharpest.',
+        ),
+        row(
+          'VSync',
+          pick('vsync', [
+            ['full', 'Full'],
+            ['half', 'Half rate'],
+          ]),
+          "Full draws every refresh of your monitor. Half rate draws every other one (60 fps on a 120 Hz screen, 72 on 144 Hz): smoother if your graphics card can't keep up with a fast screen.",
         ),
         group('Look'),
         row(

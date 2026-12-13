@@ -34,6 +34,8 @@ export const worldLight = {
   cloudScale: { value: 1 / 48 },
   /** Sun direction's xz over its height: shadows fall along the sun. */
   sunSlope: { value: new THREE.Vector2() },
+  /** 1 while the far shadow map (the whole landscape, drawn once a hole) is ready. */
+  farOn: { value: 0 },
 };
 
 function emptyHeights(): THREE.DataTexture {
@@ -94,7 +96,7 @@ function cloudTexture(): THREE.DataTexture {
 const FX_PARS = `
   uniform float fxOn; uniform sampler2D fxHeight; uniform vec4 fxRect; uniform float fxAoAmt;
   uniform sampler2D fxCloud; uniform float fxCloudAmt; uniform vec2 fxCloudOff; uniform float fxCloudScale;
-  uniform vec2 fxSunSlope;
+  uniform vec2 fxSunSlope; uniform float fxFarOn;
   // Less sky light where the ground round a point stands higher than it (corners, contact).
   float fxOcclusion(vec3 w) {
     vec2 uv = vec2((w.x - fxRect.x) * fxRect.z, 1.0 - (w.z - fxRect.y) * fxRect.w);
@@ -122,6 +124,35 @@ const WORLD = `
 
 const DIR_INFO = 'getDirectionalLightInfo( directionalLight, directLight );';
 
+/**
+ * Far shadows. The sun's own shadow map is sharp but only covers the course; past it, the second
+ * directional light (no light of its own, see Renderer) holds a coarse shadow map of the whole
+ * landscape, drawn once a hole. Read only where the sharp map doesn't reach, and blended in over
+ * its last few per cent so there is no seam.
+ */
+const FAR = `
+  float fxFar = 1.0;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+    if (fxOn > 0.5 && fxFarOn > 0.5 && receiveShadow) {
+      vec3 fxNc = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
+      vec2 fxE = smoothstep(vec2(0.0), vec2(0.06), fxNc.xy) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - fxNc.xy);
+      float fxIn = fxE.x * fxE.y * step(fxNc.z, 1.0);
+      if (fxIn < 0.999) {
+        // One hardware-filtered tap (2x2 compare, bilinear): the map is coarse and soft anyway.
+        vec4 fxC = vDirectionalShadowCoord[ 1 ];
+        vec3 fxP = fxC.xyz / fxC.w;
+        fxP.z += directionalLightShadows[ 1 ].shadowBias;
+        float fxF = 1.0;
+        if (all(greaterThan(fxP, vec3(0.0))) && all(lessThan(fxP, vec3(1.0)))) {
+          #ifdef SHADOWMAP_TYPE_PCF
+            fxF = texture(directionalShadowMap[ 1 ], fxP);
+          #endif
+        }
+        fxFar = mix(fxF, 1.0, fxIn);
+      }
+    }
+  #endif`;
+
 const AO = `
   if (fxOn > 0.5) {
     float fxA = FX_AO;
@@ -148,13 +179,16 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, perVertex: bool
   if (at < 0 || !fs.includes('IncidentLight directLight;')) return false;
   // The clouds dim the sun as soon as its colour is read (before its shadow and shading).
   fs =
-    fs.slice(0, at + DIR_INFO.length) + '\n    directLight.color *= fxSun;' + fs.slice(at + DIR_INFO.length);
+    fs.slice(0, at + DIR_INFO.length) +
+    // The far light only carries the far shadow map: skip its lighting (and its own lookup).
+    '\n    directLight.color *= fxSun * fxFar;\n    directLight.visible = directLight.visible && UNROLLED_LOOP_INDEX == 0;' +
+    fs.slice(at + DIR_INFO.length);
   const sun = perVertex ? 'fxVSun' : 'fxOn > 0.5 ? fxSunThrough(fxWorld) : 1.0';
-  fs = fs.replace('IncidentLight directLight;', `IncidentLight directLight;\nfloat fxSun = ${sun};`);
+  fs = fs.replace('IncidentLight directLight;', `IncidentLight directLight;\nfloat fxSun = ${sun};\n${FAR}`);
   if (perVertex) {
     fs = fs.replace(
       '#include <common>',
-      '#include <common>\nuniform float fxOn; varying float fxVAo; varying float fxVSun;',
+      '#include <common>\nuniform float fxOn; uniform float fxFarOn; varying float fxVAo; varying float fxVSun;',
     );
     vs = vs
       .replace(
@@ -192,6 +226,7 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, perVertex: bool
     fxCloudOff: worldLight.cloudOffset,
     fxCloudScale: worldLight.cloudScale,
     fxSunSlope: worldLight.sunSlope,
+    fxFarOn: worldLight.farOn,
   });
   return true;
 }
