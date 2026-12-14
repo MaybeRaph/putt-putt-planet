@@ -23,6 +23,24 @@ interface Put {
   tint?: number;
 }
 
+/** The point of a line nearest to (x, z). */
+function nearestOn(path: readonly (readonly number[])[], x: number, z: number): THREE.Vector3 {
+  const best = new THREE.Vector3(x, 0, z);
+  let d = Infinity;
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [ax, , az] = path[i];
+    const vx = path[i + 1][0] - ax,
+      vz = path[i + 1][2] - az;
+    const t = THREE.MathUtils.clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1), 0, 1);
+    const e = Math.hypot(ax + vx * t - x, az + vz * t - z);
+    if (e < d) {
+      d = e;
+      best.set(ax + vx * t, 0, az + vz * t);
+    }
+  }
+  return best;
+}
+
 /** Half the angle (radians) kept clear of trees on either side of the way the player looks. */
 const WINDOW = THREE.MathUtils.degToRad(23);
 
@@ -241,9 +259,14 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
     // After sunset the lanterns light what is round them (a few real lights: the course's own).
     const dark = nightOf(o.theme.mood);
     if (dark > 0.5 && o.detail >= 2) {
-      for (const p of asked('lantern')) glows.push(new THREE.Vector3(p.x, p.y + 1.5 * p.s, p.z));
+      // (A stone lantern's light hangs a little towards the green: inside, it only burnt its own roof.)
+      for (const p of asked('lantern')) {
+        const at = new THREE.Vector3(p.x, p.y + 1.75 * p.s, p.z);
+        const near = nearestOn(o.hole.path, p.x, p.z).setY(at.y);
+        glows.push(at.add(near.sub(at).clampLength(0, 0.75)));
+      }
       for (const p of glows.slice(0, 6)) {
-        const L = new THREE.PointLight('#ff9d4a', 13 * dark, 9, 1.6);
+        const L = new THREE.PointLight('#ff9d4a', 15 * dark, 10, 1.5);
         L.position.copy(p);
         group.add(L);
       }

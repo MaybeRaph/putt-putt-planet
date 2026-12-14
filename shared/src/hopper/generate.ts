@@ -10,7 +10,8 @@ import {
   type Vec3,
   type Zone,
 } from '../schema';
-import { COURSES } from '../courses/index';
+import { ALL_COURSES } from '../courses/index';
+import { dressSakura } from './sakura';
 import { funnelHeightAt } from '../math';
 import {
   FLOOR_T,
@@ -102,7 +103,7 @@ const BOSS_NAMES: Record<string, string> = {
 };
 
 export function worldTheme(world: string): Theme {
-  return (COURSES.find((c) => c.world === world) ?? COURSES[0]).theme;
+  return (ALL_COURSES.find((c) => c.world === world) ?? ALL_COURSES[0]).theme;
 }
 
 /** Run level (0..3) of a hole-shaping trinket for this stage. */
@@ -136,6 +137,7 @@ export function stageHole(
         ? setPieceHole(seed, index, spec, piece, BOSS_NAMES[spec.world])
         : golfHole(seed, index, spec);
   if (piece) lastHoleSpecials = [piece];
+  if (spec.world === 'sakura') dressSakura(input, seed, index, spec);
   const loop = spec.loop ?? 0;
   if (loop > 0 && spec.kind !== 'rest')
     turnUpHeat(input, rng(hashString(`hop-heat:${seed}:${index}:${spec.variant}`)), loop, spec.world);
@@ -3064,7 +3066,7 @@ const DECOR: Record<string, string[]> = {
   frozen: ['snowpine', 'snowman', 'crystal', 'iceblock'],
   clockwork: ['gear', 'pipe', 'chimney', 'crate'],
   space: ['spacerock', 'alienplant', 'antenna', 'crystal'],
-  sakura: ['tree', 'bush', 'flower', 'rock'],
+  sakura: ['bush', 'flower', 'rock'],
   lagoon: ['bush', 'rock', 'flower'],
   temple: ['pine', 'bush', 'rock', 'flower'],
 };

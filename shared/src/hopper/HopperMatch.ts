@@ -1,4 +1,4 @@
-import { DT } from '../config';
+import { DT, isFinishedWorld } from '../config';
 import { Match, type ScoreState } from '../match/Match';
 import type { CollectibleKind } from '../schema';
 import { hashString, rng } from '../rng';
@@ -94,7 +94,7 @@ export const STRONG_CLUBHOUSE = 0.5;
 
 /** World order for a run: meadow first, space last, two different others in between. */
 export function runWorlds(seed: number): string[] {
-  const mid = ['candy', 'frozen', 'clockwork', 'sakura', 'lagoon', 'temple'];
+  const mid = ['candy', 'frozen', 'clockwork', 'sakura', 'lagoon', 'temple'].filter(isFinishedWorld);
   const r = rng(hashString(`worlds:${seed}`));
   const take = (): string => mid.splice(Math.floor(r() * mid.length), 1)[0];
   return ['meadow', take(), take(), 'space'];

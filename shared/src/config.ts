@@ -11,10 +11,11 @@ export const DT = 1 / TICK_RATE;
  * player builds the holes from their own copy of the game, so a room only takes players whose
  * number matches its host's. A game too old to send one counts as 1.
  */
-export const CONTENT_VERSION = 3;
+export const CONTENT_VERSION = 4;
 export const SNAPSHOT_RATE = 20; // Hz, server -> client ball state
 
-export type SurfaceKind = 'grass' | 'sand' | 'ice' | 'sticky' | 'rubber' | 'metal' | 'candy' | 'slick' | 'frost' | 'rime';
+export type SurfaceKind =
+  'grass' | 'sand' | 'ice' | 'sticky' | 'rubber' | 'metal' | 'candy' | 'slick' | 'frost' | 'rime';
 
 export interface SurfaceParams {
   /** Constant deceleration (units/s^2) while touching the ground: rolling resistance. */
@@ -140,6 +141,14 @@ export const COINS = {
   crateDuplicate: 25,
   levelUp: 40,
 } as const;
+
+/**
+ * Worlds still being built. Players never see them (no map island, case, skins, daily hole or
+ * Planet Hopper stage); they only open by name (`?course=lagoon`). Finishing one means nothing
+ * more than taking it off this list.
+ */
+export const UNFINISHED_WORLDS: readonly string[] = ['lagoon', 'temple'];
+export const isFinishedWorld = (world: string): boolean => !UNFINISHED_WORLDS.includes(world);
 
 /** Worlds unlock when EITHER the level OR the star total is reached. */
 export const WORLD_GATES: Record<string, { level: number; stars: number }> = {

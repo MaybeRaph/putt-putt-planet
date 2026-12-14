@@ -1,4 +1,5 @@
 import { COSMETICS, COSMETIC_BY_ID, RARITIES, type CaseId, type Cosmetic, type Rarity } from './cosmetics';
+import { isFinishedWorld } from './config';
 import { defaultCases, type Profile } from './profile';
 import { dustBalance } from './hopper/defs';
 
@@ -9,16 +10,9 @@ import { dustBalance } from './hopper/defs';
  */
 
 /** Cheapest key first. */
-export const CASE_IDS: readonly CaseId[] = [
-  'meadow',
-  'candy',
-  'sakura',
-  'frozen',
-  'lagoon',
-  'clockwork',
-  'temple',
-  'space',
-];
+export const CASE_IDS: readonly CaseId[] = (
+  ['meadow', 'candy', 'sakura', 'frozen', 'lagoon', 'clockwork', 'temple', 'space'] as const
+).filter(isFinishedWorld);
 
 export interface CaseDef {
   id: CaseId;

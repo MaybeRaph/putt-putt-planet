@@ -45,6 +45,7 @@ const STONE: Record<string, string> = {
   frozen: '#c4e5f6',
   clockwork: '#a88450',
   space: '#9298c0',
+  sakura: '#cfc7bd',
 };
 
 /** The dark rock the volcano's mound is made of (the client lays its cracks and lava over it). */
@@ -54,15 +55,24 @@ export const BASALT: Record<string, string> = {
   frozen: '#a9cfe6',
   clockwork: '#51463c',
   space: '#4a416e',
+  sakura: '#57494f',
 };
 
 const NAMES: Record<SetPieceId, Record<string, string>> = {
-  volcano: { meadow: 'Mole Mountain', candy: 'Cocoa Volcano', frozen: 'Frost Peak', clockwork: 'The Smokestack', space: 'Crater Summit' },
-  pipes: { meadow: 'Log Flumes', candy: 'Straw Drop', frozen: 'Ice Chutes', clockwork: 'Pipe Works', space: 'Warp Tubes' },
-  castle: { meadow: 'The Keep', candy: 'Candy Castle', frozen: 'Ice Palace', clockwork: 'Foundry Gate', space: 'Star Fort' },
-  cascade: { meadow: 'Stepping Falls', candy: 'Layer Cake', frozen: 'Frozen Steps', clockwork: 'Gear Terraces', space: 'Moon Terraces' },
-  flyover: { meadow: 'The Footbridge', candy: 'Licorice Flyover', frozen: 'Snow Bridge', clockwork: 'The Overpass', space: 'Sky Bridge' },
-  lighthouse: { meadow: 'The Lighthouse', candy: 'Gumball Tower', frozen: 'Polar Light', clockwork: 'Clock Tower', space: 'The Beacon' },
+  volcano: { meadow: 'Mole Mountain', candy: 'Cocoa Volcano', frozen: 'Frost Peak', clockwork: 'The Smokestack', space: 'Crater Summit', sakura: 'Little Fuji' },
+  pipes: { meadow: 'Log Flumes', candy: 'Straw Drop', frozen: 'Ice Chutes', clockwork: 'Pipe Works', space: 'Warp Tubes', sakura: 'Bamboo Flumes' },
+  castle: { meadow: 'The Keep', candy: 'Candy Castle', frozen: 'Ice Palace', clockwork: 'Foundry Gate', space: 'Star Fort', sakura: 'The Shogun’s Gate' },
+  cascade: { meadow: 'Stepping Falls', candy: 'Layer Cake', frozen: 'Frozen Steps', clockwork: 'Gear Terraces', space: 'Moon Terraces', sakura: 'Koi Falls' },
+  flyover: { meadow: 'The Footbridge', candy: 'Licorice Flyover', frozen: 'Snow Bridge', clockwork: 'The Overpass', space: 'Sky Bridge', sakura: 'The Drum Bridge' },
+  lighthouse: { meadow: 'The Lighthouse', candy: 'Gumball Tower', frozen: 'Polar Light', clockwork: 'Clock Tower', space: 'The Beacon', sakura: 'The Great Lantern' },
+};
+
+/** What rolls about on each planet (steel where nothing is named). */
+const ROLLS: Record<string, 'jawbreaker' | 'snowball' | 'boulder' | 'steel'> = {
+  meadow: 'boulder',
+  candy: 'jawbreaker',
+  frozen: 'snowball',
+  sakura: 'boulder',
 };
 
 const PROPS: Record<string, string[]> = {
@@ -71,6 +81,7 @@ const PROPS: Record<string, string[]> = {
   frozen: ['snowpine', 'snowman', 'crystal', 'iceblock'],
   clockwork: ['gear', 'pipe', 'chimney', 'crate'],
   space: ['spacerock', 'alienplant', 'antenna', 'crystal'],
+  sakura: ['bush', 'flower', 'rock', 'bush'],
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -189,7 +200,7 @@ function volcano(c: Ctx): Built {
       to: [cx - Ro - 0.55, 0, 1.6],
       radius: 0.34,
       period: lerp(4.4, 2.8, c.t),
-      look: c.world === 'candy' ? 'jawbreaker' : c.world === 'frozen' ? 'snowball' : c.world === 'meadow' ? 'boulder' : 'steel',
+      look: ROLLS[c.world] ?? 'steel',
       phase: c.r() * 6,
     });
   const zones: Zone[] = [];
@@ -271,7 +282,7 @@ function pipes(c: Ctx): Built {
       to: [D - 1.5, H, 1.7],
       radius: 0.3,
       period: lerp(4.5, 3, c.t),
-      look: c.world === 'candy' ? 'jawbreaker' : c.world === 'frozen' ? 'snowball' : c.world === 'meadow' ? 'boulder' : 'steel',
+      look: ROLLS[c.world] ?? 'steel',
       phase: c.r() * 6,
     });
   const bestZ = mouths[gold];
@@ -441,7 +452,7 @@ function cascade(c: Ctx): Built {
       to: [11, 0, 2],
       radius: 0.36,
       period: lerp(4.4, 2.8, c.t),
-      look: c.world === 'candy' ? 'jawbreaker' : c.world === 'frozen' ? 'snowball' : c.world === 'meadow' ? 'boulder' : 'steel',
+      look: ROLLS[c.world] ?? 'steel',
       phase: c.r() * 6,
     });
   const zones: Zone[] = [];
@@ -606,7 +617,7 @@ function lighthouse(c: Ctx): Built {
 }
 
 /** Is (x, z) within `pad` of a solid's footprint? */
-function onSolid(sd: Solid, x: number, z: number, pad: number): boolean {
+export function onSolid(sd: Solid, x: number, z: number, pad: number): boolean {
   if (sd.shape === 'ribbon' && sd.left && sd.right) {
     const { left, right } = sd;
     for (let i = 0; i + 1 < left.length; i++) {

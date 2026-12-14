@@ -126,7 +126,7 @@ export class Game {
     requestAnimationFrame(this.frame);
     // Dev shortcut: ?course=meadow&hole=5 jumps straight into a hole.
     const q = new URLSearchParams(location.search);
-    const dev = q.get('course') ? COURSES.find((c) => c.id === q.get('course')) : undefined;
+    const dev = q.get('course') ? getCourse(q.get('course')!) : undefined;
     // Dev shortcut: ?hopStage=12&seed=31&omen=fog previews one generated Planet Hopper stage.
     const hopStage = q.get('hopStage');
     if (dev) this.startLocal(dev, 'solo', Number(q.get('hole') ?? 1) - 1);
