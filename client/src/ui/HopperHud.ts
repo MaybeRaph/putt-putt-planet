@@ -25,6 +25,9 @@ export const WORLD_LABEL: Record<string, string> = {
   frozen: '❄️ Frozen',
   clockwork: '⚙️ Clockwork',
   space: '🪐 Space',
+  sakura: '🌸 Sakura',
+  lagoon: '🏝️ Lagoon',
+  temple: '🏯 Sky Temple',
 };
 
 /** Vote countdown line: the plain auto-pick timer, or the majority hint once the host cut it. */

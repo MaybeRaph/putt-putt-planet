@@ -53,6 +53,9 @@ const RIM: Record<Theme['decorKit'], string> = {
   frozen: '#eef6fb',
   clockwork: '#9a8058',
   space: '#6b6599',
+  sakura: '#8f8a88',
+  lagoon: '#ecd7a8',
+  temple: '#ddd3bf',
 };
 
 function rectOf(z: Zone): Rect {
@@ -657,6 +660,9 @@ function scatterShore(
     frozen: '#c9dbe8',
     clockwork: '#6f5a44',
     space: '#4f4a7a',
+    sakura: '#7a7578',
+    lagoon: '#a79b80',
+    temple: '#b9ad97',
   };
   const rockGeo = new THREE.DodecahedronGeometry(1, 1);
   {

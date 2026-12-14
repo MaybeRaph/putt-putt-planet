@@ -73,6 +73,9 @@ const WORLD_EMOJI: Record<string, string> = {
   frozen: '❄️',
   clockwork: '⚙️',
   space: '🪐',
+  sakura: '🌸',
+  lagoon: '🏝️',
+  temple: '🏯',
 };
 
 /** All menu screens. Each method renders one screen into the UI root. */
@@ -2304,8 +2307,9 @@ export class Screens {
             ['medium', 'Medium'],
             ['high', 'High'],
             ['ultra', 'Ultra'],
+            ['cinematic', 'Cinematic'],
           ]),
-          'Low suits phones and older laptops. Medium adds painted scenery and shadows. High adds glow, denser grass and drifting particles. Ultra renders at full Retina resolution with sharper shadows and a tilt-shift blur.',
+          'Low suits phones and older laptops. Medium adds painted scenery and shadows. High adds glow, denser grass and drifting particles. Ultra adds see-through water and a camera-like background blur. Cinematic turns everything up and wants a desktop graphics card.',
         ),
         row(
           'Anti-aliasing',

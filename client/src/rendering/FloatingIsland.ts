@@ -13,7 +13,7 @@ import { fbm, noise2, smoothstep } from './noise';
  */
 
 /** How much of the full detail each quality tier draws. */
-export const ISLAND_DETAIL: Record<Quality, number> = { low: 0.3, medium: 0.55, high: 0.85, ultra: 1 };
+export const ISLAND_DETAIL: Record<Quality, number> = { low: 0.3, medium: 0.55, high: 0.85, ultra: 1, cinematic: 1 };
 
 export interface IslandOpts {
   /** Half width (x) and half depth (z) of the grassy top. */

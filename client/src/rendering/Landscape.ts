@@ -3,6 +3,7 @@ import type { Theme } from '@ppp/shared';
 import { fbm, noise2, ridged, smoothstep } from './noise';
 import { natureActive, rockMaterial, rockModels } from './nature';
 import { GroundCover } from './GroundCover';
+import type { Vista } from './vistas';
 
 type Kit = Theme['decorKit'];
 
@@ -70,6 +71,36 @@ const PALETTE: Record<
     grassBase: '#4a3f7a',
     grassTip: '#9f8cff',
   },
+  sakura: {
+    g1: '#5c8a3f',
+    g2: '#8fb358',
+    dirt: '#8a6d55',
+    rock: '#77727a',
+    rock2: '#a09aa2',
+    peak: '#f7f4fb',
+    grassBase: '#47753a',
+    grassTip: '#c0d878',
+  },
+  lagoon: {
+    g1: '#ecd8a8',
+    g2: '#f8eac8',
+    dirt: '#cfae78',
+    rock: '#68745a',
+    rock2: '#8f9a72',
+    peak: '#5c9a4c',
+    grassBase: '#3c8a42',
+    grassTip: '#b9e36c',
+  },
+  temple: {
+    g1: '#6f9a58',
+    g2: '#9cbc78',
+    dirt: '#a08f74',
+    rock: '#a3977f',
+    rock2: '#c9bda4',
+    peak: '#eee6d4',
+    grassBase: '#4f7f42',
+    grassTip: '#c6da84',
+  },
 };
 
 /** GLSL run on the terrain colour; `p` is the spot on the ground, `near` fades it with distance. */
@@ -95,6 +126,20 @@ const GROUND_PAINT: Record<Kit, string> = {
   // Moon dust with the odd pale fleck.
   space: `diffuseColor.rgb *= 1.0 + near * ((gNoise(p * 1.3) - 0.5) * 0.4 + (gNoise(p * 9.0) - 0.5) * 0.3);
     diffuseColor.rgb += near * step(0.985, gHash(floor(p * 9.0))) * 0.12;`,
+  // Mossy turf with fallen petals drifted into the hollows.
+  sakura: `diffuseColor.rgb *= 1.0 + near * (gNoise(p * 0.9) - 0.5) * 0.28 + near * (gNoise(p * 7.0) - 0.5) * 0.14;
+    float drifted = smoothstep(0.5, 0.8, gNoise(p * 0.7 + 4.0)) * step(0.62, gHash(floor(p * 15.0)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.56, 0.68), near * drifted * 0.8);`,
+  // Rippled beach sand.
+  lagoon: `float ripple = sin(p.x * 9.0 + gNoise(p * 0.8) * 9.0 + p.y * 3.0);
+    diffuseColor.rgb *= 1.0 + near * (ripple * 0.035 + (gNoise(p * 14.0) - 0.5) * 0.08);`,
+  // Old paving showing through the moss.
+  temple: `vec2 slab = p / 1.3; slab.x += step(1.0, mod(slab.y, 2.0)) * 0.5;
+    vec2 sf = fract(slab);
+    float joint = 1.0 - smoothstep(0.0, 0.06, min(min(sf.x, 1.0 - sf.x), min(sf.y, 1.0 - sf.y)));
+    float paved = smoothstep(0.48, 0.62, gNoise(p * 0.35 + 2.0));
+    vec3 flag = vec3(0.6, 0.53, 0.42) * (0.82 + 0.3 * gHash(floor(slab))) * (1.0 - 0.5 * joint);
+    diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + near * (gNoise(p * 2.0) - 0.5) * 0.3), flag, near * paved * 0.85);`,
 };
 
 export interface LandscapeOpts {
@@ -114,6 +159,8 @@ export interface LandscapeOpts {
   wind?: readonly [number, number];
   /** Horizon haze colours for the distant mountain layers (omit to leave them out, e.g. in thick fog). */
   haze?: { fog: string; sky: string };
+  /** The world's own surroundings: they decide the lie of the land and what else is drawn. */
+  vista?: Vista;
 }
 
 /** Deterministic 0..1 value for a hole seed and a slot (per-hole variety in the scenery). */
@@ -196,9 +243,11 @@ export class Landscape {
       tint: (vary(s, 5) - 0.5) * 0.07,
       light: (vary(s, 6) - 0.5) * 0.09,
     };
-    this.buildTerrain();
-    if (o.haze) this.buildBackdrop(o.haze);
-    this.buildRocks();
+    if (o.vista?.terrain !== false) this.buildTerrain();
+    if (!o.vista || o.vista.backdrop) {
+      if (o.haze) this.buildBackdrop(o.haze);
+      this.buildRocks();
+    }
     if (o.grass > 0) this.buildCover();
   }
 
@@ -264,6 +313,7 @@ export class Landscape {
   }
 
   heightAt = (x: number, z: number): number => {
+    if (this.o.vista?.heightAt) return this.o.vista.heightAt(x, z);
     const d = this.distToCourse(x, z);
     const s = this.o.seed;
     const space = this.o.kit === 'space';

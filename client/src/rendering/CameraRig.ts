@@ -64,12 +64,17 @@ export class CameraRig {
     const cp = Math.cos(this.sPitch),
       sp = Math.sin(this.sPitch);
     const dir = new THREE.Vector3(-Math.cos(this.sYaw) * cp, sp, -Math.sin(this.sYaw) * cp);
-    const look = this.sTarget.clone().add(new THREE.Vector3(0, 0.25, 0));
+    const base = this.sTarget.clone().add(new THREE.Vector3(0, 0.25, 0));
+    // Looking along the ground, the view tips up so the ball sits in the lower third and the
+    // horizon comes into the picture (v2.0); from above, the ball is in the middle as before.
+    const lift = (1 - THREE.MathUtils.smoothstep(this.sPitch, 0.5, 1.05)) * 0.19 * this.sDist;
+    const look = base.clone();
+    look.y += lift;
     this.lookPoint.copy(look);
 
     // The camera passes straight through rails and obstacles (the course fades whatever is in
     // the way, see CourseView.updateOcclusion), so the view never lurches in towards the ball.
-    const follow3 = look.clone().addScaledVector(dir, this.sDist);
+    const follow3 = base.addScaledVector(dir, this.sDist);
 
     this.overviewBlend += ((this.overview ? 1 : 0) - this.overviewBlend) * (1 - Math.exp(-dt * 4));
     if (this.overviewBlend > 0.001 && this.bounds) {

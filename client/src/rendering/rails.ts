@@ -147,6 +147,45 @@ const LOOKS: Record<Kit, Look> = {
     post: '#3a2f6e',
     knob: ['#6ff0ff'],
   },
+  sakura: {
+    body: 1,
+    map: 'wood',
+    rough: 0.5,
+    metal: 0,
+    cap: '#33343c',
+    capRough: 0.34,
+    capMetal: 0,
+    paint: `diffuseColor.rgb *= 0.94 + 0.06 * sin(vRail.x * 5.0 + sin(vRail.y * 60.0) * 1.5);`,
+    post: '#b8322a',
+    knob: ['#d8a53f'],
+  },
+  lagoon: {
+    body: 1.1,
+    map: 'wood',
+    rough: 0.85,
+    metal: 0,
+    cap: '#e9d3a4',
+    capRough: 0.7,
+    capMetal: 0,
+    paint: `diffuseColor.rgb *= 0.9 + 0.1 * sin(vRail.x * 4.0 + sin(vRail.y * 50.0) * 1.5) + 0.05 * sin(vRail.y * 120.0);`,
+    post: '#b78f58',
+    knob: ['#fff3d8'],
+  },
+  temple: {
+    body: 1,
+    map: null,
+    rough: 0.62,
+    metal: 0,
+    cap: '#efe6d2',
+    capRough: 0.4,
+    capMetal: 0,
+    paint: `float vein = sin(vWorld.x * 3.1 + sin(vWorld.z * 4.3) * 1.7 + sin(vWorld.x * 11.0) * 0.4);
+      diffuseColor.rgb *= 0.93 + 0.07 * smoothstep(-0.2, 0.6, vein);
+      float inlay = 1.0 - smoothstep(0.012, 0.02, abs(vRail.y));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.55, 0.17), inlay * step(0.85, vUp));`,
+    post: '#d9cdb4',
+    knob: ['#e0b64c'],
+  },
 };
 
 let panelTex: THREE.CanvasTexture | null = null;

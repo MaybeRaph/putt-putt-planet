@@ -63,6 +63,9 @@ const LOOKS: Record<Theme['decorKit'], Look> = {
     additive: true,
     twinkle: 1,
   },
+  sakura: { color: '#ffc4d9', color2: '#fff0f5', size: 0.085, fall: 0.42, sway: 0.9, additive: false, twinkle: 0 },
+  lagoon: { color: '#fff6cf', color2: '#bff7ff', size: 0.05, fall: -0.03, sway: 0.3, additive: true, twinkle: 1 },
+  temple: { color: '#fff3d6', color2: '#d9ecff', size: 0.06, fall: -0.08, sway: 0.5, additive: true, twinkle: 0.7 },
 };
 
 const BOX = new THREE.Vector3(36, 14, 36);

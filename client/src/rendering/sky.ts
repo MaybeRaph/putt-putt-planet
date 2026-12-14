@@ -77,6 +77,9 @@ export const SKY: Record<Kit, SkyStyle> = {
     extra: 3,
     halo: 0.15,
   },
+  sakura: { cloudLit: '#ffdccb', cloudShade: '#9a86b8', clouds: 0.5, layered: 0.45, cirrus: 0.8, extra: 0, halo: 1 },
+  lagoon: { cloudLit: '#ffffff', cloudShade: '#a9c4e6', clouds: 0.6, layered: 0.05, cirrus: 0.5, extra: 0, halo: 0.6 },
+  temple: { cloudLit: '#fff0d8', cloudShade: '#9fa6cf', clouds: 0.5, layered: 0.2, cirrus: 0.9, extra: 0, halo: 1 },
 };
 
 export const SKY_VERT = `varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`;

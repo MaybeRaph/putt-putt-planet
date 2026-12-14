@@ -4,8 +4,11 @@ import { candy } from './candy';
 import { frozen } from './frozen';
 import { clockwork } from './clockwork';
 import { space } from './space';
+import { sakura } from './sakura';
+import { lagoon } from './lagoon';
+import { temple } from './temple';
 
-const RAW: CourseInput[] = [meadow, candy, frozen, clockwork, space];
+const RAW: CourseInput[] = [meadow, candy, frozen, clockwork, space, sakura, lagoon, temple];
 
 /** All courses, validated once at module load. */
 export const COURSES: Course[] = RAW.map((c) => CourseSchema.parse(c));

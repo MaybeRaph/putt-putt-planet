@@ -250,11 +250,12 @@ export class PlayScene {
     const course = this.session.course;
     const hole = course.holes[idx];
     // Rendered at golden hour (the course files keep their daytime colours).
-    const theme = goldenTheme(hole.theme ?? course.theme);
+    const theme = goldenTheme(hole.theme ?? course.theme, hole.mood);
     const tier = TIERS[this.renderer.quality];
     this.view = new CourseView(hole, theme, {
       decorDensity: tier.decor,
       grass: tier.grass,
+      detail: tier.detail,
       ownedItems: this.game.profile.ownedCollectibles(),
       teeSign: true,
       // The wide lobby green: stand the sign further up it, clear of the screen's edge.
@@ -1276,7 +1277,7 @@ export class PlayScene {
   /** Graphics quality changed: swap the scenery for the new tier now, not on the next hole. */
   refreshGraphics(): void {
     const tier = TIERS[this.renderer.quality];
-    this.view?.rebuildScenery(tier.decor, tier.grass);
+    this.view?.rebuildScenery(tier.decor, tier.grass, tier.detail);
     if (this.view) this.renderer.bakeGround(this.view.root, this.view.bounds.min, this.view.bounds.max);
     this.particles.scale = this.renderer.quality === 'low' ? 0.5 : 1;
   }

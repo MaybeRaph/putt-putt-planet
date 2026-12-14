@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Theme } from '@ppp/shared';
+import type { Mood, Theme } from '@ppp/shared';
 
 /**
  * Golden-hour lighting (v1.8.2). Every world is lit by a low, warm sun with long shadows, cool
@@ -127,11 +127,176 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     rayColor: '#000000',
     clouds: 0,
   },
+  sakura: {
+    skyTop: '#5a6db8',
+    skyMid: '#d9a6c6',
+    skyBottom: '#ffcfb0',
+    fog: '#f3c9c4',
+    sun: '#ffb07a',
+    sunIntensity: 4.3,
+    ambient: '#b7aee6',
+    fill: 0.48,
+    bounce: '#b08a7c',
+    env: 0.46,
+    elevation: 18,
+    azimuth: 38,
+    rays: 0.85,
+    rayColor: '#ffc4a8',
+    clouds: 0.36,
+  },
+  lagoon: {
+    skyTop: '#1f6fd0',
+    skyMid: '#6cb9ee',
+    skyBottom: '#d9f2fb',
+    fog: '#c4e6f2',
+    sun: '#fff0d0',
+    sunIntensity: 4.6,
+    ambient: '#a8d4f5',
+    fill: 0.6,
+    bounce: '#e6d3a0',
+    env: 0.55,
+    elevation: 46,
+    azimuth: 40,
+    rays: 0.35,
+    rayColor: '#fff2d0',
+    clouds: 0.4,
+  },
+  temple: {
+    skyTop: '#3f74c4',
+    skyMid: '#a9c4e8',
+    skyBottom: '#ffe2bd',
+    fog: '#eadccb',
+    sun: '#ffd09a',
+    sunIntensity: 4.4,
+    ambient: '#b0c2ee',
+    fill: 0.5,
+    bounce: '#b9a98a',
+    env: 0.48,
+    elevation: 24,
+    azimuth: 36,
+    rays: 0.8,
+    rayColor: '#ffdcae',
+    clouds: 0.36,
+  },
 };
 
-/** The theme as it is rendered: golden-hour sky, fog and sun. Thick fog (an omen) keeps its grey. */
-export function goldenTheme(theme: Theme): Theme {
+/**
+ * Times of day and weather (v2.0). Each is laid over the world's own look: `keep` is how much of
+ * the world's sky, fog and light colours still show through, so dusk on the lagoon and dusk in
+ * the valley stay different places.
+ */
+const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<GoldenLook> }> = {
+  dawn: {
+    keep: 0.35,
+    look: {
+      skyTop: '#5f7fc4',
+      skyMid: '#c9b3e0',
+      skyBottom: '#ffc9b8',
+      fog: '#f0cfd0',
+      sun: '#ffb8a0',
+      sunIntensity: 3.4,
+      ambient: '#b9b6ea',
+      fill: 0.5,
+      elevation: 11,
+      rays: 1.1,
+      rayColor: '#ffc9c0',
+      clouds: 0.2,
+    },
+  },
+  day: {
+    keep: 0.3,
+    look: {
+      skyTop: '#2a74d6',
+      skyMid: '#74b6ee',
+      skyBottom: '#dff1fb',
+      fog: '#cfe6f2',
+      sun: '#fff1d6',
+      sunIntensity: 4.4,
+      ambient: '#b2d2f5',
+      fill: 0.58,
+      elevation: 46,
+      rays: 0.3,
+      rayColor: '#fff0d0',
+      clouds: 0.42,
+    },
+  },
+  dusk: {
+    keep: 0.25,
+    look: {
+      skyTop: '#27306e',
+      skyMid: '#a1588f',
+      skyBottom: '#ff9a62',
+      fog: '#c98a94',
+      sun: '#ff7f4a',
+      sunIntensity: 3.4,
+      ambient: '#8a86cc',
+      fill: 0.46,
+      elevation: 7,
+      rays: 1.1,
+      rayColor: '#ff9d70',
+      clouds: 0.15,
+    },
+  },
+  night: {
+    keep: 0.12,
+    look: {
+      skyTop: '#060a22',
+      skyMid: '#13204c',
+      skyBottom: '#2b4272',
+      fog: '#1d2c52',
+      sun: '#a9c2ff',
+      sunIntensity: 1.25,
+      ambient: '#5a74b8',
+      fill: 0.42,
+      env: 0.5,
+      elevation: 38,
+      rays: 0.5,
+      rayColor: '#8fb0ff',
+      clouds: 0.3,
+    },
+  },
+  storm: {
+    keep: 0.3,
+    look: {
+      skyTop: '#5c6b80',
+      skyMid: '#8896a6',
+      skyBottom: '#b3bcc2',
+      fog: '#a3aeb6',
+      sun: '#dfe6ee',
+      sunIntensity: 1.7,
+      ambient: '#a9b6c8',
+      fill: 0.72,
+      elevation: 40,
+      rays: 0.15,
+      rayColor: '#cfd8e2',
+      clouds: 0.55,
+    },
+  },
+};
+
+const looks = new Map<string, GoldenLook>();
+/** The light a theme is drawn in: its world's look, under its mood. */
+export function lookFor(theme: Pick<Theme, 'decorKit' | 'mood'>): GoldenLook {
   const g = GOLDEN[theme.decorKit];
+  const mood = theme.mood;
+  // (No air in space: no weather and no time of day.)
+  if (!mood || mood === 'golden' || theme.decorKit === 'space') return g;
+  const key = `${theme.decorKit}:${mood}`;
+  let out = looks.get(key);
+  if (!out) {
+    const { keep, look } = MOODS[mood];
+    out = { ...g, ...look };
+    for (const k of ['skyTop', 'skyMid', 'skyBottom', 'fog', 'sun', 'ambient', 'rayColor'] as const)
+      if (look[k]) out[k] = `#${new THREE.Color(look[k]).lerp(new THREE.Color(g[k]), keep).getHexString()}`;
+    looks.set(key, out);
+  }
+  return out;
+}
+
+/** The theme as it is rendered: golden-hour sky, fog and sun. Thick fog (an omen) keeps its grey. */
+export function goldenTheme(base: Theme, mood?: Mood): Theme {
+  const theme = mood ? { ...base, mood } : base;
+  const g = lookFor(theme);
   const dense = theme.fogFar < 40;
   return {
     ...theme,
@@ -151,8 +316,12 @@ const DRIFT_EL = 4;
 const DRIFT_PERIOD = 300;
 
 /** Direction towards the sun at time `t` (seconds); `t = null` is the still, central position. */
-export function sunAt(kit: Kit, t: number | null, out = new THREE.Vector3()): THREE.Vector3 {
-  const g = GOLDEN[kit];
+export function sunAt(
+  theme: Pick<Theme, 'decorKit' | 'mood'>,
+  t: number | null,
+  out = new THREE.Vector3(),
+): THREE.Vector3 {
+  const g = lookFor(theme);
   const w = t === null ? 0 : (t / DRIFT_PERIOD) * Math.PI * 2;
   const az = THREE.MathUtils.degToRad(g.azimuth + Math.sin(w) * DRIFT_AZ);
   // Sinks a little as it swings one way: reads like the sun going down, then resets slowly.

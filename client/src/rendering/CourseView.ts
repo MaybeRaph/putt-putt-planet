@@ -39,6 +39,7 @@ import { buildCave, buildLandmark, buildPipe, buildWindmill } from './landmarks'
 import { FLAG_H, FLAG_W, cropToCloth, paintFlagCloth, paintFlagPole, printBothSides } from './flagArt';
 import { Footprint } from './footprint';
 import { Landscape } from './Landscape';
+import { VISTAS, type Vista } from './vistas';
 import { hashString } from '@ppp/shared';
 
 /** Frozen-looking floor surfaces (ice patches' texture, world-space UVs). */
@@ -93,6 +94,8 @@ export class CourseView {
       decorDensity?: number;
       ownedItems?: Set<string>;
       grass?: number;
+      /** Tier detail, 0 to 4 (see Renderer's TIERS). */
+      detail?: number;
       teeSign?: boolean;
       signAhead?: number[];
       /** The number printed on the flag (a star when not given). */
@@ -175,8 +178,15 @@ export class CourseView {
       (Math.abs(x - bx) < 3 + margin && Math.abs(z - bz) < 3 + margin) ||
       hidesSign(x, z, margin);
     const onCourse = (x: number, z: number, margin: number) => solidFoot.near(x, z, margin);
-    this.scenery = { nearCourse, keepOut, onCourse, distance: (x, z) => foot.distance(x, z) };
-    this.buildScenery(opts.decorDensity ?? 1, opts.grass ?? 40000);
+    this.scenery = {
+      nearCourse,
+      keepOut,
+      onCourse,
+      distance: (x, z) => foot.distance(x, z),
+      eye: new THREE.Vector2(bx, bz),
+      view: new THREE.Vector2((t1[0] - t0[0]) / tl, (t1[2] - t0[2]) / tl),
+    };
+    this.buildScenery(opts.decorDensity ?? 1, opts.grass ?? 40000, opts.detail ?? 2);
   }
 
   /**
@@ -212,8 +222,14 @@ export class CourseView {
     keepOut: (x: number, z: number, margin: number) => boolean;
     onCourse: (x: number, z: number, margin: number) => boolean;
     distance: (x: number, z: number) => number;
+    eye: THREE.Vector2;
+    view: THREE.Vector2;
   };
   private decor: THREE.Group | null = null;
+  /** The world's own surroundings (see vistas/). */
+  private vista: Vista | null = null;
+  /** Where the camera last was (for the vista's billboards and parallax). */
+  readonly camAt = new THREE.Vector3();
   /** The tee sign (in-world HUD), when there was room for one. */
   sign: TeeSign | null = null;
   /** Windsock and drifting streaks, on windy holes. */
@@ -226,24 +242,48 @@ export class CourseView {
   }
 
   /** Terrain, grass and decor round the course. */
-  private buildScenery(decorDensity: number, grass: number): void {
+  private buildScenery(decorDensity: number, grass: number, detail: number): void {
     const { hole, theme } = this;
+    const center = new THREE.Vector2(
+      (this.bounds.min.x + this.bounds.max.x) / 2,
+      (this.bounds.min.z + this.bounds.max.z) / 2,
+    );
+    const half = new THREE.Vector2(
+      (this.bounds.max.x - this.bounds.min.x) / 2,
+      (this.bounds.max.z - this.bounds.min.z) / 2,
+    );
+    // (Thick fog hides everything past the course: no vista either.)
+    const build = theme.fogFar < 40 ? undefined : VISTAS[theme.decorKit];
+    this.vista =
+      build?.({
+        hole,
+        theme,
+        kit: theme.decorKit,
+        center,
+        half,
+        bounds: this.bounds,
+        groundY: this.groundY,
+        seed: hashString(hole.id) % 100000,
+        distance: this.scenery.distance,
+        keepOut: this.scenery.keepOut,
+        view: this.scenery.view,
+        eye: this.scenery.eye,
+        detail,
+        density: decorDensity,
+      }) ?? null;
+    const v = this.vista;
+    if (v) this.root.add(v.group);
     this.landscape = new Landscape({
-      center: new THREE.Vector2(
-        (this.bounds.min.x + this.bounds.max.x) / 2,
-        (this.bounds.min.z + this.bounds.max.z) / 2,
-      ),
-      half: new THREE.Vector2(
-        (this.bounds.max.x - this.bounds.min.x) / 2,
-        (this.bounds.max.z - this.bounds.min.z) / 2,
-      ),
+      center,
+      half,
+      vista: v ?? undefined,
       groundY: this.groundY,
       kit: theme.decorKit,
       seed: hashString(hole.id) % 100000,
       keepOut: this.scenery.nearCourse,
       distance: this.scenery.distance,
       wind: hole.wind,
-      grass,
+      grass: v?.cover === false ? 0 : grass,
       // No far mountains in thick fog (the Fog Bank omen hides everything past the course).
       haze: theme.fogFar < 40 ? undefined : { fog: theme.fog, sky: theme.skyBottom },
     });
@@ -258,6 +298,7 @@ export class CourseView {
       decorDensity,
       this.landscape.heightAt,
       this.scenery.onCourse,
+      v?.scatter !== false,
     );
     this.root.add(this.decor);
   }
@@ -265,6 +306,9 @@ export class CourseView {
   private disposeScenery(): void {
     this.landscape?.dispose();
     this.landscape = null;
+    this.vista?.group.removeFromParent();
+    this.vista?.dispose();
+    this.vista = null;
     if (this.decor) {
       this.decor.removeFromParent();
       this.decor.children.forEach((c) => {
@@ -281,9 +325,9 @@ export class CourseView {
    * Swap the scenery for the current graphics settings (classic or stylised models, density,
    * grass) without touching the course itself, so a quality change shows at once mid-hole.
    */
-  rebuildScenery(decorDensity: number, grass: number): void {
+  rebuildScenery(decorDensity: number, grass: number, detail: number): void {
     this.disposeScenery();
-    this.buildScenery(decorDensity, grass);
+    this.buildScenery(decorDensity, grass, detail);
   }
 
   private own<T extends { dispose(): void }>(x: T): T {
@@ -1749,6 +1793,7 @@ export class CourseView {
    * camera), so the ball and the line of the shot always stay visible. They come back when clear.
    */
   updateOcclusion(cam: THREE.Vector3, ball: THREE.Vector3, dt: number): void {
+    this.camAt.copy(cam);
     setSceneryFade(ball);
     for (const f of this.faded.values()) f.hit = false;
     const from = ball.clone().add(new THREE.Vector3(0, 0.12, 0));
@@ -1814,6 +1859,7 @@ export class CourseView {
     turfClock.value = this.clock;
     turfCup.value.copy(this.cupAt);
     this.landscape?.update(this.clock);
+    this.vista?.update?.(this.clock, dt, this.camAt);
     for (const m of this.movers) {
       const p = obstaclePose(m.o, simTime);
       m.obj.position.set(...p.p);

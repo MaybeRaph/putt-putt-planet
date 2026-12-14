@@ -20,8 +20,8 @@ export class MenuBackdrop {
     const hole = course.holes[holeIndex % course.holes.length];
     console.info(`[boot] backdrop ${course.id} hole ${holeIndex + 1}`);
     const t = TIERS[this.renderer.quality];
-    const theme = goldenTheme(course.theme);
-    this.view = new CourseView(hole, theme, { decorDensity: t.decor * 0.8, grass: t.grass / 2 });
+    const theme = goldenTheme(course.theme, hole.mood);
+    this.view = new CourseView(hole, theme, { decorDensity: t.decor * 0.8, grass: t.grass / 2, detail: t.detail });
     this.renderer.scene.add(this.view.root);
     this.renderer.applyTheme(theme);
     this.renderer.fitShadow(this.view.bounds.min, this.view.bounds.max);
@@ -34,7 +34,7 @@ export class MenuBackdrop {
   /** Graphics quality changed: rebuild the scenery round the backdrop hole straight away. */
   refreshGraphics(): void {
     const t = TIERS[this.renderer.quality];
-    this.view?.rebuildScenery(t.decor * 0.8, t.grass / 2);
+    this.view?.rebuildScenery(t.decor * 0.8, t.grass / 2, t.detail);
     if (this.view) this.renderer.bakeGround(this.view.root, this.view.bounds.min, this.view.bounds.max);
   }
 
@@ -49,6 +49,7 @@ export class MenuBackdrop {
       this.center.z + Math.sin(a) * this.radius,
     );
     cam.lookAt(this.center);
+    this.view.camAt.copy(cam.position);
     this.view.update(this.t, dt, []);
   }
 

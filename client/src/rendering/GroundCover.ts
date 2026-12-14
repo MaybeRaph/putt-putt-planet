@@ -79,6 +79,9 @@ const GRASS: Record<Kit, Grass> = {
   frozen: { blades: 34000, tall: 0.95, bare: 0.35, glow: 0 },
   clockwork: { blades: 34000, tall: 0.95, bare: 0.38, glow: 0 },
   space: { blades: 36000, tall: 0.95, bare: 0.32, glow: 0.55 },
+  sakura: { blades: 45000, tall: 0.9, bare: 0.08, glow: 0 },
+  lagoon: { blades: 20000, tall: 1.1, bare: 0.62, glow: 0 },
+  temple: { blades: 42000, tall: 0.85, bare: 0.15, glow: 0 },
 };
 
 const FRINGE_LOOK: Partial<Record<Kit, { a: string; b: string; stripe: number }>> = {
@@ -86,6 +89,9 @@ const FRINGE_LOOK: Partial<Record<Kit, { a: string; b: string; stripe: number }>
   frozen: { a: '#c9dbec', b: '#dcebf7', stripe: 0.5 },
   candy: { a: '#fff6fb', b: '#ffdcee', stripe: 0.34 },
   clockwork: { a: '#6d625c', b: '#81746b', stripe: 0.9 },
+  sakura: { a: '#7fae4c', b: '#98c262', stripe: 0.42 },
+  lagoon: { a: '#ecd7a8', b: '#f7e8c6', stripe: 0.5 },
+  temple: { a: '#8fae6a', b: '#a6c480', stripe: 0.45 },
 };
 
 export class GroundCover {

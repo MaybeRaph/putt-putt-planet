@@ -80,6 +80,27 @@ const FINISH: Record<Kit, { rough: number; metal: number; hue: number; glsl: str
       float line = max(smoothstep(0.5 - gw.x, 0.5, gp.x), smoothstep(0.5 - gw.y, 0.5, gp.y));
       totalEmissiveRadiance += vec3(0.08, 0.34, 0.6) * line * 0.5;`,
   },
+  sakura: {
+    hue: 0.9,
+    rough: 0.92,
+    metal: 0,
+    glsl: `float blade = h21(floor(p * 26.0));
+      base *= 0.92 + 0.13 * blade + 0.03 * sin((p.x + p.y) * 9.0);`,
+  },
+  lagoon: {
+    hue: 1,
+    rough: 0.9,
+    metal: 0,
+    glsl: `float blade = h21(floor(p * 26.0));
+      base *= 0.93 + 0.12 * blade;`,
+  },
+  temple: {
+    hue: 0.8,
+    rough: 0.92,
+    metal: 0,
+    glsl: `float blade = h21(floor(p * 26.0));
+      base *= 0.92 + 0.13 * blade + 0.03 * sin((p.x - p.y) * 7.0);`,
+  },
 };
 
 /**

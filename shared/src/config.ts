@@ -148,6 +148,9 @@ export const WORLD_GATES: Record<string, { level: number; stars: number }> = {
   frozen: { level: 6, stars: 6 },
   clockwork: { level: 9, stars: 9 },
   space: { level: 12, stars: 12 },
+  sakura: { level: 1, stars: 0 },
+  lagoon: { level: 4, stars: 4 },
+  temple: { level: 8, stars: 8 },
 };
 
 export const NET = {

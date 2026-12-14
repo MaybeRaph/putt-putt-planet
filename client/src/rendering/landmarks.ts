@@ -37,6 +37,9 @@ const LOOKS: Record<Kit, Look> = {
   frozen: { rock: '#cfe8f6', lava: '#6fe3ff', stone: '#c4e5f6', roof: '#3b8fd0', trim: '#ffffff', flag: '#ff6b6b', tower: ['#ffffff', '#2f8fd0'], lamp: '#d8fbff' },
   clockwork: { rock: '#6b5848', lava: '#ffb13d', stone: '#a88450', roof: '#565a68', trim: '#e2a93b', flag: '#e2a93b', tower: ['#c99a4b', '#565a68'], lamp: '#ffd27a' },
   space: { rock: '#5c5272', lava: '#7ff2ff', stone: '#9298c0', roof: '#6c5bd6', trim: '#e9ebf7', flag: '#7ff2ff', tower: ['#e9ebf7', '#6c5bd6'], lamp: '#a8fbff' },
+  sakura: { rock: '#6f6a70', lava: '#ff5a2c', stone: '#cfc7bd', roof: '#39424f', trim: '#c8372d', flag: '#ff9fc0', tower: ['#f7efe4', '#c8372d'], lamp: '#ffdf9a' },
+  lagoon: { rock: '#6b6a5a', lava: '#ff6a2a', stone: '#e6d6b4', roof: '#c08a4a', trim: '#fff6df', flag: '#ff7a59', tower: ['#fffaf0', '#17a8b8'], lamp: '#fff2b8' },
+  temple: { rock: '#9b907e', lava: '#ffb13d', stone: '#ddd3bf', roof: '#2f7f86', trim: '#e7c15a', flag: '#e7c15a', tower: ['#f4ecdb', '#2f7f86'], lamp: '#ffe9ad' },
 };
 
 const TAU = Math.PI * 2;
@@ -47,6 +50,9 @@ const MILLS: Record<Kit, { body: string; stone: string; cobble: string; trim: st
   frozen: { body: '#4f94c4', stone: '#b9d6e6', cobble: '#e2f2fb', trim: '#ffffff', roof: '#2d5f96', sail: '#eef8ff', flag: '#ff6b6b' },
   clockwork: { body: '#9a6a3c', stone: '#8d7c66', cobble: '#b59b72', trim: '#e2a93b', roof: '#4d515f', sail: '#e9d9b0', flag: '#e2a93b' },
   space: { body: '#6c5bd6', stone: '#8a90b6', cobble: '#c3c8e4', trim: '#e9ebf7', roof: '#3a3170', sail: '#d8fbff', flag: '#7ff2ff' },
+  sakura: { body: '#c8372d', stone: '#a7a09a', cobble: '#cfc7bd', trim: '#f7efe4', roof: '#39424f', sail: '#fff3f6', flag: '#ff9fc0' },
+  lagoon: { body: '#e8c98f', stone: '#cdbb94', cobble: '#e6d6b4', trim: '#fff6df', roof: '#b27c3e', sail: '#fffaf0', flag: '#ff7a59' },
+  temple: { body: '#e9dfc9', stone: '#c2b69f', cobble: '#ddd3bf', trim: '#e7c15a', roof: '#2f7f86', sail: '#fff8e6', flag: '#e7c15a' },
 };
 /** How thick a ribbon of green is (see the course builder). */
 const FLOOR_T = 0.4;
@@ -665,6 +671,9 @@ const FALLS: Record<Kit, string> = {
   frozen: '#bdeeff',
   clockwork: '#ffa51f',
   space: '#7ff2ff',
+  sakura: '#6fc4e8',
+  lagoon: '#36d3dc',
+  temple: '#a9e2f5',
 };
 
 /**

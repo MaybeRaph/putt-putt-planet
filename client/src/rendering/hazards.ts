@@ -27,6 +27,9 @@ const SAND: Record<Kit, [string, string]> = {
   candy: ['#f2bfcd', '#c98396'],
   clockwork: ['#d8b77c', '#a07c45'],
   space: ['#bdb7cc', '#857e98'],
+  sakura: ['#e6dccb', '#b3a68f'],
+  lagoon: ['#f3dfae', '#c9a56c'],
+  temple: ['#e8dcc0', '#b7a37c'],
 };
 
 const COMMON = /* glsl */ `

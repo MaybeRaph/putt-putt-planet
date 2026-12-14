@@ -212,6 +212,10 @@ export const DecorSchema = z.object({
 });
 export type Decor = z.infer<typeof DecorSchema>;
 
+/** Time of day and weather a hole is played in (v2.0); 'golden' is each world's usual light. */
+export const MoodSchema = z.enum(['golden', 'dawn', 'day', 'dusk', 'night', 'storm']);
+export type Mood = z.infer<typeof MoodSchema>;
+
 export const ThemeSchema = z.object({
   skyTop: z.string(),
   skyBottom: z.string(),
@@ -228,7 +232,8 @@ export const ThemeSchema = z.object({
   sun: z.string(),
   sunIntensity: num,
   ambient: z.string(),
-  decorKit: z.enum(['meadow', 'candy', 'frozen', 'clockwork', 'space']),
+  decorKit: z.enum(['meadow', 'candy', 'frozen', 'clockwork', 'space', 'sakura', 'lagoon', 'temple']),
+  mood: MoodSchema.optional(),
   music: z.object({
     root: num,
     scale: z.enum(['major', 'minor', 'dorian', 'lydian', 'pentatonic']),
@@ -255,6 +260,8 @@ export const HoleSchema = z.object({
   gravityScale: num.default(1),
   /** Per-hole look override (procedural runs travel through several worlds). */
   theme: ThemeSchema.optional(),
+  /** Time of day / weather (overrides the theme's). Looks only. */
+  mood: MoodSchema.optional(),
   /** Cup radius multiplier (run trinkets / omens). */
   cupScale: num.min(0.5).max(2).default(1),
   /** Shot speed multiplier. */

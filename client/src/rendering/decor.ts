@@ -281,6 +281,9 @@ const KIT_SCATTER: Record<Kit, { near: string[]; far: string[]; backdrop: string
     far: ['crystal', 'spacerock'],
     backdrop: 'planet',
   },
+  sakura: { near: ['tree', 'tree', 'bush', 'rock', 'flower', 'pine'], far: ['tree', 'tree', 'pine'], backdrop: 'mountain' },
+  lagoon: { near: ['bush', 'bush', 'rock', 'flower'], far: ['tree', 'rock'], backdrop: 'hill' },
+  temple: { near: ['bush', 'pine', 'rock', 'flower'], far: ['pine', 'rock'], backdrop: 'mountain' },
 };
 
 const TALL = new Set(['tree', 'pine', 'snowpine', 'deadtree', 'lollipop', 'chimney', 'pipe', 'antenna']);
@@ -345,6 +348,21 @@ const KIT_SCATTER_MODELS: Record<Kit, { near: string[]; far: string[]; fill: str
     far: ['crystal', 'spacerock', 'tree'],
     fill: ['alienplant', 'crystal', 'pebble'],
   },
+  sakura: {
+    near: ['tree', 'tree', 'tree', 'pine', 'bush', 'fern', 'flower', 'rock'],
+    far: ['tree', 'tree', 'pine', 'tree'],
+    fill: ['flower', 'fern', 'bush', 'pebble'],
+  },
+  lagoon: {
+    near: ['fern', 'bush', 'rock', 'fern', 'flower'],
+    far: ['bush', 'fern', 'rock'],
+    fill: ['fern', 'flower', 'pebble', 'bush'],
+  },
+  temple: {
+    near: ['pine', 'bush', 'rock', 'fern', 'flower'],
+    far: ['pine', 'pine', 'rock', 'bush'],
+    fill: ['flower', 'fern', 'bush', 'pebble'],
+  },
 };
 
 const BACKDROP_COLOR: Record<Kit, string> = {
@@ -353,6 +371,9 @@ const BACKDROP_COLOR: Record<Kit, string> = {
   frozen: '#a9bfd6',
   clockwork: '#6e6258',
   space: '',
+  sakura: '#b9a8c9',
+  lagoon: '#7fb58a',
+  temple: '#c9c2d6',
 };
 
 /**
@@ -370,6 +391,8 @@ export function buildDecor(
   heightAt: (x: number, z: number) => number = () => groundY,
   /** Solid course only (floors, rails, blocks; not ponds): what a prop must never poke into. */
   onCourse: (x: number, z: number, margin: number) => boolean = () => false,
+  /** false: only the hole's authored props (the world's vista fills in the rest). */
+  scatter = true,
 ): THREE.Group {
   const r = rng(hashString(holeId + kit));
   /** `far`: beyond the shadow map round the course, so it needn't render into it. */
@@ -422,7 +445,7 @@ export function buildDecor(
     rz = (bounds.max.z - bounds.min.z) / 2;
   const models = natureActive();
   const kitDef = models ? { ...KIT_SCATTER[kit], ...KIT_SCATTER_MODELS[kit] } : KIT_SCATTER[kit];
-  const count = Math.round((70 + (rx + rz) * 3.2) * density);
+  const count = scatter ? Math.round((70 + (rx + rz) * 3.2) * density) : 0;
   for (let i = 0, tries = 0; i < count && tries < count * 8; tries++) {
     const ring = r() < 0.45 ? range(r, 0.9, 5) : range(r, 5, 30);
     const a = r() * Math.PI * 2;
@@ -449,7 +472,7 @@ export function buildDecor(
   }
   // Inner fill: small items close to the course for a lush look.
   const fillers = models ? KIT_SCATTER_MODELS[kit].fill : kit === 'meadow' ? ['flower', 'flower', 'bush', 'mushroom'] : kitDef.near;
-  for (let i = 0, tries = 0; i < 30 * density && tries < 400; tries++) {
+  for (let i = 0, tries = 0; scatter && i < 30 * density && tries < 400; tries++) {
     const x = range(r, bounds.min.x - 2, bounds.max.x + 2);
     const z = range(r, bounds.min.z - 2, bounds.max.z + 2);
     if (blocked(x, z, 0.6)) continue;

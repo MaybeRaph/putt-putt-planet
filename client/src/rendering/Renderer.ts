@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
 import { SKY, SKY_FRAG, SKY_VERT } from './sky';
-import { GOLDEN, liveSun, sunAt } from './lighting';
+import { liveSun, lookFor, sunAt } from './lighting';
+import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
 import { CompositePass, FinishPass, GlowPass } from './post';
 import { BREEZE, bakeGround, worldLight } from './worldLight';
@@ -14,7 +14,7 @@ import { turfGrass } from './turf';
 import { GrassTrail, type PressingBall } from './grassTrail';
 import { FramePacer } from './pacing';
 
-export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
 /** Anti-aliasing setting: the preset's own choice, or a fixed method. */
 export type AntiAlias = 'auto' | 'off' | 'fxaa' | 'msaa2' | 'msaa4' | 'msaa8' | 'smaa';
 type EdgeFilter = 'none' | 'fxaa' | 'smaa';
@@ -64,6 +64,16 @@ interface Tier {
   world: boolean;
   /** Steps down the green's grass bed (see turf.ts); 0 = flat turf. */
   turf: number;
+  /** 0 (Low) to 4 (Cinematic): what vistas and models scale their detail by. */
+  detail: number;
+  /** Screen-space ambient occlusion: 0 none, 1 half resolution, 2 full. */
+  ao: 0 | 1 | 2;
+  /** Depth of field that keeps the ball sharp, in place of the flat tilt blur. */
+  dof: boolean;
+  /** Sky: 0 painted clouds, 1 volumetric clouds, 2 finer ones. */
+  clouds: 0 | 1 | 2;
+  /** Water: 0 painted, 1 see-through (scene copy, see scenePass.ts), 2 also mirrors the scene. */
+  water: 0 | 1 | 2;
 }
 
 /**
@@ -104,6 +114,11 @@ export const TIERS: Record<Quality, Tier> = {
     rayScale: 0.5,
     world: false,
     turf: 0,
+    detail: 0,
+    ao: 0,
+    dof: false,
+    clouds: 0,
+    water: 0,
   },
   medium: {
     dpr: 1.5,
@@ -124,6 +139,11 @@ export const TIERS: Record<Quality, Tier> = {
     rayScale: 0.35,
     world: true,
     turf: 4,
+    detail: 1,
+    ao: 0,
+    dof: false,
+    clouds: 0,
+    water: 1,
   },
   high: {
     dpr: 1.5,
@@ -144,6 +164,11 @@ export const TIERS: Record<Quality, Tier> = {
     rayScale: 0.4,
     world: true,
     turf: 5,
+    detail: 2,
+    ao: 1,
+    dof: false,
+    clouds: 1,
+    water: 1,
   },
   ultra: {
     dpr: 2,
@@ -164,6 +189,37 @@ export const TIERS: Record<Quality, Tier> = {
     rayScale: 0.45,
     world: true,
     turf: 6,
+    detail: 3,
+    ao: 1,
+    dof: true,
+    clouds: 1,
+    water: 2,
+  },
+  // v2.0: for desktop graphics cards (aim: 60 fps at 1440p on an RTX 2060).
+  cinematic: {
+    dpr: 2,
+    shadow: 4096,
+    shadowRadius: 2,
+    far: 4096,
+    samples: 0,
+    filter: 'smaa',
+    decor: 1.5,
+    grass: 120000,
+    bloom: true,
+    grade: true,
+    tilt: false,
+    motes: 1200,
+    models: true,
+    skyDetail: 6,
+    rays: 28,
+    rayScale: 0.5,
+    world: true,
+    turf: 8,
+    detail: 4,
+    ao: 2,
+    dof: true,
+    clouds: 2,
+    water: 2,
   },
 };
 
@@ -213,6 +269,7 @@ export class Renderer {
   private grainLevel = 0;
   private readonly ambience = new Ambience();
   private time = 0;
+  private lastDt = 0;
   quality: Quality = 'high';
   contextLost = false;
   private lastTheme: Theme | null = null;
@@ -271,6 +328,9 @@ export class Renderer {
     this.farSun.shadow.normalBias = 0.12;
     this.farSun.shadow.radius = 3;
     this.scene.add(this.farSun, this.farSun.target);
+    // Overlays and late effects are drawn on layers of their own (see scenePass.ts).
+    for (const l of [this.hemi, this.sun, this.farSun]) l.layers.enableAll();
+    this.camera.layers.enableAll();
 
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -341,13 +401,13 @@ export class Renderer {
     const aa = this.aa === 'auto' ? { samples: T.samples, filter: T.filter } : AA[this.aa];
     const glc = this.gl.getContext() as WebGL2RenderingContext;
     this.composer.renderTarget2.samples = Math.min(aa.samples, glc.getParameter(glc.MAX_SAMPLES) as number);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
     // Light shafts read the scene's depth, so the scene target keeps a depth texture.
     const raysOn = T.rays > 0 && T.shadow > 0 && T.grade;
-    if (raysOn) {
-      const depth = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
-      this.composer.renderTarget2.depthTexture = depth;
-    }
+    if (raysOn || T.water > 0 || T.ao > 0 || T.dof)
+      this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
+    this.composer.addPass(
+      new ScenePass(this.scene, this.camera, this.composer.renderTarget2.depthTexture, T.water > 0),
+    );
     if (T.bloom) {
       // Only things brighter than the threshold glow (lamps, coins, neon), so large pale lit
       // surfaces (ice, snow, sky) never wash out.
@@ -406,7 +466,7 @@ export class Renderer {
     if (on === this.dynamicSun) return;
     this.dynamicSun = on;
     if (!on && this.lastTheme) {
-      sunAt(this.lastTheme.decorKit, null, this.sunDir);
+      sunAt(this.lastTheme, null, this.sunDir);
       this.aimSun();
     }
   }
@@ -435,7 +495,7 @@ export class Renderer {
     const st = SKY[theme.decorKit];
     u.uTop.value.set(theme.skyTop);
     u.uBottom.value.set(theme.skyBottom);
-    const look = GOLDEN[theme.decorKit];
+    const look = lookFor(theme);
     u.uMid.value.set(look.skyMid);
     u.uSunColor.value.set(theme.sun);
     u.uHalo.value = st.halo;
@@ -445,7 +505,7 @@ export class Renderer {
     u.uLayered.value = st.layered;
     u.uCirrus.value = st.cirrus;
     u.uExtra.value = st.extra;
-    sunAt(theme.decorKit, this.dynamicSun ? this.time : null, this.sunDir);
+    sunAt(theme, this.dynamicSun ? this.time : null, this.sunDir);
     u.uSunDir.value.copy(this.sunDir);
     liveSun.copy(this.sunDir);
     const fog = this.scene.fog as THREE.Fog;
@@ -612,7 +672,7 @@ export class Renderer {
   private configureRays(): void {
     const theme = this.lastTheme;
     if (!this.rays || !theme) return;
-    const look = GOLDEN[theme.decorKit];
+    const look = lookFor(theme);
     const dense = theme.fogFar < 40;
     this.rays.configure(look.rayColor, dense ? look.rays * 0.4 : look.rays, this.groundY);
   }
@@ -683,9 +743,10 @@ export class Renderer {
       this.pending = 0;
     }
     this.time += dt;
+    this.lastDt = dt;
     this.skyMat.uniforms.uTime.value = this.time;
     if (this.dynamicSun && this.lastTheme) {
-      sunAt(this.lastTheme.decorKit, this.time, this.sunDir);
+      sunAt(this.lastTheme, this.time, this.sunDir);
       this.aimSun();
     }
     tickNature(this.time);
@@ -817,6 +878,8 @@ export class Renderer {
       worldLight.on.value = this.grounded && TIERS[this.quality].world ? 1 : 0;
       turfGrass.value = TIERS[this.quality].turf;
       try {
+        for (const hook of beforeScene)
+          hook({ gl: this.gl, scene: this.scene, camera: this.camera, dt: this.lastDt, time: this.time });
         c.render();
       } finally {
         // Off again for the menus' own little renderers, which share some materials.

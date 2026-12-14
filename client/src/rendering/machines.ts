@@ -92,6 +92,9 @@ const HAMMERS: Record<Theme['decorKit'], Palette> = {
   frozen: { post: '#8fd2f5', cap: '#ffffff', head: '#bfeaff', band: '#2f8fd0', face: '#ffffff' },
   clockwork: { post: '#7d7f8c', cap: '#e2a93b', head: '#565a68', band: '#e2a93b', face: '#ffb13d' },
   space: { post: '#e9ebf7', cap: '#8a5cff', head: '#6c5bd6', band: '#e9ebf7', face: '#7ff2ff', glow: true },
+  sakura: { post: '#c8372d', cap: '#39424f', head: '#8a5a3c', band: '#e2b04a', face: '#f7efe4' },
+  lagoon: { post: '#cda66b', cap: '#fff6df', head: '#b27c3e', band: '#17a8b8', face: '#ffe9b0' },
+  temple: { post: '#ddd3bf', cap: '#e7c15a', head: '#b9ad97', band: '#e7c15a', face: '#2f7f86' },
 };
 
 export function buildPendulum(o: Of<'pendulum'>, theme: Theme, own: Own): Machine {
