@@ -1,3 +1,4 @@
+/* global process, fetch, WebSocket, console, Buffer, setTimeout */
 // Screenshots and frame times of the running game, from headless Chrome on the real GPU.
 //
 //   node scripts/shoot.mjs --out shots/a.png --url "/?course=meadow&hole=3&nointro" [options]
