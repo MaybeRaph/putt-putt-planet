@@ -9,6 +9,9 @@ import { liveSun, lookFor, sunAt } from './lighting';
 import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
 import { CompositePass, FinishPass, GlowPass } from './post';
+import { AoPass } from './ao';
+import { DofPass } from './dof';
+import { ProbePass } from './probe';
 import { BREEZE, bakeGround, worldLight } from './worldLight';
 import { turfGrass } from './turf';
 import { GrassTrail, type PressingBall } from './grassTrail';
@@ -70,6 +73,8 @@ interface Tier {
   ao: 0 | 1 | 2;
   /** Depth of field that keeps the ball sharp, in place of the flat tilt blur. */
   dof: boolean;
+  /** Lens flare and sun dirt when the sun is in view (see flare.ts). */
+  flare: boolean;
   /** Sky: 0 painted clouds, 1 volumetric clouds, 2 finer ones. */
   clouds: 0 | 1 | 2;
   /** Water: 0 painted, 1 see-through (scene copy, see scenePass.ts), 2 also mirrors the scene. */
@@ -117,6 +122,7 @@ export const TIERS: Record<Quality, Tier> = {
     detail: 0,
     ao: 0,
     dof: false,
+    flare: false,
     clouds: 0,
     water: 0,
   },
@@ -142,6 +148,7 @@ export const TIERS: Record<Quality, Tier> = {
     detail: 1,
     ao: 0,
     dof: false,
+    flare: false,
     clouds: 0,
     water: 1,
   },
@@ -167,6 +174,7 @@ export const TIERS: Record<Quality, Tier> = {
     detail: 2,
     ao: 1,
     dof: false,
+    flare: true,
     clouds: 1,
     water: 1,
   },
@@ -181,7 +189,7 @@ export const TIERS: Record<Quality, Tier> = {
     grass: 70000,
     bloom: true,
     grade: true,
-    tilt: true,
+    tilt: false,
     motes: 700,
     models: true,
     skyDetail: 6,
@@ -192,6 +200,7 @@ export const TIERS: Record<Quality, Tier> = {
     detail: 3,
     ao: 1,
     dof: true,
+    flare: true,
     clouds: 1,
     water: 2,
   },
@@ -218,6 +227,7 @@ export const TIERS: Record<Quality, Tier> = {
     detail: 4,
     ao: 2,
     dof: true,
+    flare: true,
     clouds: 2,
     water: 2,
   },
@@ -256,6 +266,14 @@ export class Renderer {
   private finish: FinishPass | null = null;
   private rays: GodRaysPass | null = null;
   private grade: CompositePass | null = null;
+  private ao: AoPass | null = null;
+  private dof: DofPass | null = null;
+  private probe: ProbePass | null = null;
+  /**
+   * Where the camera is focused (the ball): depth of field keeps it sharp. Null means the middle
+   * of the view. Set it every frame; it is smoothed here.
+   */
+  focus: THREE.Vector3 | null = null;
   /** Lets the sun drift slowly across the sky while you play. */
   private dynamicSun = true;
   /** Centre and radius the shadow camera is fitted to (the sun is re-aimed every frame). */
@@ -393,6 +411,9 @@ export class Renderer {
     this.smaa = null;
     this.rays = null;
     this.grade = null;
+    this.ao = null;
+    this.dof = null;
+    this.probe = null;
     const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
     // Only the buffer the scene is drawn into needs MSAA (RenderPass draws into readBuffer =
     // renderTarget2); the ping-pong partner stays single-sampled.
@@ -401,17 +422,30 @@ export class Renderer {
     const aa = this.aa === 'auto' ? { samples: T.samples, filter: T.filter } : AA[this.aa];
     const glc = this.gl.getContext() as WebGL2RenderingContext;
     this.composer.renderTarget2.samples = Math.min(aa.samples, glc.getParameter(glc.MAX_SAMPLES) as number);
-    // Light shafts read the scene's depth, so the scene target keeps a depth texture.
+    // Light shafts, ambient occlusion, depth of field and the lens flare read the scene's depth,
+    // so the scene target keeps a depth texture.
     const raysOn = T.rays > 0 && T.shadow > 0 && T.grade;
-    if (raysOn || T.water > 0 || T.ao > 0 || T.dof)
+    if (raysOn || T.water > 0 || T.ao > 0 || T.dof || T.flare)
       this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
-    this.composer.addPass(
-      new ScenePass(this.scene, this.camera, this.composer.renderTarget2.depthTexture, T.water > 0),
-    );
+    const depth = this.composer.renderTarget2.depthTexture;
+    this.composer.addPass(new ScenePass(this.scene, this.camera, depth, T.water > 0));
+    // None of these draws on the scene itself: they make small pictures the composite pass lays on.
+    if (depth && (T.dof || T.flare)) {
+      this.probe = new ProbePass(this.camera, depth);
+      this.composer.addPass(this.probe);
+    }
+    if (depth && T.ao > 0) {
+      this.ao = new AoPass(this.camera, depth, { scale: 0.5, slices: 2, steps: T.ao === 2 ? 5 : 3 });
+      this.composer.addPass(this.ao);
+    }
+    if (depth && T.dof && this.probe) {
+      this.dof = new DofPass(this.camera, depth, this.probe, { taps: this.quality === 'cinematic' ? 40 : 28 });
+      this.composer.addPass(this.dof);
+    }
     if (T.bloom) {
-      // Only things brighter than the threshold glow (lamps, coins, neon), so large pale lit
-      // surfaces (ice, snow, sky) never wash out.
-      this.bloom = new GlowPass(1.2);
+      // Soft threshold: only the brightest things glow (lamps, coins, neon, the sun), so large pale
+      // lit surfaces (ice, snow, sky) never wash out.
+      this.bloom = new GlowPass(1.0, 0.7);
       this.composer.addPass(this.bloom);
     }
     this.fxaa = aa.filter === 'fxaa';
@@ -420,18 +454,21 @@ export class Renderer {
       grade: T.grade,
       tilt: T.tilt,
       glow: this.bloom?.texture ?? null,
+      ao: this.ao,
+      dof: this.dof,
+      flare: T.flare,
+      probe: this.probe,
+      depth,
+      camera: this.camera,
       // SMAA reads the composer's buffers; otherwise a small 8-bit one will do.
       ownTarget: !smaa,
     });
     if (raysOn) {
       // The shafts are drawn early (before the glow) but laid on by the composite pass.
-      this.rays = new GodRaysPass(
-        this.camera,
-        this.sun,
-        this.composer.renderTarget2.depthTexture!,
-        this.grade.uniforms,
-        { steps: T.rays, scale: T.rayScale },
-      );
+      this.rays = new GodRaysPass(this.camera, this.sun, depth!, this.grade.uniforms, {
+        steps: T.rays,
+        scale: T.rayScale,
+      });
       this.composer.insertPass(this.rays, 1);
       this.configureRays();
     }
@@ -753,6 +790,11 @@ export class Renderer {
     // Clouds drift with the moving sun (both stay put when it is switched off).
     if (this.dynamicSun) this.cloudDrift.addScaledVector(BREEZE, dt);
     worldLight.cloudOffset.value.copy(this.cloudDrift).multiplyScalar(-worldLight.cloudScale.value);
+    if (this.probe) {
+      this.probe.focus = this.focus;
+      this.probe.dt = dt;
+      this.probe.sunDir.copy(this.sunDir);
+    }
     this.frame = (this.frame + 1) % 100000;
     if (this.finish) this.finish.uniforms.uTime.value = this.frame;
     this.sky.position.copy(this.camera.position);
