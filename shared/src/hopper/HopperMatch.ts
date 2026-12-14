@@ -92,13 +92,12 @@ export const BOSS_STROKE_ALLOWANCE = 3;
  */
 export const STRONG_CLUBHOUSE = 0.5;
 
-/** World order for a run: meadow first, space last, two of the others in between. */
+/** World order for a run: meadow first, space last, two different others in between. */
 export function runWorlds(seed: number): string[] {
-  const mid = ['candy', 'frozen', 'clockwork'];
+  const mid = ['candy', 'frozen', 'clockwork', 'sakura', 'lagoon', 'temple'];
   const r = rng(hashString(`worlds:${seed}`));
-  mid.splice(Math.floor(r() * 3), 1);
-  if (r() < 0.5) mid.reverse();
-  return ['meadow', ...mid, 'space'];
+  const take = (): string => mid.splice(Math.floor(r() * mid.length), 1)[0];
+  return ['meadow', take(), take(), 'space'];
 }
 
 /** Depth (difficulty step) of a stage: golf stages before it. */

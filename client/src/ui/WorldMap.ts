@@ -32,7 +32,7 @@ export interface MapLayout {
 }
 
 export const NODE_R = 17;
-const WIDE = { w: 1660, h: 600, step: 320, x0: 190, yA: 215, yB: 372, rx: 150, ry: 118 };
+const WIDE = { h: 600, step: 320, x0: 190, yA: 215, yB: 372, rx: 150, ry: 118 };
 const TALL = { w: 420, step: 372, y0: 195, xA: 150, xB: 270, rx: 150, ry: 168 };
 
 export function mapLayout(mode: MapMode, holeCounts: number[]): MapLayout {
@@ -67,7 +67,7 @@ export function mapLayout(mode: MapMode, holeCounts: number[]): MapLayout {
       badge: wide ? { x: cx, y: cy + extV * 0.5 } : { x: cx - extV * 0.5, y: cy - 34 },
     };
   });
-  const w = mode === 'wide' ? WIDE.w : TALL.w;
+  const w = mode === 'wide' ? WIDE.x0 * 2 + (n - 1) * WIDE.step : TALL.w;
   const h = mode === 'wide' ? WIDE.h : TALL.y0 + (n - 1) * TALL.step + 200;
   return { mode, w, h, islands };
 }
@@ -213,6 +213,43 @@ function prop(world: string, x: number, y: number, r: number, i: number): SVGEle
           s('ellipse', { cx: 0, cy: 2, rx: 10, ry: 5, fill: 'rgba(0,0,0,0.18)' }),
           s('ellipse', { cx: 0, cy: 1, rx: 6, ry: 3, fill: 'rgba(0,0,0,0.22)' }),
         );
+      break;
+    case 'sakura':
+      if (i % 3 === 1)
+        g.append(
+          s('rect', { x: -9, y: -9, width: 3.5, height: 18, fill: '#d8412f', ...line }),
+          s('rect', { x: 5.5, y: -9, width: 3.5, height: 18, fill: '#d8412f', ...line }),
+          s('path', { d: 'M-15 -15 q15 5 30 0 l-2 6 h-26 z', fill: '#d8412f', ...line }),
+        );
+      else
+        g.append(
+          s('rect', { x: -2, y: 0, width: 4, height: 10, fill: '#5c3d33', ...line }),
+          s('circle', { cx: -5, cy: -4, r: 7, fill: '#ff9cc2', ...line }),
+          s('circle', { cx: 5, cy: -6, r: 8, fill: '#ffb9d3', ...line }),
+        );
+      break;
+    case 'lagoon':
+      if (i % 3 === 1)
+        g.append(
+          s('path', { d: 'M-12 2 q12 -3 24 0 q-3 8 -12 8 q-9 0 -12 -8 z', fill: '#c9803f', ...line }),
+          s('path', { d: 'M0 0 V-18 L11 -3 z', fill: '#fff7e6', ...line }),
+        );
+      else
+        g.append(
+          s('path', { d: 'M-1 10 q-3 -10 2 -20', fill: 'none', stroke: '#8a5a3a', 'stroke-width': 4 }),
+          s('path', {
+            d: 'M1 -10 q-12 -7 -15 4 q8 -4 15 -4 q12 -8 15 3 q-8 -3 -15 -3 q-3 -11 6 -10 q-5 3 -6 10 z',
+            fill: '#3fb85a',
+            ...line,
+          }),
+        );
+      break;
+    case 'temple':
+      g.append(
+        s('rect', { x: -9, y: -2, width: 18, height: 11, fill: '#efe3c8', ...line }),
+        s('path', { d: 'M-14 -2 q6 -2 8 -8 h12 q2 6 8 8 z', fill: '#2f9a94', ...line }),
+        s('circle', { cx: 0, cy: -13, r: 2.6, fill: '#ffc94a', ...line }),
+      );
       break;
     default:
       if (i % 3 === 2)

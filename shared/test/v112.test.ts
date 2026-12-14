@@ -330,7 +330,7 @@ describe('v1.12 cases and stickers', () => {
 
   it('every case holds a paper, a holo and a gold sticker, and you can wear one', () => {
     const stickers = COSMETICS.filter((c) => c.slot === 'sticker' && c.id !== 'sticker.none');
-    expect(stickers).toHaveLength(15);
+    expect(stickers).toHaveLength(CASE_IDS.length * 3);
     for (const id of CASE_IDS) {
       const s = caseSkins(id).filter((c) => c.slot === 'sticker');
       expect(s.map((x) => x.finish)).toEqual(['paper', 'holo', 'gold']);

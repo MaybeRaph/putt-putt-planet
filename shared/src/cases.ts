@@ -8,7 +8,17 @@ import { dustBalance } from './hopper/defs';
  * case holds, weighted by rarity. Everything here is pure, so the client and tests agree.
  */
 
-export const CASE_IDS: readonly CaseId[] = ['meadow', 'candy', 'frozen', 'clockwork', 'space'];
+/** Cheapest key first. */
+export const CASE_IDS: readonly CaseId[] = [
+  'meadow',
+  'candy',
+  'sakura',
+  'frozen',
+  'lagoon',
+  'clockwork',
+  'temple',
+  'space',
+];
 
 export interface CaseDef {
   id: CaseId;
@@ -68,6 +78,33 @@ export const CASES: Record<CaseId, CaseDef> = {
     keyPrice: 600,
     color: '#5e35b1',
     color2: '#b388ff',
+  },
+  sakura: {
+    id: 'sakura',
+    name: 'Sakura Case',
+    icon: '🌸',
+    rarity: 'rare',
+    keyPrice: 200,
+    color: '#e0527f',
+    color2: '#ffd3e2',
+  },
+  lagoon: {
+    id: 'lagoon',
+    name: 'Lagoon Case',
+    icon: '🏝️',
+    rarity: 'epic',
+    keyPrice: 300,
+    color: '#00a5b8',
+    color2: '#c9f7f2',
+  },
+  temple: {
+    id: 'temple',
+    name: 'Temple Case',
+    icon: '🏯',
+    rarity: 'legendary',
+    keyPrice: 450,
+    color: '#b8892f',
+    color2: '#bfeae3',
   },
 };
 

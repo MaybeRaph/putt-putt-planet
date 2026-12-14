@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   CASES,
   CASE_IDS,
+  COURSES,
   CASE_SPAWN_CHANCE,
   COSMETICS,
   GrantSchema,
@@ -36,7 +37,7 @@ const withDust = (p: Profile, dust: number): Profile => ({ ...p, hopper: { ...p.
 
 describe('v1.11 cases: catalog', () => {
   it('has a case per planet, each with 3 common, 2 rare, 1 epic, 1 legendary and 1 mythic skin of its own', () => {
-    expect(CASE_IDS).toEqual(['meadow', 'candy', 'frozen', 'clockwork', 'space']);
+    expect([...CASE_IDS].sort()).toEqual(COURSES.map((c) => c.world).sort());
     const ids = new Set<string>();
     for (const id of CASE_IDS) {
       // v1.12 stickers share the case (3 per case) but aren't skins.
@@ -63,7 +64,9 @@ describe('v1.11 cases: catalog', () => {
   it('prices keys by case rarity: rarer cases cost more and pay out the best skins more often', () => {
     const prices = CASE_IDS.map((id) => CASES[id].keyPrice);
     expect([...prices].sort((a, b) => a - b)).toEqual(prices);
-    expect(CASE_IDS.map((id) => CASES[id].rarity)).toEqual([...RARITIES]);
+    const ranks = CASE_IDS.map((id) => RARITIES.indexOf(CASES[id].rarity));
+    expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
+    expect(new Set(ranks).size).toBe(RARITIES.length);
     for (const id of CASE_IDS) {
       const o = caseOdds(id);
       expect(Object.values(o).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);

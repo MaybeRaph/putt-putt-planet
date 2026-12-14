@@ -3,7 +3,7 @@
 export type CosmeticSlot = 'ball' | 'trail' | 'putter' | 'hat' | 'victory' | 'hio' | 'sticker';
 
 /** Case regions: one case per planet (see cases.ts). */
-export type CaseId = 'meadow' | 'candy' | 'frozen' | 'clockwork' | 'space';
+export type CaseId = 'meadow' | 'candy' | 'frozen' | 'clockwork' | 'space' | 'sakura' | 'lagoon' | 'temple';
 /** Skin and case rarities, lowest first. */
 export const RARITIES = ['common', 'rare', 'epic', 'legendary', 'mythic'] as const;
 export type Rarity = (typeof RARITIES)[number];
@@ -197,6 +197,15 @@ function caseStickers(): Cosmetic[] {
     st('space', 'ace', 'ACE', 'common', 'ACE', '#5e35b1'),
     st('space', 'alien', 'Alien (Holo)', 'rare', '👽', '#7c4dff'),
     st('space', 'rocket', 'Rocket (Gold)', 'epic', '🚀', '#ffc400'),
+    st('sakura', 'zen', 'ZEN', 'common', 'ZEN', '#e0527f'),
+    st('sakura', 'koi', 'Koi (Holo)', 'rare', '🐟', '#ff8a65'),
+    st('sakura', 'blossom', 'Blossom (Gold)', 'epic', '🌸', '#ffc400'),
+    st('lagoon', 'aloha', 'ALOHA', 'common', 'ALOHA', '#00acc1'),
+    st('lagoon', 'turtle', 'Sea Turtle (Holo)', 'rare', '🐢', '#26a69a'),
+    st('lagoon', 'octopus', 'Octopus (Gold)', 'epic', '🐙', '#ffc400'),
+    st('temple', 'calm', 'CALM', 'common', 'CALM', '#2f9a94'),
+    st('temple', 'owl', 'Wise Owl (Holo)', 'rare', '🦉', '#a1887f'),
+    st('temple', 'dragon', 'Dragon (Gold)', 'epic', '🐉', '#ffc400'),
   ];
 }
 
@@ -221,7 +230,10 @@ function caseSkins(): Cosmetic[] {
     c = k('candy'),
     f = k('frozen'),
     w = k('clockwork'),
-    s = k('space');
+    s = k('space'),
+    b = k('sakura'),
+    l = k('lagoon'),
+    t = k('temple');
   return [
     // 🌻 Meadow Case
     m('ball.clover', 'ball', 'Four-Leaf', 'common', '#43a047', { color2: '#c8e6c9', pattern: 'dots' }),
@@ -268,6 +280,33 @@ function caseSkins(): Cosmetic[] {
     s('ball.nebula', 'ball', 'Nebula', 'epic', '#311b92', { color2: '#ff4081', pattern: 'nebula', fx: 'glow' }),
     s('trail.warp', 'trail', 'Warp Drive', 'legendary', '#7c4dff', { color2: '#18ffff', fx: 'glow' }),
     s('ball.eventhorizon', 'ball', 'Event Horizon', 'mythic', '#0a0014', { color2: '#ff9100', pattern: 'nebula', fx: 'mythic' }),
+    // 🌸 Sakura Case
+    b('ball.mochi', 'ball', 'Mochi', 'common', '#fbe3ea', { color2: '#f48fb1', pattern: 'gradient' }),
+    b('ball.temari', 'ball', 'Temari', 'common', '#c62828', { color2: '#ffe082', pattern: 'star' }),
+    b('trail.petals', 'trail', 'Petal Fall', 'common', '#ffc1d9', { color2: '#ffffff' }),
+    b('ball.koi', 'ball', 'Koi Scales', 'rare', '#ffffff', { color2: '#ff5722', pattern: 'marble' }),
+    b('putter.bamboo', 'putter', 'Bamboo Cane', 'rare', '#9ccc65', { color2: '#558b2f', pattern: 'stripes', shape: 'cane' }),
+    b('ball.lantern', 'ball', 'Paper Lantern', 'epic', '#ff7043', { color2: '#ffe0b2', pattern: 'stripes', fx: 'glow' }),
+    b('ball.kintsugi', 'ball', 'Kintsugi', 'legendary', '#263238', { color2: '#ffc947', pattern: 'marble', fx: 'metal' }),
+    b('ball.hanami', 'ball', 'Eternal Hanami', 'mythic', '#ff7fb2', { color2: '#fff0f6', pattern: 'petals', fx: 'mythic' }),
+    // 🏝️ Lagoon Case
+    l('ball.coconut', 'ball', 'Coconut', 'common', '#6d4c41', { color2: '#d7ccc8', pattern: 'marble' }),
+    l('ball.starfish', 'ball', 'Starfish', 'common', '#ff8a65', { color2: '#ffe0b2', pattern: 'star' }),
+    l('trail.seafoam', 'trail', 'Sea Foam', 'common', '#b2ebf2', { color2: '#ffffff' }),
+    l('ball.reef', 'ball', 'Coral Reef', 'rare', '#ff6e6e', { color2: '#26c6da', pattern: 'sprinkles' }),
+    l('putter.paddle', 'putter', 'Canoe Paddle', 'rare', '#c98a4b', { color2: '#00acc1', shape: 'hockey' }),
+    l('ball.jellyfish', 'ball', 'Jellyfish', 'epic', '#18ffff', { color2: '#b388ff', pattern: 'gradient', fx: 'glow' }),
+    l('ball.pearl', 'ball', 'Black Pearl', 'legendary', '#3a3f58', { color2: '#b7c4e8', pattern: 'gradient', fx: 'metal' }),
+    l('ball.leviathan', 'ball', 'Leviathan', 'mythic', '#00796b', { color2: '#64ffda', pattern: 'hex', fx: 'mythic' }),
+    // 🏯 Temple Case
+    t('ball.jade', 'ball', 'Jade', 'common', '#4db38a', { color2: '#c8f0dc', pattern: 'marble' }),
+    t('ball.mosaic', 'ball', 'Mosaic', 'common', '#e8dcc0', { color2: '#2f9a94', pattern: 'hex' }),
+    t('trail.incense', 'trail', 'Incense', 'common', '#d9d2c5', { color2: '#b39ddb' }),
+    t('ball.mandala', 'ball', 'Mandala', 'rare', '#7e57c2', { color2: '#ffd54f', pattern: 'petals' }),
+    t('putter.gong', 'putter', 'Gong Mallet', 'rare', '#8d3b2a', { color2: '#ffc94a', shape: 'hammer' }),
+    t('ball.sunstone', 'ball', 'Sunstone', 'epic', '#ff9800', { color2: '#fff59d', pattern: 'rings', fx: 'glow' }),
+    t('ball.bronze', 'ball', 'Temple Bronze', 'legendary', '#8c6239', { color2: '#3fa796', pattern: 'marble', fx: 'metal' }),
+    t('ball.skydragon', 'ball', 'Sky Dragon', 'mythic', '#1e88e5', { color2: '#ffd740', pattern: 'hex', fx: 'mythic' }),
   ];
 }
 

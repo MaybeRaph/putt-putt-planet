@@ -391,7 +391,8 @@ export class CourseView {
     this.root.add(mesh);
     // A bridge (green with nothing under it, well off the ground) turns see-through when the ball
     // rolls beneath it.
-    if (s.skirt === false && Math.min(...left.map((p) => p[1])) - this.groundY > 0.9) this.occluders.push(mesh);
+    if (s.skirt === false && Math.min(...left.map((p) => p[1])) - this.groundY > 0.9)
+      this.occluders.push(mesh);
     if (s.skirt === false || this.theme.decorKit === 'space') return;
     // Earth curtains under both edges so a slide reads as a bank, not a floating plank.
     const cpos: number[] = [];
@@ -802,6 +803,9 @@ export class CourseView {
       frozen: { a: '#a9d8ee', b: '#d8f1fb', rim: '#ffffff', opacity: 0.72, metal: 0.1 },
       clockwork: { a: '#b8893f', b: '#8f6a33', rim: '#e0c07a', opacity: 1, metal: 0.65 },
       space: { a: '#7fe0ff', b: '#4a6cff', rim: '#c8f4ff', opacity: 0.55, metal: 0.3 },
+      sakura: { a: '#b93a2c', b: '#8f2c24', rim: '#2e2b33', opacity: 1, metal: 0 },
+      lagoon: { a: '#c99a5e', b: '#e2bd85', rim: '#f6ecd2', opacity: 1, metal: 0 },
+      temple: { a: '#cfc2a4', b: '#b5a98d', rim: '#e0b65a', opacity: 1, metal: 0 },
     };
     const L = look[kit] ?? look.meadow;
     const pts = t.points.map((p) => new THREE.Vector3(...p));
@@ -1245,7 +1249,9 @@ export class CourseView {
             return [dx / l, dz / l];
           };
           const [t, c] = [aim(this.hole.tee), aim(this.hole.cup)];
-          this.root.add(buildCave(o, this.theme.decorKit, own, [o.a[0] + t[0] + c[0], o.a[1], o.a[2] + t[1] + c[1]]));
+          this.root.add(
+            buildCave(o, this.theme.decorKit, own, [o.a[0] + t[0] + c[0], o.a[1], o.a[2] + t[1] + c[1]]),
+          );
           break;
         }
         // A gold entry pad is the jackpot kind: it warps a slow ball to the green.

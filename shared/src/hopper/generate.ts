@@ -77,6 +77,18 @@ const NAMES: Record<string, [string[], string[]]> = {
     ['Comet', 'Nebula', 'Quasar', 'Meteor', 'Orbit', 'Pulsar', 'Nova', 'Stardust'],
     ['Drift', 'Belt', 'Rim', 'Halo', 'Crossing', 'Reach', 'Corridor', 'Spiral'],
   ],
+  sakura: [
+    ['Blossom', 'Lantern', 'Petal', 'Bamboo', 'Koi', 'Maple', 'Moonlit', 'Crane'],
+    ['Path', 'Garden', 'Bridge', 'Gate', 'Terrace', 'Grove', 'Stream', 'Steps'],
+  ],
+  lagoon: [
+    ['Coconut', 'Coral', 'Driftwood', 'Mango', 'Seashell', 'Trade Wind', 'Palm', 'Sunset'],
+    ['Cove', 'Reef', 'Dock', 'Shallows', 'Sandbar', 'Bay', 'Jetty', 'Surf'],
+  ],
+  temple: [
+    ['Cloud', 'Golden', 'Jade', 'Echo', 'Ancient', 'Windswept', 'Marble', 'Dawn'],
+    ['Stair', 'Terrace', 'Court', 'Summit', 'Walk', 'Pillar', 'Sanctum', 'Ledge'],
+  ],
 };
 const BOSS_NAMES: Record<string, string> = {
   meadow: 'The Old Windmill',
@@ -84,6 +96,9 @@ const BOSS_NAMES: Record<string, string> = {
   frozen: 'The Glacier King',
   clockwork: 'The Grand Escapement',
   space: 'Event Horizon',
+  sakura: 'The Thousand Gates',
+  lagoon: 'The Kraken\'s Teacup',
+  temple: 'The Cloud Throne',
 };
 
 export function worldTheme(world: string): Theme {
@@ -171,6 +186,9 @@ export function stageHole(
         frozen: '#d5e0e8',
         clockwork: '#b9aa9c',
         space: '#3a3658',
+        sakura: '#e6d3da',
+        lagoon: '#cfe2e4',
+        temple: '#dcdcd8',
       };
       theme.fog = grey[theme.decorKit] ?? '#c9d2cf';
       break;
@@ -784,6 +802,9 @@ const BOSS_SPECIAL: Record<string, Special> = {
   frozen: 'lake',
   clockwork: 'fork',
   space: 'jump',
+  sakura: 'stream',
+  lagoon: 'lake',
+  temple: 'jump',
 };
 const BOSS_HEAVY: Record<string, Feature[]> = {
   meadow: ['windmill', 'spinner', 'mover', 'pendulum'],
@@ -791,6 +812,9 @@ const BOSS_HEAVY: Record<string, Feature[]> = {
   frozen: ['windmill', 'ice', 'spinner', 'roller'],
   clockwork: ['gate', 'mover', 'windmill', 'conveyor', 'pendulum', 'magnet'],
   space: ['spinner', 'gate', 'windmill', 'magnet'],
+  sakura: ['pendulum', 'windmill', 'spinner', 'mover'],
+  lagoon: ['windmill', 'roller', 'mover', 'spinner'],
+  temple: ['pendulum', 'gate', 'spinner', 'mover'],
 };
 const TOWER: Record<string, string> = {
   meadow: '#8a6a4a',
@@ -798,6 +822,9 @@ const TOWER: Record<string, string> = {
   frozen: '#bcdcec',
   clockwork: '#b08d57',
   space: '#6d6a99',
+  sakura: '#6a4638',
+  lagoon: '#c9a06a',
+  temple: '#c2b696',
 };
 const BRIDGE: Record<string, string> = {
   meadow: '#a0703f',
@@ -805,6 +832,9 @@ const BRIDGE: Record<string, string> = {
   frozen: '#9fc6dd',
   clockwork: '#a17d45',
   space: '#7d7aa8',
+  sakura: '#c8372d',
+  lagoon: '#b98a55',
+  temple: '#cabd9d',
 };
 /** What rolls about on each planet. */
 const ROLLERS: Record<string, 'jawbreaker' | 'snowball' | 'boulder' | 'steel'> = {
@@ -813,6 +843,9 @@ const ROLLERS: Record<string, 'jawbreaker' | 'snowball' | 'boulder' | 'steel'> =
   frozen: 'snowball',
   clockwork: 'steel',
   space: 'steel',
+  sakura: 'boulder',
+  lagoon: 'boulder',
+  temple: 'boulder',
 };
 const ISLET: Record<string, string> = {
   meadow: 'rock',
@@ -820,6 +853,9 @@ const ISLET: Record<string, string> = {
   frozen: 'iceblock',
   clockwork: 'gear',
   space: 'spacerock',
+  sakura: 'rock',
+  lagoon: 'rock',
+  temple: 'rock',
 };
 
 const norm = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -2275,6 +2311,9 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     frozen: socks < 2 ? ['ice', 'ice', 'roller'] : ['pillars', 'roller'],
     clockwork: depth >= 3 ? ['gate', 'mover', 'spinner', 'pendulum', 'magnet'] : ['spinner'],
     space: ['spinner', 'boost', 'magnet'],
+    sakura: ['bumpers', 'pendulum', 'sand'],
+    lagoon: socks < 3 ? ['pools', 'sand', 'roller'] : ['sand', 'roller'],
+    temple: ['spinner', 'pendulum', 'gate'],
   };
   // The moving and pulling machines wait for the second hole.
   const early = new Set<Feature>(['gate', 'mover', 'pendulum', 'roller', 'magnet']);
@@ -3025,6 +3064,9 @@ const DECOR: Record<string, string[]> = {
   frozen: ['snowpine', 'snowman', 'crystal', 'iceblock'],
   clockwork: ['gear', 'pipe', 'chimney', 'crate'],
   space: ['spacerock', 'alienplant', 'antenna', 'crystal'],
+  sakura: ['tree', 'bush', 'flower', 'rock'],
+  lagoon: ['bush', 'rock', 'flower'],
+  temple: ['pine', 'bush', 'rock', 'flower'],
 };
 
 /** Crate positions on the Wishing Green, left to right (stable: the UI labels them). */
