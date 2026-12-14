@@ -5,7 +5,8 @@ import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
 import { SkyDome } from './sky';
-import { liveSun, lookFor, sunAt } from './lighting';
+import { gradeFor, hazeColors, liveSun, lookFor, sunAt } from './lighting';
+import { installHaze, setHaze, setHazeSun } from './fog';
 import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
 import { CompositePass, FinishPass, GlowPass } from './post';
@@ -233,6 +234,9 @@ export const TIERS: Record<Quality, Tier> = {
   },
 };
 
+/** Tone mapping curve (see CompositePass): 0 ACES, 1 Khronos neutral, 2 AgX, 3 ACES per channel. */
+const TONE = 0;
+
 /** Time between backdrop frames (a hair under 1/30 s, so a 60 Hz screen draws every other one). */
 const SOFT_FRAME = 0.031;
 
@@ -300,6 +304,7 @@ export class Renderer {
   private readonly cloudDrift = new THREE.Vector2();
 
   constructor(container: HTMLElement) {
+    installHaze();
     this.gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.pacer = new FramePacer();
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
@@ -451,6 +456,7 @@ export class Renderer {
       this.configureRays();
     }
     this.composer.addPass(this.grade);
+    this.configureGrade();
     // Edge filters work on the finished picture (after tone mapping), before the grain.
     if (smaa) {
       this.smaa = new SMAAPass();
@@ -531,6 +537,7 @@ export class Renderer {
     this.scene.environmentIntensity = look.env;
     worldLight.cloudAmount.value = dense ? 0 : this.skyDome.shadow;
     this.configureRays();
+    this.configureGrade();
     this.ambience.applyTheme(theme);
     this.buildEnvironment();
   }
@@ -558,6 +565,7 @@ export class Renderer {
     this.groundY = min.y;
     this.aimSun();
     this.configureRays();
+    this.configureGrade();
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -r;
     cam.right = cam.top = r;
@@ -611,6 +619,7 @@ export class Renderer {
     this.sun.target.position.copy(this.shadowCenter);
     this.skyMat.uniforms.uSunDir.value.copy(dir);
     liveSun.copy(dir);
+    setHazeSun(dir);
     const up = Math.max(0.15, dir.y);
     worldLight.sunSlope.value.set(dir.x / up, dir.z / up);
     // A moving sun redraws the far shadows now and then (every couple of degrees).
@@ -661,6 +670,32 @@ export class Renderer {
     worldLight.farOn.value = 1;
     this.farDir.copy(this.sunDir);
     return lit;
+  }
+
+  /** Colour grade and distance haze of the world and time of day on show. */
+  private configureGrade(): void {
+    const theme = this.lastTheme;
+    if (!theme) return;
+    const look = lookFor(theme);
+    const { warm, cool } = hazeColors(look);
+    setHaze(
+      { warm, cool, density: look.haze, height: look.hazeHeight },
+      this.groundY,
+      theme.fogFar < 40 || !TIERS[this.quality].grade,
+    );
+    const g = gradeFor(theme);
+    this.gl.toneMappingExposure = g.exposure;
+    if (!this.grade) return;
+    const u = this.grade.uniforms;
+    u.uTone.value = TONE;
+    u.uVignette.value = g.vignette;
+    u.uSaturation.value = g.saturation;
+    u.uContrast.value = g.contrast;
+    u.uShadowTint.value.set(...g.shadow);
+    u.uHighTint.value.set(...g.high);
+    const ao = new THREE.Color(g.aoTint);
+    u.uAoTint.value.set(ao.r, ao.g, ao.b);
+    u.uSunColor.value.set(theme.sun);
   }
 
   /** Per-world light-shaft colour and strength (none in space or in thick fog). */

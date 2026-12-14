@@ -187,6 +187,8 @@ uniform float uMoon; uniform float uStars; uniform float uAurora;
 uniform sampler2D uCloudTex; uniform mat4 uCloudVP; uniform float uCloudOn;
 varying vec3 vP;
 
+// (pow() of a negative number is undefined, even squared.)
+float sq(float x){ return x * x; }
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float h31(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 h33(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -355,7 +357,7 @@ vec3 ringedPlanet(vec3 d, vec3 col){
     vec3 hp = d * tS;
     vec3 nrm = normalize(hp - pc);
     float lat = dot(nrm, N);
-    float bands = sin(lat * 11.0 + 1.5 * vn(vec2(lat * 5.0, 1.0)) + 0.6 * sin(nrm.x * 6.0 + lat * 3.0)) * 0.5 + 0.5;
+    float bands = sin(lat * 11.0 + 1.5 * vn(vec2(lat * 5.0, 1.0)) + 0.6 * sin(nrm.x * 6.0 + lat * 3.0)) * 0.4999 + 0.5;
     vec3 base = mix(vec3(0.86, 0.62, 0.42), vec3(0.98, 0.9, 0.74), bands);
     base = mix(base, vec3(0.62, 0.36, 0.38), smoothstep(0.55, 0.9, vn(vec2(lat * 9.0 + 3.0, atan(nrm.z, nrm.x) * 2.0))) * 0.45);
     float lit = smoothstep(-0.08, 0.5, dot(nrm, L));
@@ -416,7 +418,7 @@ void main(){
   float hglow = exp(-max(h, 0.0) * mix(7.0, 11.0, low));
   col += glowCol * pow(toward, mix(3.0, 1.6, low)) * hglow * (0.2 + 0.22 * low) * uHalo;
   col *= mix(0.9, 1.0, toward);
-  col += vec3(1.0, 0.55, 0.62) * uHalo * 0.09 * pow(1.0 - toward, 2.0) * exp(-pow((h - 0.07) / 0.08, 2.0)) * low;
+  col += vec3(1.0, 0.55, 0.62) * uHalo * 0.09 * (1.0 - toward) * (1.0 - toward) * exp(-sq((h - 0.07) / 0.08)) * low;
 
   if (uMoon < 0.5) {
     // Sun: soft-edged disc, a tight corona, a wide warm glow.
@@ -441,7 +443,7 @@ void main(){
     }
     col += mc * (pow(s, 600.0) * 1.2 + pow(s, 60.0) * 0.3 + pow(s, 7.0) * 0.07) * uHalo;
     // 22 degree halo.
-    float ring = exp(-pow((acos(clamp(s, -1.0, 1.0)) - 0.384) / 0.03, 2.0));
+    float ring = exp(-sq((acos(clamp(s, -1.0, 1.0)) - 0.384) / 0.03));
     col += mc * ring * 0.05 * uHalo;
   }
 
@@ -527,7 +529,8 @@ void main(){
   float g2 = fract(52.9829189 * fract(dot(gl_FragCoord.yx + 17.0, vec2(0.06711056, 0.00583715))));
   col *= 1.0 + (g1 + g2 - 1.0) * 0.016;
   #endif
-  gl_FragColor = vec4(col, 1.0);
+  // One invalid pixel would spread through the whole reflection map, so never let one out.
+  gl_FragColor = vec4(min(max(col, vec3(0.0)), vec3(60.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
