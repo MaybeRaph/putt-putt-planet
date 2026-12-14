@@ -164,6 +164,30 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
     place(house(2, true), homes, { far: true });
   }
 
+  // ── what the hole itself asks for, right by the green ────────────────────────────────────
+  {
+    const asked = (kind: string): Put[] =>
+      o.hole.decor
+        .filter((d) => d.kind === `sakura:${kind}`)
+        .map((d) => {
+          const [x, , z] = d.pos;
+          // (Bamboo and stones stand on the green, the rest on the ground beside it.)
+          const onGreen = kind === 'bamboo' || kind === 'stone';
+          if (!onGreen) taken.push({ x, z, r: kind === 'torii' ? 2.6 : 0.8 });
+          return {
+            x,
+            y: onGreen ? d.pos[1] : v.heightAt(x, z) - 0.05,
+            z,
+            yaw: (kind === 'torii' ? Math.PI / 2 : 0) - d.rotY,
+            s: d.scale,
+          };
+        });
+    place(torii(5), asked('torii'), { shadow: 'near' });
+    place(lantern(3, lo), asked('lantern'), { shadow: 'near' });
+    place(mossRock(9), asked('stone'), { shadow: 'near' });
+    place(bamboo(5, true), asked('bamboo'), { shadow: 'near' });
+  }
+
   // ── blossom ──────────────────────────────────────────────────────────────────────────────
   const kinds = (['broad', 'twisted', 'weeping', 'young'] as const).map((k, i) => cherry(k, 3 + i * 5, lo));
   const byKind: Put[][] = kinds.map(() => []);

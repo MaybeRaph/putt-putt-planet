@@ -405,6 +405,8 @@ export function buildDecor(
     let x = d.pos[0],
       z = d.pos[2];
     const ground = heightAt(x, z);
+    // ("sakura:torii" and the like: drawn by that world's own scenery.)
+    if (d.kind.includes(':')) continue;
     const rad = footR(d.kind, d.scale);
     let y = ground;
     if (onCourse(x, z, 0) && d.pos[1] > ground + 0.6) {

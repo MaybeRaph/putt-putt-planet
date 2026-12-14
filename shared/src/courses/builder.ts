@@ -445,6 +445,8 @@ export interface HoleSpec {
   tunnels?: Tunnel[];
   tip?: string;
   gravityScale?: number;
+  /** Time of day (golden hour when left out). */
+  mood?: HoleInput['mood'];
 }
 
 export function makeHole(spec: HoleSpec): HoleInput {
@@ -464,6 +466,7 @@ export function makeHole(spec: HoleSpec): HoleInput {
     path: spec.path ?? spec.points,
     tip: spec.tip,
     gravityScale: spec.gravityScale ?? 1,
+    ...(spec.mood ? { mood: spec.mood } : {}),
   };
 }
 
