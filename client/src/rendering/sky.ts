@@ -138,7 +138,7 @@ interface MoodSky {
 }
 
 const MOOD_SKY: Record<Mood, MoodSky> = {
-  golden: { stars: 0, moon: false, aurora: 0.3, halo: 1, light: 1, vol: {} },
+  golden: { stars: 0, moon: false, aurora: 0.3, halo: 0.75, light: 1, vol: {} },
   dawn: { stars: 0.1, moon: false, aurora: 0.15, halo: 1, light: 0.95, vol: { coverMul: 0.8, bands: 0.5 } },
   day: { stars: 0, moon: false, aurora: 0.1, halo: 0.55, light: 1, vol: { coverMul: 1.05 } },
   dusk: { stars: 0.4, moon: false, aurora: 0.3, halo: 1.1, light: 0.85, vol: { coverMul: 0.9, bands: 0.7 } },
@@ -643,6 +643,11 @@ export class SkyDome {
       u.uCloudLit.value.lerp(u.uSunColor.value, 0.6);
       u.uCloudShade.value.lerp(u.uMid.value, 0.6);
     }
+    // A low sun paints the clouds: burning edges, dusky undersides.
+    if (mood === 'golden' || mood === 'dusk' || mood === 'dawn') {
+      u.uCloudLit.value.lerp(u.uSunColor.value, 0.7);
+      u.uCloudShade.value.lerp(u.uTop.value, 0.35).lerp(u.uMid.value, 0.35);
+    }
     this.paintedCover = st.clouds * (mood === 'storm' ? 1.6 : mood === 'night' ? 0.6 : 1);
     this.paintedCirrus = st.cirrus * (mood === 'storm' ? 0.2 : 1);
     u.uLayered.value = mood === 'storm' ? 0.6 : st.layered;
@@ -657,7 +662,7 @@ export class SkyDome {
     L.haze.set(theme.skyBottom);
     const sun = new THREE.Color(theme.sun);
     sun.multiplyScalar(1 / Math.max(sun.r, sun.g, sun.b, 0.01));
-    L.lit.set('#ffffff').lerp(sun, mood === 'night' ? 0.6 : 0.5).multiplyScalar(1.3 * ms.light);
+    L.lit.set('#ffffff').lerp(sun, mood === 'night' ? 0.6 : mood === 'day' || mood === 'storm' ? 0.4 : 0.88).multiplyScalar(1.3 * ms.light);
     L.shade.set(st.cloudShade).lerp(u.uMid.value, mood === 'night' || mood === 'storm' ? 0.7 : 0.4);
     if (mood === 'night') L.shade.multiplyScalar(0.4);
     else if (mood === 'storm') L.shade.multiplyScalar(0.55);

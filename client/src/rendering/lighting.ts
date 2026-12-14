@@ -31,10 +31,10 @@ export interface Grade {
 const GRADE: Grade = {
   exposure: 1,
   saturation: 1.1,
-  contrast: 1.08,
-  vignette: 0.3,
-  shadow: [0.84, 0.95, 1.14],
-  high: [1.05, 1.0, 0.92],
+  contrast: 1.14,
+  vignette: 0.38,
+  shadow: [0.94, 0.95, 1.06],
+  high: [1.08, 1.0, 0.86],
   aoTint: '#7381bd',
 };
 
@@ -71,81 +71,81 @@ export interface GoldenLook {
 
 export const GOLDEN: Record<Kit, GoldenLook> = {
   meadow: {
-    skyTop: '#3a70c0',
-    skyMid: '#86b4e6',
-    skyBottom: '#ffdcae',
-    fog: '#f1d3ac',
-    sun: '#ffc88e',
+    skyTop: '#5a5a94',
+    skyMid: '#c98c88',
+    skyBottom: '#ff9238',
+    fog: '#e08434',
+    sun: '#ffb272',
     sunIntensity: 4.6,
-    ambient: '#8eb0f0',
-    fill: 0.55,
+    ambient: '#9aa4d8',
+    fill: 0.72,
     bounce: '#7d8a4c',
-    env: 0.42,
-    elevation: 19,
-    azimuth: 34,
-    rays: 0.5,
-    rayColor: '#ffd2a0',
-    clouds: 0.42,
-    haze: 1,
+    env: 0.5,
+    elevation: 14,
+    azimuth: 18,
+    rays: 0.85,
+    rayColor: '#ff8c34',
+    clouds: 0.3,
+    haze: 0.75,
     hazeHeight: 26,
   },
   candy: {
-    skyTop: '#a070d8',
-    skyMid: '#f2a2d4',
-    skyBottom: '#ffd8b8',
-    fog: '#ffd4c8',
-    sun: '#ffc09a',
-    sunIntensity: 4.4,
-    ambient: '#c8aef5',
-    fill: 0.58,
+    skyTop: '#6c4cac',
+    skyMid: '#e07aa4',
+    skyBottom: '#ff9a60',
+    fog: '#f2906c',
+    sun: '#ffb486',
+    sunIntensity: 4.5,
+    ambient: '#b8a0e4',
+    fill: 0.74,
     bounce: '#e8a0c4',
     env: 0.48,
-    elevation: 20,
-    azimuth: 45,
-    rays: 0.45,
-    rayColor: '#ffcaa8',
-    clouds: 0.32,
-    haze: 0.9,
+    elevation: 15,
+    azimuth: 20,
+    rays: 0.8,
+    rayColor: '#ff9258',
+    clouds: 0.25,
+    haze: 0.75,
     hazeHeight: 22,
     grade: { saturation: 1.2, shadow: [0.9, 0.9, 1.18], aoTint: '#8a6cc0' },
   },
   frozen: {
-    skyTop: '#4670c8',
-    skyMid: '#aeb8ea',
-    skyBottom: '#ffd6bc',
-    fog: '#ead0d4',
-    sun: '#ffcaa2',
-    sunIntensity: 3.9,
-    ambient: '#9cbaf6',
-    fill: 0.58,
+    skyTop: '#46549c',
+    skyMid: '#b98cb0',
+    skyBottom: '#ffa060',
+    fog: '#e09a74',
+    sun: '#ffb684',
+    sunIntensity: 4.2,
+    ambient: '#9aaae4',
+    fill: 0.72,
     bounce: '#c8c4dc',
     env: 0.48,
-    elevation: 16,
-    azimuth: 56,
-    rays: 0.5,
-    rayColor: '#ffd6bc',
-    clouds: 0.36,
-    haze: 0.9,
+    elevation: 13,
+    azimuth: 20,
+    rays: 0.8,
+    rayColor: '#ff9c5c',
+    clouds: 0.28,
+    haze: 0.75,
     hazeHeight: 24,
     grade: { saturation: 1.14, shadow: [0.78, 0.92, 1.2], aoTint: '#6b7fc4' },
   },
   clockwork: {
-    skyTop: '#8c5a88',
-    skyMid: '#ea9a78',
-    skyBottom: '#ffd29a',
-    fog: '#e9b88e',
-    sun: '#ffb468',
-    sunIntensity: 4.4,
-    ambient: '#a89ee0',
-    fill: 0.5,
+    skyTop: '#584460',
+    skyMid: '#c07a58',
+    skyBottom: '#ff8c2c',
+    fog: '#d47a30',
+    sun: '#ffaa62',
+    sunIntensity: 4.5,
+    ambient: '#a09cc4',
+    fill: 0.72,
     bounce: '#6e5440',
     env: 0.42,
-    elevation: 14,
-    azimuth: 33,
-    rays: 0.55,
-    rayColor: '#ffb874',
-    clouds: 0.3,
-    haze: 1.1,
+    elevation: 13,
+    azimuth: 18,
+    rays: 0.85,
+    rayColor: '#ff8630',
+    clouds: 0.24,
+    haze: 0.8,
     hazeHeight: 20,
     grade: { contrast: 1.12, high: [1.1, 1.0, 0.86], shadow: [0.82, 0.92, 1.18], aoTint: '#6a5c9c' },
   },
@@ -170,62 +170,62 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     hazeHeight: 30,
   },
   sakura: {
-    skyTop: '#5468b8',
-    skyMid: '#d4a4c8',
-    skyBottom: '#ffd2b4',
-    fog: '#f2cac6',
-    sun: '#ffc09a',
-    sunIntensity: 4.4,
-    ambient: '#a8b0f2',
+    skyTop: '#5a569c',
+    skyMid: '#d98a94',
+    skyBottom: '#ff9448',
+    fog: '#e89060',
+    sun: '#ffb47a',
+    sunIntensity: 4.5,
+    ambient: '#aca8e0',
     fill: 0.85,
     bounce: '#b08a7c',
-    env: 0.6,
-    elevation: 27,
-    azimuth: 118,
-    rays: 0.35,
-    rayColor: '#ffcaae',
-    clouds: 0.26,
-    haze: 1,
+    env: 0.5,
+    elevation: 13,
+    azimuth: -17,
+    rays: 0.8,
+    rayColor: '#ff9040',
+    clouds: 0.2,
+    haze: 0.75,
     hazeHeight: 26,
-    grade: { shadow: [0.84, 0.92, 1.16], aoTint: '#8f86cc', contrast: 1.04 },
+    grade: { shadow: [0.84, 0.92, 1.16], aoTint: '#8f86cc', contrast: 1.1 },
   },
   lagoon: {
-    skyTop: '#1f6fd0',
-    skyMid: '#6cb9ee',
-    skyBottom: '#d9f2fb',
-    fog: '#c4e6f2',
-    sun: '#fff0d0',
-    sunIntensity: 4.6,
-    ambient: '#a8d4f5',
-    fill: 0.6,
+    skyTop: '#4058a4',
+    skyMid: '#dc9088',
+    skyBottom: '#ff9c48',
+    fog: '#ea985c',
+    sun: '#ffb67c',
+    sunIntensity: 4.5,
+    ambient: '#a4b0e0',
+    fill: 0.74,
     bounce: '#e6d3a0',
     env: 0.55,
-    elevation: 46,
-    azimuth: 40,
-    rays: 0.25,
-    rayColor: '#fff2d0',
-    clouds: 0.4,
-    haze: 0.8,
+    elevation: 14,
+    azimuth: 18,
+    rays: 0.75,
+    rayColor: '#ff9848',
+    clouds: 0.28,
+    haze: 0.7,
     hazeHeight: 30,
     grade: { saturation: 1.2, high: [1.02, 1.0, 0.96], shadow: [0.84, 1.0, 1.1], aoTint: '#5f93b8' },
   },
   temple: {
-    skyTop: '#3f74c4',
-    skyMid: '#a9c4e8',
-    skyBottom: '#ffe2bd',
-    fog: '#eadccb',
-    sun: '#ffd4a0',
-    sunIntensity: 4.4,
-    ambient: '#b0c2ee',
-    fill: 0.55,
+    skyTop: '#505c9c',
+    skyMid: '#cc9890',
+    skyBottom: '#ff9c44',
+    fog: '#e2944c',
+    sun: '#ffb476',
+    sunIntensity: 4.5,
+    ambient: '#a4aadc',
+    fill: 0.72,
     bounce: '#b9a98a',
     env: 0.48,
-    elevation: 24,
-    azimuth: 36,
-    rays: 0.5,
-    rayColor: '#ffdcae',
-    clouds: 0.36,
-    haze: 1.1,
+    elevation: 14,
+    azimuth: 17,
+    rays: 0.85,
+    rayColor: '#ff9444',
+    clouds: 0.26,
+    haze: 0.8,
     hazeHeight: 34,
   },
 };
@@ -360,7 +360,8 @@ export function gradeFor(theme: Pick<Theme, 'decorKit' | 'mood'>): Grade {
 
 /** Haze colours: warm towards the sun, cool (the sky's) away from it. */
 export function hazeColors(look: GoldenLook): { warm: THREE.Color; cool: THREE.Color } {
-  const warm = new THREE.Color(look.fog);
+  // (Brighter than white paper: mist in front of a low sun glows.)
+  const warm = new THREE.Color(look.fog).multiplyScalar(1.08);
   const cool = new THREE.Color(look.skyMid).lerp(new THREE.Color(look.skyBottom), 0.3);
   return { warm, cool };
 }
@@ -382,8 +383,8 @@ export function goldenTheme(base: Theme, mood?: Mood): Theme {
 }
 
 /** How far the sun drifts while you play: degrees of compass and height, over one cycle. */
-const DRIFT_AZ = 16;
-const DRIFT_EL = 4;
+const DRIFT_AZ = 7;
+const DRIFT_EL = 2;
 /** Seconds for one full back-and-forth drift. */
 const DRIFT_PERIOD = 300;
 
@@ -399,6 +400,18 @@ export function sunAt(
   // Sinks a little as it swings one way: reads like the sun going down, then resets slowly.
   const el = THREE.MathUtils.degToRad(g.elevation + Math.sin(w + 1.2) * DRIFT_EL);
   return out.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();
+}
+
+/**
+ * Where the sun is SEEN, given where its light comes from. At golden hour it hangs lower than its
+ * light, down among the trees at the end of the hole, while the shadows stay short enough to play in.
+ */
+export function seenSun(theme: Pick<Theme, 'decorKit' | 'mood'>, dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  out.copy(dir);
+  const mood = theme.mood ?? 'golden';
+  if (theme.decorKit === 'space' || (mood !== 'golden' && mood !== 'dusk' && mood !== 'dawn')) return out;
+  out.y *= 0.52;
+  return out.normalize();
 }
 
 /**
@@ -423,7 +436,7 @@ export function addTranslucency(shader: { fragmentShader: string }, strength: nu
   const chunk = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
     RE_DIRECT,
     `${RE_DIRECT}
-    reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * ${strength.toFixed(3)}
+    reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * ${(strength * 0.4).toFixed(3)}
       * pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0);`,
   );
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', chunk);

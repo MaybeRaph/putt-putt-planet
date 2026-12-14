@@ -5,7 +5,7 @@ import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
 import { SkyDome } from './sky';
-import { gradeFor, hazeColors, liveSkyLight, liveSun, lookFor, sunAt } from './lighting';
+import { gradeFor, hazeColors, liveSkyLight, liveSun, lookFor, seenSun, sunAt } from './lighting';
 import { installHaze, setHaze, setHazeSun } from './fog';
 import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
@@ -298,6 +298,8 @@ export class Renderer {
   private lastTheme: Theme | null = null;
   /** Direction towards the sun (per world; drives the sky and the shadows). */
   private readonly sunDir = new THREE.Vector3(0.55, 0.75, 0.38).normalize();
+  /** Where the sun stands in the sky (a little lower than its light comes from, see seenSun). */
+  private readonly skySun = this.sunDir.clone();
   /** The ground has been baked for the hole on show (see bakeGround). */
   private grounded = false;
   /** How far the drifting clouds have moved (metres). */
@@ -356,7 +358,7 @@ export class Renderer {
     for (const l of [this.hemi, this.sun, this.farSun]) l.layers.enableAll();
     this.camera.layers.enableAll();
 
-    this.skyDome = new SkyDome(this.sunDir);
+    this.skyDome = new SkyDome(this.skySun);
     this.skyMat = this.skyDome.material;
     this.sky = this.skyDome.mesh;
     this.scene.add(this.sky);
@@ -521,6 +523,7 @@ export class Renderer {
     const look = lookFor(theme);
     this.skyDome.applyTheme(theme, look);
     sunAt(theme, this.dynamicSun ? this.time : null, this.sunDir);
+    seenSun(theme, this.sunDir, this.skySun);
     liveSun.copy(this.sunDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(theme.fog);
@@ -618,9 +621,12 @@ export class Renderer {
     const dir = this.sunDir;
     this.sun.position.copy(this.shadowCenter).addScaledVector(dir, this.shadowRadius + 15);
     this.sun.target.position.copy(this.shadowCenter);
-    this.skyMat.uniforms.uSunDir.value.copy(dir);
+    if (this.lastTheme) seenSun(this.lastTheme, dir, this.skySun);
+    else this.skySun.copy(dir);
+    this.skyMat.uniforms.uSunDir.value.copy(this.skySun);
+    this.rays?.seenSun.copy(this.skySun);
     liveSun.copy(dir);
-    setHazeSun(dir);
+    setHazeSun(this.skySun);
     const up = Math.max(0.15, dir.y);
     worldLight.sunSlope.value.set(dir.x / up, dir.z / up);
     // A moving sun redraws the far shadows now and then (every couple of degrees).
@@ -705,6 +711,7 @@ export class Renderer {
     if (!this.rays || !theme) return;
     const look = lookFor(theme);
     const dense = theme.fogFar < 40;
+    this.rays.seenSun.copy(this.skySun);
     this.rays.configure(look.rayColor, dense ? look.rays * 0.4 : look.rays, this.groundY);
   }
 
