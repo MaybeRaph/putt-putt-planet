@@ -76,6 +76,7 @@ export class Game {
     this.renderer.setQuality(this.settings.quality);
     this.renderer.setGrain(this.settings.grain);
     this.renderer.setDynamicSun(this.settings.movingSun && !this.settings.reducedMotion);
+    this.renderer.setReducedMotion(this.settings.reducedMotion);
     this.renderer.pacer.capped = this.settings.vsync === 'half';
     applyHudScale(this.settings.hudScale);
     this.ui = new UIRoot(container);
@@ -681,6 +682,7 @@ export class Game {
     this.renderer.setAntiAlias(this.settings.aa);
     this.renderer.setGrain(this.settings.grain);
     this.renderer.setDynamicSun(this.settings.movingSun && !this.settings.reducedMotion);
+    this.renderer.setReducedMotion(this.settings.reducedMotion);
     this.renderer.pacer.capped = this.settings.vsync === 'half';
     audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     applyHudScale(this.settings.hudScale);
