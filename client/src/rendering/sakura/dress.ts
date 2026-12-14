@@ -1,0 +1,254 @@
+import * as THREE from 'three';
+import { fbm, smoothstep } from '../noise';
+import type { VistaOpts } from '../vistas';
+import { hazeMaterial, type Haze } from './haze';
+import { blossomTexture, sakuraMaterial } from './material';
+import { puff } from './mesher';
+import { house, lantern, pagoda, shrine, torii } from './models';
+import { azalea, bamboo, cedar, cherry, maple, mossRock, rngOf, type Model } from './trees';
+import type { Valley } from './valley';
+
+/**
+ * Everything that stands in Sakura Valley: blossom trees framing the view, gates up the hill,
+ * the pagoda, lanterns, the village across the lake, woods on the hills. Placed by rule, the same
+ * every time for a hole: nothing tall inside the window to the hero view, nothing on the course.
+ */
+
+interface Put {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  s: number;
+  tint?: number;
+}
+
+/** Half the angle (radians) kept clear of trees on either side of the way the player looks. */
+const WINDOW = THREE.MathUtils.degToRad(23);
+
+export interface Dress {
+  group: THREE.Group;
+  dispose: () => void;
+}
+
+export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
+  const group = new THREE.Group();
+  const trash: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(t: T): T => {
+    trash.push(t);
+    return t;
+  };
+  const rand = rngOf(o.seed + 41);
+  const range = (a: number, b: number): number => a + rand() * (b - a);
+  const lo = o.detail < 1;
+  const rich = o.detail >= 3;
+
+  const wood = keep(sakuraMaterial({ roughness: 0.85 }));
+  const petalMap = lo ? null : keep(blossomTexture());
+  const petals = petalMap ? keep(sakuraMaterial({ roughness: 0.7, map: petalMap, soft: true })) : null;
+  // Beyond about 90 m things wear the valley's own haze, like the hills they stand on.
+  const farWood = keep(hazeMaterial(sakuraMaterial({ roughness: 0.85, key: 'F' }), haze, 'dress'));
+
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  /** Draws a model at every given place, in one call per part. */
+  const place = (m: Model, list: Put[], how: { shadow?: 'near' | 'far'; far?: boolean } = {}): void => {
+    if (!list.length) return;
+    const parts: [THREE.BufferGeometry, THREE.Material][] = [[m.wood, how.far ? farWood : wood]];
+    if (m.cards && petals && !how.far) parts.push([m.cards, petals]);
+    for (const [geo, mat] of parts) {
+      keep(geo);
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      keep(mesh);
+      list.forEach((p, i) => {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(0, p.yaw, 0);
+        dummy.scale.setScalar(p.s);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        mesh.setColorAt(i, tint.setScalar(p.tint ?? 1));
+      });
+      mesh.receiveShadow = !how.far;
+      if (mat !== petals) {
+        mesh.castShadow = how.shadow === 'near';
+        if (how.shadow === 'far') mesh.userData.farCaster = true;
+      }
+      group.add(mesh);
+    }
+  };
+
+  // ── rules ────────────────────────────────────────────────────────────────────────────────
+  /** Angle between the player's view from the tee and the way to (x, z); positive = right. */
+  const offView = (x: number, z: number): number => {
+    const dx = x - o.eye.x,
+      dz = z - o.eye.y;
+    return Math.atan2(o.view.x * dz - o.view.y * dx, o.view.x * dx + o.view.y * dz);
+  };
+  const dry = (x: number, z: number, margin: number): boolean => {
+    const [a, b] = v.local(x, z);
+    return v.lakeDepth(a, b) < -margin;
+  };
+  const taken: { x: number; z: number; r: number }[] = [];
+  const roomFor = (x: number, z: number, r: number): boolean =>
+    taken.every((t) => Math.hypot(t.x - x, t.z - z) > (t.r + r) * 0.8);
+  const spot = (x: number, z: number, s = 1, sink = 0.05): Put => ({
+    x,
+    y: v.heightAt(x, z) - sink * s,
+    z,
+    yaw: rand() * Math.PI * 2,
+    s,
+    tint: range(0.92, 1.05),
+  });
+  /** Tries random places round the course, `near` to `far` metres from its middle. */
+  const scatter = (
+    want: number,
+    near: number,
+    far: number,
+    r: number,
+    ok: (x: number, z: number) => boolean,
+    size: [number, number],
+  ): Put[] => {
+    const out: Put[] = [];
+    for (let i = 0; i < want * 14 && out.length < want; i++) {
+      const a = rand() * Math.PI * 2;
+      // (Even cover: as many per square metre far out as close by.)
+      const d = Math.sqrt(near * near + rand() * (far * far - near * near));
+      const x = o.center.x + Math.cos(a) * (o.half.x + d);
+      const z = o.center.y + Math.sin(a) * (o.half.y + d);
+      const s = range(size[0], size[1]);
+      if (o.keepOut(x, z, r * s) || !dry(x, z, 2) || !ok(x, z) || !roomFor(x, z, r * s)) continue;
+      taken.push({ x, z, r: r * s });
+      out.push(spot(x, z, s));
+    }
+    return out;
+  };
+  const beside = (x: number, z: number): boolean => Math.abs(offView(x, z)) > WINDOW;
+
+  // ── landmarks (first, so the woods grow round them) ──────────────────────────────────────
+  {
+    const p = v.spot(v.pagodaSite.a, v.pagodaSite.b);
+    taken.push({ x: p.x, z: p.z, r: 9 });
+    place(pagoda(3), [{ ...p, yaw: -p.yaw + 0.5, s: 1.25 }], { shadow: 'far', far: true });
+
+    // The way of the gates: a tunnel of torii climbing to a small shrine.
+    const G = v.gateRoad;
+    const gates: Put[] = [];
+    const lamps: Put[] = [];
+    const along = (d: number, side = 0): Put => {
+      const q = v.spot(
+        Math.cos(G.beta) * d - Math.sin(G.beta) * side,
+        Math.sin(G.beta) * d + Math.cos(G.beta) * side,
+      );
+      taken.push({ x: q.x, z: q.z, r: 2.4 });
+      // (A gate's opening looks along its z axis: down the road.)
+      return { x: q.x, y: q.y - 0.1, z: q.z, yaw: Math.PI / 2 - q.yaw, s: 1 };
+    };
+    for (let d = G.from - 14, i = 0; d < G.to + 4; d += 5.2, i++) {
+      gates.push({ ...along(d), s: i === 0 ? 1.75 : 1.3 });
+      if (i % 3 === 1) for (const side of [-3.4, 3.4]) lamps.push({ ...along(d + 2.6, side), s: 1.2 });
+    }
+    place(torii(1), gates, { shadow: 'far' });
+    place(lantern(2, !rich), lamps);
+    place(shrine(1), [{ ...along(G.to + 12), s: 2.6 }], { shadow: 'far' });
+
+    // The village on the far shore: little roofs along the water, lit windows at dusk.
+    const homes: Put[] = [];
+    for (let i = 0; i < (lo ? 16 : 34); i++) {
+      const b = -78 + (i / 34) * 150 + range(-3, 3);
+      let a = 190;
+      while (a < 330 && v.lakeDepth(a, b) > -5) a += 2;
+      a += range(0, 16);
+      const q = v.spot(a, b);
+      homes.push({ x: q.x, y: q.y - 0.1, z: q.z, yaw: range(-0.4, 0.4) - v.yawA, s: range(1.5, 2.2), tint: range(0.9, 1.06) });
+    }
+    place(house(2, true), homes, { far: true });
+  }
+
+  // ── blossom ──────────────────────────────────────────────────────────────────────────────
+  const kinds = (['broad', 'twisted', 'weeping', 'young'] as const).map((k, i) => cherry(k, 3 + i * 5, lo));
+  const byKind: Put[][] = kinds.map(() => []);
+  // Two old trees frame the picture, left and right, with their branches reaching in.
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 24; k++) {
+      const ang = Math.atan2(o.view.y, o.view.x) + side * THREE.MathUtils.degToRad(31 + (k % 8) * 2.2);
+      const d = 11.5 + Math.floor(k / 8) * 2.5 + (side > 0 ? 2.5 : 0);
+      const x = o.eye.x + Math.cos(ang) * d,
+        z = o.eye.y + Math.sin(ang) * d;
+      if (o.keepOut(x, z, 2.6) || !dry(x, z, 1)) continue;
+      taken.push({ x, z, r: 3 });
+      byKind[side < 0 ? 0 : 1].push({ ...spot(x, z, 1.05), yaw: side * 0.7 });
+      break;
+    }
+  }
+  const near = scatter(Math.round((lo ? 12 : 24) * o.density), 4, 30, 3.1, beside, [0.8, 1.15]);
+  near.forEach((p, i) => byKind[[0, 1, 0, 2, 3, 1][i % 6]].push(p));
+  kinds.forEach((m, i) => place(m, byKind[i], { shadow: 'near' }));
+
+  // Low things close by: clipped azaleas, mossy stones, lanterns, a maple or two for contrast.
+  const anywhere = (): boolean => true;
+  place(mossRock(1), scatter(Math.round(14 * o.density), 0.5, 16, 0.7, anywhere, [0.6, 1.7]), { shadow: 'near' });
+  place(mossRock(4), scatter(Math.round(10 * o.density), 0.5, 22, 0.8, anywhere, [0.5, 2.2]), { shadow: 'near' });
+  place(azalea(1), scatter(Math.round(12 * o.density), 0.5, 14, 0.8, anywhere, [0.7, 1.4]), { shadow: 'near' });
+  place(azalea(2), scatter(Math.round(10 * o.density), 0.5, 18, 0.8, anywhere, [0.6, 1.3]), { shadow: 'near' });
+  place(lantern(1, lo), scatter(5, 0.2, 5, 0.6, anywhere, [0.8, 1.0]), { shadow: 'near' });
+  place(maple(2), scatter(Math.round(5 * o.density), 4, 26, 1.7, beside, [0.9, 1.3]), { shadow: 'near' });
+  place(bamboo(2, !rich), scatter(Math.round(14 * o.density), 7, 40, 1.3, (x, z) => {
+    const [a] = v.local(x, z);
+    return a < 4 && beside(x, z);
+  }, [0.9, 1.3]), { shadow: 'far' });
+
+  // ── the middle distance ──────────────────────────────────────────────────────────────────
+  const mid = scatter(Math.round((lo ? 24 : 64) * o.density), 30, 92, 3.0, (x, z) => Math.abs(offView(x, z)) > WINDOW * 0.75, [0.9, 1.4]);
+  place(cherry('broad', 23, true), mid.filter((_, i) => i % 3 !== 1), { shadow: 'far' });
+  place(cedar(3, true), mid.filter((_, i) => i % 3 === 1), { shadow: 'far' });
+
+  // ── woods on the hills ───────────────────────────────────────────────────────────────────
+  if (!lo) {
+    const want = Math.round((rich ? 2600 : 1300) * o.density);
+    const geo = keep(puff(1, 1, 0.8, 5, 0.22));
+    const pos = geo.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const k = 0.5 + 0.5 * smoothstep(-0.6, 0.7, pos.getY(i));
+      col.set([k * 0.96, k, k * (1.12 - 0.12 * k)], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mat = keep(hazeMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), haze, 'woods'));
+    const mesh = keep(new THREE.InstancedMesh(geo, mat, want));
+    const GREENS = ['#4f8a46', '#6b9c4b', '#3f7447', '#86ab55', '#35664a'].map((c) => new THREE.Color(c));
+    const PINKS = ['#f3b3c9', '#f9cfdc', '#e893b1'].map((c) => new THREE.Color(c));
+    let n = 0;
+    for (let i = 0; i < want * 5 && n < want; i++) {
+      const a = rand() * Math.PI * 2;
+      const d = 92 + Math.pow(rand(), 0.8) * 210;
+      const [x, z] = v.world(Math.cos(a) * d, Math.sin(a) * d);
+      const [va, vb] = v.local(x, z);
+      if (v.lakeDepth(va, vb) > -3) continue;
+      const y = v.heightAt(x, z);
+      const up = y - v.groundY;
+      // Woods thicken up the slopes and gather in groves on the flat.
+      if (fbm(x * 0.03, z * 0.03, 2, 77) + smoothstep(2, 16, up) * 0.5 < 0.52) continue;
+      if (Math.hypot(va - v.pagodaSite.a, vb - v.pagodaSite.b) < 11) continue;
+      const pink = fbm(x * 0.045 + 9, z * 0.045, 3, 31) > 0.5 + 0.06 * rand();
+      const s = range(2.2, 4.6) * (0.8 + d / 300);
+      dummy.position.set(x, y + s * 0.42, z);
+      dummy.rotation.set(0, rand() * 6.28, 0);
+      dummy.scale.set(s, s * range(0.8, pink ? 1 : 1.5), s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(n, dummy.matrix);
+      const set = pink ? PINKS : GREENS;
+      mesh.setColorAt(n, tint.copy(set[Math.floor(rand() * set.length)]).multiplyScalar(range(0.88, 1.08)));
+      n++;
+    }
+    mesh.count = n;
+    mesh.name = 'woods';
+    group.add(mesh);
+  }
+
+  return {
+    group,
+    dispose: () => {
+      for (const t of trash) t.dispose();
+    },
+  };
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { lookFor } from '../lighting';
 import { Valley, type Hero } from '../sakura/valley';
 import { buildLake, buildRange, buildRing } from '../sakura/far';
+import { dress } from '../sakura/dress';
 import { makeHaze } from '../sakura/haze';
 import { nightOf, sakuraFx } from '../sakura/material';
 import type { Vista, VistaBuilder } from './index';
@@ -21,8 +21,9 @@ const HEROES: Record<number, { hero: Hero; swing?: number; mirror?: boolean }> =
 
 /** Sakura Valley: the lake, the mountain and everything in between, composed per hole. */
 export const sakuraVista: VistaBuilder = (o): Vista => {
-  const n = Number(/(\d+)$/.exec(o.hole.id)?.[1] ?? 1);
-  const H = HEROES[n] ?? HEROES[1];
+  // (Planet Hopper's made-up holes take any of them, by seed.)
+  const n = /^sakura-(\d)$/.exec(o.hole.id)?.[1] ?? 1 + (o.seed % 9);
+  const H = HEROES[Number(n)] ?? HEROES[1];
   const valley = new Valley({
     center: o.center,
     half: o.half,
@@ -37,12 +38,11 @@ export const sakuraVista: VistaBuilder = (o): Vista => {
   const group = new THREE.Group();
   group.name = 'sakura-vista';
   const haze = makeHaze(o.theme, valley.lakeY);
-  const look = lookFor(o.theme);
-  void look;
   const ring = buildRing(valley, o.theme, o.detail, haze);
   const range = buildRange(valley, o.theme, o.detail, haze);
   const lake = buildLake(valley, o.theme, o.detail);
-  group.add(ring.lit, range.mesh);
+  const things = dress(valley, o, haze);
+  group.add(ring.lit, range.mesh, things.group);
   if (o.detail >= 1) group.add(ring.mirror, range.mirror, lake.group);
   return {
     group,
@@ -56,6 +56,7 @@ export const sakuraVista: VistaBuilder = (o): Vista => {
       ring.dispose();
       range.dispose();
       lake.dispose();
+      things.dispose();
     },
   };
 };

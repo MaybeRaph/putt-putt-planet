@@ -89,7 +89,7 @@ export class Valley {
     this.pagodaSite = { a: 94 + M * 0.35, b: 44 + M * 0.2 };
     this.gateRoad = { beta: HERO_AT.gates, from: 46 + M * 0.6, to: 112 + M * 0.5 };
     this.terraceHill = { a: -46 - M * 0.3, b: 96 + M * 0.3 };
-    this.fuji = { a: 345, b: 14, h: 66, r: 175 };
+    this.fuji = { a: 345, b: 14, h: 104, r: 195 };
   }
 
   // ── frames ───────────────────────────────────────────────────────────────────────────────

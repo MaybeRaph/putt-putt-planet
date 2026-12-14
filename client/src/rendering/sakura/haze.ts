@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Theme } from '@ppp/shared';
+import { lookFor } from '../lighting';
 
 /**
  * Aerial perspective for everything far: the scene's own fog agrees with this out to about 150 m,
@@ -11,8 +12,10 @@ export interface Haze {
 }
 
 export function makeHaze(theme: Theme, lakeY: number): Haze {
-  const fog = new THREE.Color(theme.fog);
-  const sky = new THREE.Color(theme.skyBottom);
+  // Distance is cool and clear (the sky's own colour), with the warm haze only low down.
+  const mid = new THREE.Color(lookFor(theme).skyMid);
+  const fog = new THREE.Color(theme.fog).lerp(mid, 0.35);
+  const sky = mid.clone().lerp(new THREE.Color(theme.skyBottom), 0.3);
   const dense = theme.fogFar < 40;
   return {
     uniforms: {
@@ -20,8 +23,8 @@ export function makeHaze(theme: Theme, lakeY: number): Haze {
       uHazeFar: { value: fog.clone().lerp(sky, 0.55) },
       uHazeNear: { value: dense ? theme.fogNear : theme.fogNear * 1.1 },
       uHazeEnd: { value: dense ? theme.fogFar : theme.fogFar * 1.9 },
-      uHazeMax: { value: 0.46 },
-      uMist: { value: 0.18 },
+      uHazeMax: { value: 0.34 },
+      uMist: { value: 0.12 },
       uLakeY: { value: lakeY },
       uMirror: { value: 0 },
     },

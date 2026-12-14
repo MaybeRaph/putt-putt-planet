@@ -3,7 +3,7 @@ import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { RAYS_PARS, raysUniforms } from './GodRays';
 import type { AoPass } from './ao';
-import { COC_GLSL, type DofPass } from './dof';
+import { COC_FAR, COC_GLSL, COC_NEAR, type DofPass } from './dof';
 import { FLARE_GLSL } from './flare';
 import type { ProbePass } from './probe';
 
@@ -379,8 +379,7 @@ export class CompositePass extends Pass {
     this.uniforms.uRes.value.set(width, height);
     // The blur keeps its apparent size whatever the screen's height.
     this.uniforms.uRadius.value = (3.2 * height) / 900;
-    // Depth of field, in pixels: about 0.8% of the picture's height.
-    this.uniforms.uCocPx.value.set(height * 0.0095, height * 0.008);
+    this.uniforms.uCocPx.value.set(height * COC_FAR, height * COC_NEAR);
   }
 
   override render(

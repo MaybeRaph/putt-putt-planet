@@ -20,6 +20,13 @@ import type { ProbePass } from './probe';
  */
 
 /** The blur size of a point `z` metres away, in screen pixels (negative: in front of the focus F). */
+/**
+ * The largest blur behind and in front of the focus, as a share of the picture's height. Behind it
+ * is slight: the view is the postcard, and only the foreground goes really soft.
+ */
+export const COC_FAR = 0.0035;
+export const COC_NEAR = 0.008;
+
 export const COC_GLSL = `
   float cocPx(float z, float F, vec2 maxPx) {
     float nearT = 1.0 - smoothstep(F * 0.1, F * 0.6, z);
@@ -204,7 +211,7 @@ export class DofPass extends Pass {
     this.tileA.setSize(tw, th);
     this.tileB.setSize(tw, th);
     // About 0.95% (far) and 0.8% (near) of the picture's height, as in the composite pass.
-    this.common.uCocPx.value.set(height * 0.0095, height * 0.008);
+    this.common.uCocPx.value.set(height * COC_FAR, height * COC_NEAR);
     this.matPre.uniforms.uTexel.value.set(1 / width, 1 / height);
     this.matGather.uniforms.uTexel.value.set(1 / hw, 1 / hh);
   }
