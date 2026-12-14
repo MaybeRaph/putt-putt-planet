@@ -33,7 +33,8 @@ import { turfClock, turfCup, turfMaterial } from './turf';
 import { iceMaterial, sandMaterial, stickyMaterial } from './hazards';
 import { buildDecor } from './decor';
 import { setSceneryFade } from './fade';
-import { buildWater } from './water';
+import { buildWater, splashAt, type WaterBuild } from './water';
+import { SplashFx } from './splash';
 import { buildMagnet, buildPendulum, buildRoller, type Machine } from './machines';
 import { buildCave, buildLandmark, buildPipe, buildWindmill } from './landmarks';
 import { FLAG_H, FLAG_W, cropToCloth, paintFlagCloth, paintFlagPole, printBothSides } from './flagArt';
@@ -72,6 +73,8 @@ export class CourseView {
   private readonly bumpers = new Map<string, { obj: THREE.Object3D; pulse: number }>();
   private readonly animTextures: { tex: THREE.Texture; dir: THREE.Vector2; speed: number }[] = [];
   private readonly waterMats: THREE.ShaderMaterial[] = [];
+  private waterBuild: WaterBuild | null = null;
+  private splashFx: SplashFx | null = null;
   private readonly spinners: { obj: THREE.Object3D; speed: number }[] = [];
   private readonly springs: { obj: THREE.Object3D; pulse: number; z: Zone }[] = [];
   private readonly tubes: { t: Tunnel; mats: THREE.MeshStandardMaterial[]; base: number; fade: number }[] =
@@ -945,6 +948,16 @@ export class CourseView {
     this.owned.push(...w.owned);
     this.waterMats.push(...w.animated);
     if (w.group.children.length) this.root.add(w.group);
+    this.waterBuild = w;
+    if (w.ponds.length) {
+      this.splashFx = this.own(new SplashFx());
+      this.root.add(this.splashFx.group);
+    }
+  }
+
+  /** A ball has gone into the water at `at`: rings across the pond and a crown of water. */
+  splash(at: THREE.Vector3): void {
+    if (this.waterBuild) splashAt(this.waterBuild, at, this.splashFx);
   }
 
   private addZone(z: Zone): void {
@@ -1894,7 +1907,7 @@ export class CourseView {
       b.obj.scale.set(s, 1 + b.pulse * 0.1, s);
     }
     for (const a of this.animTextures) a.tex.offset.x += a.dir.x * a.speed * dt * 0.8;
-    for (const w of this.waterMats) w.uniforms.uTime.value = now;
+    this.splashFx?.update();
     for (const sp of this.springs) {
       sp.pulse = Math.max(0, sp.pulse - dt * 3);
       sp.obj.position.y = 0.06 + Math.sin(sp.pulse * Math.PI) * 0.18;

@@ -94,8 +94,8 @@ export function registerWater(b: WaterBody): () => void {
 }
 
 /** Sends a ring across the water from (x, z). `strength` is about 1 for a ball. */
-export function addRing(x: number, z: number, strength = 1): void {
-  (waterShared.uRing.value as THREE.Vector4[])[ringAt].set(x, z, waterShared.uTime.value as number, strength);
+export function addRing(x: number, z: number, strength = 1, delay = 0): void {
+  (waterShared.uRing.value as THREE.Vector4[])[ringAt].set(x, z, (waterShared.uTime.value as number) + delay, strength);
   ringAt = (ringAt + 1) % MAX_RINGS;
 }
 

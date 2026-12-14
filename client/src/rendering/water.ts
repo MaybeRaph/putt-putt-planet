@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Theme, Zone } from '@ppp/shared';
 import { markOverlay } from './scenePass';
 import { pondMaterial } from './pondShader';
-import { registerWater, waterFx, type WaterBody } from './waterFx';
+import { addRing, registerWater, waterFx, type WaterBody } from './waterFx';
 
 /**
  * Ponds, brooks and lagoons (v1.8.5).
@@ -645,4 +645,20 @@ function scatterShore(
     if (kit === 'meadow' || kit === 'candy') geo.rotateX(-Math.PI / 2);
     add(geo, mat, pads, kit === 'frozen');
   }
+}
+
+/**
+ * A ball has gone into the water at `at`: rings across the pond (and a crown, when `fx` is given).
+ * Returns false if no pond is near enough (a splash over a zone that has no body drawn).
+ */
+export function splashAt(w: WaterBuild, at: THREE.Vector3, fx: { splash(x: number, y: number, z: number, power?: number): void } | null, power = 1): boolean {
+  let best: { y: number; d: number } | null = null;
+  for (const p of w.ponds) {
+    const d = sdUnion(p.rects, at.x, at.z);
+    if (d < EDGE + 0.8 && (!best || d < best.d)) best = { y: p.y, d };
+  }
+  if (!best) return false;
+  if (fx) fx.splash(at.x, best.y, at.z, power);
+  else addRing(at.x, at.z, power);
+  return true;
 }

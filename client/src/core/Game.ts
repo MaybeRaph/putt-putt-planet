@@ -25,7 +25,8 @@ import { answerInvite } from '../net/p2p';
 import { RemoteSession } from '../net/RemoteSession';
 import { GreenSession } from '../net/GreenSession';
 import type { SessionPlayer } from './Session';
-import { Renderer } from '../rendering/Renderer';
+import { Renderer, TIERS } from '../rendering/Renderer';
+import { setWaterTier } from '../rendering/waterFx';
 import { MenuBackdrop } from '../rendering/MenuBackdrop';
 import { UIRoot } from '../ui/UIRoot';
 import { ProfileStore } from '../progression/ProfileStore';
@@ -74,6 +75,7 @@ export class Game {
     this.renderer = new Renderer(container);
     this.renderer.setAntiAlias(this.settings.aa);
     this.renderer.setQuality(this.settings.quality);
+    setWaterTier(TIERS[this.renderer.quality].water, this.settings.reducedMotion);
     this.renderer.setGrain(this.settings.grain);
     this.renderer.setDynamicSun(this.settings.movingSun && !this.settings.reducedMotion);
     this.renderer.pacer.capped = this.settings.vsync === 'half';
@@ -679,6 +681,7 @@ export class Game {
       this.backdrop?.refreshGraphics();
     }
     this.renderer.setAntiAlias(this.settings.aa);
+    setWaterTier(TIERS[this.renderer.quality].water, this.settings.reducedMotion);
     this.renderer.setGrain(this.settings.grain);
     this.renderer.setDynamicSun(this.settings.movingSun && !this.settings.reducedMotion);
     this.renderer.pacer.capped = this.settings.vsync === 'half';

@@ -256,7 +256,7 @@ float weedMask(vec2 q, float t){
   float has = step(0.5, c.z);
   vec2 sw = vec2(sin(t * 0.7 + c.z * 20.0), cos(t * 0.6 + c.z * 13.0)) * 0.06;
   float a = atan(rv.y + sw.y, rv.x + sw.x);
-  float blades = 0.55 + 0.45 * sin(a * 9.0 + c.z * 30.0 + sin(t * 0.8 + a * 3.0) * 0.4);
+  float blades = 0.8 + 0.2 * sin(a * 9.0 + c.z * 30.0 + sin(t * 0.8 + a * 3.0) * 0.4);
   float r = length(rv + sw) * (1.0 + 0.5 * vn(q * 6.0));
   return has * smoothstep(0.42, 0.12, r) * smoothstep(0.1, 0.6, blades);
 }
@@ -372,7 +372,7 @@ void main(){
   }
 
   // Whatever the scene copy shows standing in the water (not the terrain: the bed replaces that).
-  float objMask = 0.0; vec3 objCol = vec3(0.0); float foamObj = 0.0;
+  float objMask = 0.0; vec3 objCol = vec3(0.0); float foamAcc = 0.0; float foamObj = 0.0;
   float dS = -(viewMatrix * vec4(vW, 1.0)).z;
   if (scOn > 0.5 && uTier > 0.5) {
     vec2 off = N.xz * vec2(scRes.y / scRes.x, 1.0) * (0.06 / (1.0 + dist * 0.12));
@@ -393,14 +393,14 @@ void main(){
       float dn = scDepth(uv + o);
       vec3 pn = scWorld(uv + o, dn);
       float near = length(pn - vW);
-      if (pn.y > uGround + 0.04 && pn.y > uSurf - 0.12) foamObj = max(foamObj, 1.0 - near / (Rw * 1.6));
+      if (pn.y > uGround + 0.04 && pn.y > uSurf - 0.12) foamAcc += max(1.0 - near / (Rw * 1.6), 0.0);
     }
-    foamObj *= 1.0 - smoothstep(14.0, 40.0, dist);
+    foamObj = smoothstep(0.5, 1.3, foamAcc) * (1.0 - smoothstep(14.0, 40.0, dist));
   }
 
   // ---- Light through the water: what is seen, what the water itself adds.
   vec3 trans = exp(-uAbsorb * path);
-  vec3 body = uDeep * (sunHere * 0.45 + uAmb);
+  vec3 body = mix(uTint * 0.9, uDeep, smoothstep(0.15, 1.0, D)) * (sunHere * 0.5 + uAmb * 1.3);
   vec3 seen = bed;
   seen = mix(seen, objCol, objMask);
   vec3 col = seen * trans + body * (1.0 - trans);
@@ -439,15 +439,18 @@ void main(){
     refl *= mix(vec3(1.0), irid * 1.7, 0.75);
     col += irid * 0.05 * (uSunRad * 0.5 + uAmb);
   #endif
-  float Fr = clamp(F * uReflect, 0.0, 0.92);
-  col = mix(col, refl * mix(vec3(1.0), uTint * 1.7, 0.25 * (1.0 - Fr)), Fr);
+  // (Held back and tinted by the water, so a pond never turns into a mirror of the rails and reads as water from the tee.)
+  float Fr = clamp(F * uReflect, 0.0, 0.6);
+  vec3 hue = uTint / max(max(uTint.r, uTint.g), max(uTint.b, 0.001));
+  refl = mix(refl, hue * (dot(refl, vec3(0.3, 0.5, 0.2)) * 1.25 + 0.04), 0.6);
+  col = mix(col, refl, Fr);
 
   // ---- Sun glitter.
   float sp = max(dot(R, uSunDir), 0.0);
   float glint = pow(sp, 520.0) * 7.0 + pow(sp, 60.0) * 0.3 + pow(sp, 7.0) * 0.04;
   vec2 sc = p * 21.0;
   vec2 si = floor(sc);
-  float spark = step(0.982, h21(si + floor(uTime * 2.7 + h21(si) * 6.0))) * smoothstep(0.35, 0.02, length(fract(sc) - 0.5));
+  float spark = step(0.992, h21(si + floor(uTime * 2.7 + h21(si) * 6.0))) * smoothstep(0.35, 0.02, length(fract(sc) - 0.5));
   glint += spark * pow(sp, 5.0) * 4.0 * lod;
   col += uSunGlow * glint * uGlint * (sunHere.g > 0.0 ? clamp(sunHere.g / max(uSunRad.g, 0.001), 0.0, 1.0) : 0.0);
 

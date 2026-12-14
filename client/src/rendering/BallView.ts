@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildSticker } from './stickers';
+import { markLate } from './scenePass';
 import { COSMETIC_BY_ID, PHYSICS, type Loadout } from '@ppp/shared';
 import { canvasTexture, dimpleTexture, toon } from './materials';
 
@@ -314,6 +315,9 @@ class MythicFx {
     this.wake.frustumCulled = false;
     for (let i = 0; i < 48; i++) this.vel.push(new THREE.Vector3());
     this.group.add(this.aura, this.sparks, this.wave);
+    // See-through things are drawn after the water, or it would cover them (scenePass.ts).
+    markLate(this.group);
+    markLate(this.wake);
   }
 
   private readonly wave: THREE.Mesh;
@@ -857,6 +861,7 @@ export class BallView {
       );
       this.glow.scale.setScalar(R * 4);
       this.root.add(this.glow);
+      markLate(this.glow);
     }
     this.hat = buildHat(loadout.hat);
     this.hat.position.y = R * 0.85;

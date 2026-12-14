@@ -22,6 +22,7 @@ import {
 import type { Game } from './Game';
 import type { Session } from './Session';
 import { CourseView } from '../rendering/CourseView';
+import { markLate } from '../rendering/scenePass';
 import { TIERS } from '../rendering/Renderer';
 import { goldenTheme } from '../rendering/lighting';
 import { BallView } from '../rendering/BallView';
@@ -102,6 +103,9 @@ export class PlayScene {
     this.rig.reducedMotion = game.settings.reducedMotion;
     this.particles.scale = game.settings.quality === 'low' ? 0.5 : 1;
     r.scene.add(this.aim.root, this.ballTag.root, this.particles.points);
+    // See-through things seen over water are drawn after it (scenePass.ts).
+    markLate(this.aim.root);
+    markLate(this.particles.points);
     this.aim.palette = game.settings.palette;
 
     this.hud = new Hud(
@@ -396,6 +400,7 @@ export class PlayScene {
     if (!this.born.has(id)) this.born.set(id, performance.now());
     this.balls.set(id, b);
     this.renderer.scene.add(b.root, b.trailMesh);
+    markLate(b.trailMesh);
     return b;
   }
 
@@ -675,6 +680,7 @@ export class PlayScene {
       case 'oob': {
         if (ev.type === 'water') audio.splash();
         else audio.poof();
+        if (ev.type === 'water' && bv) this.view?.splash(bv.pos);
         if (bv)
           this.particles.burst(bv.pos, {
             count: 26,
