@@ -194,10 +194,10 @@ export class GroundCover {
     this.group.name = 'cover';
     this.seed = ((o.seed + 101) % 2147483646) + 1;
     this.ownsField = !o.field;
-    this.field = o.field ?? new FieldMap(o.center, o.half, o.kit, o.seed);
+    const T1 = performance.now(); this.field = o.field ?? new FieldMap(o.center, o.half, o.kit, o.seed); console.warn("field ms", Math.round(performance.now() - T1));
     const f = o.amount / 40000;
     const n = (full: number) => Math.round(full * f);
-    this.grass(f, GRASS[o.kit]);
+    const T0 = performance.now(); this.grass(f, GRASS[o.kit]); console.warn("grass ms", Math.round(performance.now() - T0));
     switch (o.kit) {
       case 'meadow':
         this.daisies(n(700));
@@ -359,13 +359,16 @@ export class GroundCover {
         shade = rnd(),
         curl = 0.25 + 0.6 * rnd();
       const k = 4 + ((rnd() * 5) | 0) + (c > 0.2 ? 2 : 0);
+      // (The ground is smooth over a clump, and only a clump beside the course needs each blade checked.)
+      const gy = ground.at(px, pz) - 0.012;
+      const near = d < 0.6;
       for (let m = 0; m < k; m++) {
         const r = Math.sqrt(rnd()) * c * 0.42,
           ang = rnd() * 6.2831853;
         const bx = px + Math.cos(ang) * r,
           bz = pz + Math.sin(ang) * r;
-        if (distance(bx, bz) < CLEAR) continue;
-        const y = ground.at(bx, bz) - 0.012;
+        if (near && distance(bx, bz) < CLEAR) continue;
+        const y = gy;
         const i3 = n * 3,
           i4 = n * 4;
         base[i3] = bx;
