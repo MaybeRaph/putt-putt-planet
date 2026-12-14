@@ -9,13 +9,13 @@ import type { Vista, VistaBuilder } from './index';
 /** Which hero view each hole is composed for, and how the valley is turned for it. */
 const HEROES: Record<number, { hero: Hero; swing?: number; mirror?: boolean }> = {
   1: { hero: 'fuji' },
-  2: { hero: 'pagoda' },
+  2: { hero: 'fuji' },
   3: { hero: 'gates' },
-  4: { hero: 'fuji', swing: 0.35, mirror: true },
+  4: { hero: 'pagoda', mirror: true },
   5: { hero: 'village' },
   6: { hero: 'pagoda', mirror: true },
   7: { hero: 'terraces' },
-  8: { hero: 'bamboo' },
+  8: { hero: 'pagoda', swing: 0.2 },
   9: { hero: 'fuji', mirror: true },
 };
 

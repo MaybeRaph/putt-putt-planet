@@ -86,7 +86,7 @@ export class Valley {
     this.sinR = Math.sin(R);
     const M = this.reach;
     this.lake = { a: 150 + M * 0.5, b: -6, ra: 100, rb: 112 };
-    this.pagodaSite = { a: 94 + M * 0.35, b: 44 + M * 0.2 };
+    this.pagodaSite = { a: 132 + M * 0.35, b: 62 + M * 0.2 };
     this.gateRoad = { beta: HERO_AT.gates, from: 46 + M * 0.6, to: 112 + M * 0.5 };
     this.terraceHill = { a: -46 - M * 0.3, b: 96 + M * 0.3 };
     this.fuji = { a: 345, b: 14, h: 78, r: 185 };
@@ -135,7 +135,17 @@ export class Valley {
       db = (b - L.b) / L.rb;
     const wob = 1 + 0.2 * (fbm(a * 0.013 + 3, b * 0.013 - 2, 3, this.seed + 5) - 0.5) * 2;
     const q = Math.sqrt(da * da + db * db) * wob;
-    return (1 - q) * 96;
+    let depth = (1 - q) * 96;
+    // Headlands reach into the water for what is built by it: the pagoda's knoll, and the hill the
+    // way of the gates climbs.
+    const P = this.pagodaSite;
+    depth -= 110 * (1 - smoothstep(18, 38, Math.hypot(a - P.a, b - P.b)));
+    const G = this.gateRoad;
+    const along = a * Math.cos(G.beta) + b * Math.sin(G.beta);
+    const across = -a * Math.sin(G.beta) + b * Math.cos(G.beta);
+    const past = Math.max(0, along - (G.to + 16), G.from - along);
+    depth -= 110 * (1 - smoothstep(18, 44, Math.hypot(past, across)));
+    return depth;
   }
 
   // ── height ───────────────────────────────────────────────────────────────────────────────
@@ -184,10 +194,10 @@ export class Valley {
     {
       const P = this.pagodaSite;
       const dd = Math.hypot(a - P.a, b - P.b);
-      const knoll = 17 * (1 - smoothstep(8, 34, dd));
+      const knoll = 6 * (1 - smoothstep(8, 34, dd));
       h = THREE.MathUtils.lerp(h, knoll + 0.6 * hills * smoothstep(24, 40, dd), 1 - smoothstep(22, 40, dd));
       // (the top itself is a level terrace)
-      h = THREE.MathUtils.lerp(h, 17, 1 - smoothstep(7, 10.5, dd));
+      h = THREE.MathUtils.lerp(h, 6, 1 - smoothstep(7, 10.5, dd));
     }
 
     // Tea terraces: a hill cut into steps.

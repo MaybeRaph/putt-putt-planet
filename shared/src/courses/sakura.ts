@@ -13,6 +13,9 @@ const STONE = '#8c8790';
  */
 const gate = (x: number, z: number, dir = 0, scale = 1.2): Decor =>
   decor('sakura:torii', x, 0, z, scale, dir);
+/** A string of paper lanterns over the green, `half` metres to either side, running across it. */
+const string = (x: number, y: number, z: number, half: number, dir = 0): Decor =>
+  decor('sakura:string', x, y, z, half, dir);
 const lamp = (x: number, z: number): Decor => decor('sakura:lantern', x, 0, z, 0.85);
 
 // 1 ─ pace: one long soft curve towards the mountain
@@ -367,7 +370,7 @@ export const sakura: CourseInput = {
       cup: [18.2, 0, 0.4],
       solids: [
         ...greens([groveTee, grove, groveOut, groveEnd]),
-        ...STEMS.map(([x, z]) => pillar(x, z, 0.26, 0, 2.6, BAMBOO)),
+        ...STEMS.map(([x, z]) => pillar(x, z, 0.2, 0, 5.2, BAMBOO)),
       ],
       tip: 'Aim for a gap, not a stem. Something golden is hiding at the edge of the grove…',
       collectibles: [
@@ -424,7 +427,13 @@ export const sakura: CourseInput = {
         ...coinLine(H(8), [3.4, 0, -0.5], [12.6, 0, -0.5], 4),
         ...coinLine(H(8), [5.6, 0.1, 3.4], [11.6, 0.1, 3.4], 3),
       ],
-      decor: [gate(13.4, 0, 0, 1.3), lamp(1.4, 2.6), lamp(17, 3.2)],
+      decor: [
+        gate(13.4, 0, 0, 1.3),
+        string(6.5, 0, 1.2, 4.2),
+        string(15.6, 0, 0, 3.2),
+        lamp(1.4, 2.6),
+        lamp(17, 3.2),
+      ],
     }),
     makeHole({
       id: H(9),
@@ -466,13 +475,14 @@ export const sakura: CourseInput = {
         gate(4, 0, 0, 1.25),
         gate(7, 0, 0, 1.3),
         gate(10, 0, 0, 1.4),
-        lamp(16, 2.4),
-        lamp(19.5, 2.4),
-        lamp(22.6, 1.9),
-        lamp(24.6, -3.2),
-        lamp(28.2, -2),
+        string(1.6, 0.2, 0, 2.2),
+        string(13.4, 1.5, 0, 3),
+        string(18, 0.9, 0, 2),
+        string(21.4, 0.9, 5.4, 2.4, 0.5),
+        string(25.4, 0.2, 0, 3.4),
         lamp(28.2, 2),
-        lamp(12, -2.9),
+        lamp(16, 2.4),
+        lamp(24.6, -3.2),
       ],
     }),
   ],

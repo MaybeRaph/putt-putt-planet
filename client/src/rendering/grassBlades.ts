@@ -276,6 +276,15 @@ void main() {
   #if NUM_HEMI_LIGHTS > 0
     amb += getHemisphereLightIrradiance(hemisphereLights[ 0 ], Nv);
   #endif
+  #if NUM_POINT_LIGHTS > 0
+    vec3 wv = (viewMatrix * vec4(w, 1.0)).xyz;
+    for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+      vec3 dv = pointLights[i].position - wv;
+      float d2 = dot(dv, dv);
+      float edge = clamp(1.0 - d2 / max(pointLights[i].distance * pointLights[i].distance, 0.01), 0.0, 1.0);
+      amb += pointLights[i].color * edge * edge / (0.6 + d2) * 0.8;
+    }
+  #endif
   vec3 sunC = vec3(0.0);
   #if NUM_DIR_LIGHTS > 0
     sunC = directionalLights[ 0 ].color;

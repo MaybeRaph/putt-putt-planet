@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { fbm, smoothstep } from '../noise';
 import type { VistaOpts } from '../vistas';
 import { hazeMaterial, type Haze } from './haze';
-import { blossomTexture, sakuraMaterial } from './material';
-import { puff } from './mesher';
-import { house, lantern, pagoda, shrine, torii } from './models';
+import { blossomTexture, nightOf, sakuraMaterial } from './material';
+import { Mesher, cyl, puff, tube } from './mesher';
+import { house, lantern, pagoda, paperLantern, shrine, torii } from './models';
 import { azalea, bamboo, cedar, cherry, maple, mossRock, rngOf, type Model } from './trees';
 import type { Valley } from './valley';
 
@@ -128,7 +128,7 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
   {
     const p = v.spot(v.pagodaSite.a, v.pagodaSite.b);
     taken.push({ x: p.x, z: p.z, r: 9 });
-    place(pagoda(3), [{ ...p, yaw: -p.yaw + 0.5, s: 1.25 }], { shadow: 'far', far: true });
+    place(pagoda(3), [{ ...p, yaw: -p.yaw + 0.5, s: 1.1 }], { shadow: 'far', far: true });
 
     // The way of the gates: a tunnel of torii climbing to a small shrine.
     const G = v.gateRoad;
@@ -159,7 +159,14 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
       while (a < 330 && v.lakeDepth(a, b) > -5) a += 2;
       a += range(0, 16);
       const q = v.spot(a, b);
-      homes.push({ x: q.x, y: q.y - 0.1, z: q.z, yaw: range(-0.4, 0.4) - v.yawA, s: range(1.5, 2.2), tint: range(0.9, 1.06) });
+      homes.push({
+        x: q.x,
+        y: q.y - 0.1,
+        z: q.z,
+        yaw: range(-0.4, 0.4) - v.yawA,
+        s: range(1.5, 2.2),
+        tint: range(0.9, 1.06),
+      });
     }
     place(house(2, true), homes, { far: true });
   }
@@ -186,6 +193,61 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
     place(lantern(3, lo), asked('lantern'), { shadow: 'near' });
     place(mossRock(9), asked('stone'), { shadow: 'near' });
     place(bamboo(5, true), asked('bamboo'), { shadow: 'near' });
+
+    // Strings of paper lanterns over the green: two posts, a sagging rope, a lantern every metre.
+    const lanterns: Put[] = [];
+    const glows: THREE.Vector3[] = [];
+    const ropes = new Mesher(7);
+    for (const d of o.hole.decor) {
+      if (d.kind !== 'sakura:string') continue;
+      const half = d.scale;
+      const top = d.pos[1] + 2.9;
+      const at = (t: number, drop = 0): THREE.Vector3 =>
+        new THREE.Vector3(
+          d.pos[0] + Math.sin(d.rotY) * half * t,
+          top - 0.55 * (1 - t * t) - drop,
+          d.pos[2] + Math.cos(d.rotY) * half * t,
+        );
+      for (const t of [-1, 1]) {
+        const p = at(t);
+        const foot = v.heightAt(p.x, p.z) - 0.2;
+        taken.push({ x: p.x, z: p.z, r: 0.5 });
+        ropes
+          .push()
+          .move(p.x, (foot + p.y + 0.15) / 2, p.z)
+          .add(cyl(0.06, 0.05, p.y + 0.15 - foot, 8), '#3a2a28')
+          .pop();
+      }
+      ropes.add(
+        tube(
+          [-1, -0.5, 0, 0.5, 1].map((t) => at(t)),
+          0.014,
+          4,
+          12,
+        ),
+        '#2a2224',
+      );
+      const n = Math.max(3, Math.round(half * 2.1));
+      for (let i = 0; i < n; i++) {
+        const p = at(((i + 0.5) / n) * 2 - 1, 0.24);
+        lanterns.push({ x: p.x, y: p.y, z: p.z, yaw: i, s: 1.05 });
+      }
+      glows.push(at(0, 0.5));
+    }
+    if (lanterns.length) {
+      place({ wood: ropes.build(), height: 3, radius: 0 }, [{ x: 0, y: 0, z: 0, yaw: 0, s: 1 }]);
+      place(paperLantern(1), lanterns);
+    }
+    // After sunset the lanterns light what is round them (a few real lights: the course's own).
+    const dark = nightOf(o.theme.mood);
+    if (dark > 0.5 && o.detail >= 2) {
+      for (const p of asked('lantern')) glows.push(new THREE.Vector3(p.x, p.y + 1.5 * p.s, p.z));
+      for (const p of glows.slice(0, 6)) {
+        const L = new THREE.PointLight('#ff9d4a', 13 * dark, 9, 1.6);
+        L.position.copy(p);
+        group.add(L);
+      }
+    }
   }
 
   // ── blossom ──────────────────────────────────────────────────────────────────────────────
@@ -210,21 +272,55 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
 
   // Low things close by: clipped azaleas, mossy stones, lanterns, a maple or two for contrast.
   const anywhere = (): boolean => true;
-  place(mossRock(1), scatter(Math.round(14 * o.density), 0.5, 16, 0.7, anywhere, [0.6, 1.7]), { shadow: 'near' });
-  place(mossRock(4), scatter(Math.round(10 * o.density), 0.5, 22, 0.8, anywhere, [0.5, 2.2]), { shadow: 'near' });
-  place(azalea(1), scatter(Math.round(12 * o.density), 0.5, 14, 0.8, anywhere, [0.7, 1.4]), { shadow: 'near' });
-  place(azalea(2), scatter(Math.round(10 * o.density), 0.5, 18, 0.8, anywhere, [0.6, 1.3]), { shadow: 'near' });
+  place(mossRock(1), scatter(Math.round(14 * o.density), 0.5, 16, 0.7, anywhere, [0.6, 1.7]), {
+    shadow: 'near',
+  });
+  place(mossRock(4), scatter(Math.round(10 * o.density), 0.5, 22, 0.8, anywhere, [0.5, 2.2]), {
+    shadow: 'near',
+  });
+  place(azalea(1), scatter(Math.round(12 * o.density), 0.5, 14, 0.8, anywhere, [0.7, 1.4]), {
+    shadow: 'near',
+  });
+  place(azalea(2), scatter(Math.round(10 * o.density), 0.5, 18, 0.8, anywhere, [0.6, 1.3]), {
+    shadow: 'near',
+  });
   place(lantern(1, lo), scatter(5, 0.2, 5, 0.6, anywhere, [0.8, 1.0]), { shadow: 'near' });
   place(maple(2), scatter(Math.round(5 * o.density), 4, 26, 1.7, beside, [0.9, 1.3]), { shadow: 'near' });
-  place(bamboo(2, !rich), scatter(Math.round(14 * o.density), 7, 40, 1.3, (x, z) => {
-    const [a] = v.local(x, z);
-    return a < 4 && beside(x, z);
-  }, [0.9, 1.3]), { shadow: 'far' });
+  place(
+    bamboo(2, !rich),
+    scatter(
+      Math.round(14 * o.density),
+      7,
+      40,
+      1.3,
+      (x, z) => {
+        const [a] = v.local(x, z);
+        return a < 4 && beside(x, z);
+      },
+      [0.9, 1.3],
+    ),
+    { shadow: 'far' },
+  );
 
   // ── the middle distance ──────────────────────────────────────────────────────────────────
-  const mid = scatter(Math.round((lo ? 24 : 64) * o.density), 30, 92, 3.0, (x, z) => Math.abs(offView(x, z)) > WINDOW * 0.75, [0.9, 1.4]);
-  place(cherry('broad', 23, true), mid.filter((_, i) => i % 3 !== 1), { shadow: 'far' });
-  place(cedar(3, true), mid.filter((_, i) => i % 3 === 1), { shadow: 'far' });
+  const mid = scatter(
+    Math.round((lo ? 24 : 64) * o.density),
+    30,
+    92,
+    3.0,
+    (x, z) => Math.abs(offView(x, z)) > WINDOW * 0.75,
+    [0.9, 1.4],
+  );
+  place(
+    cherry('broad', 23, true),
+    mid.filter((_, i) => i % 3 !== 1),
+    { shadow: 'far' },
+  );
+  place(
+    cedar(3, true),
+    mid.filter((_, i) => i % 3 === 1),
+    { shadow: 'far' },
+  );
 
   // ── woods on the hills ───────────────────────────────────────────────────────────────────
   if (!lo) {
