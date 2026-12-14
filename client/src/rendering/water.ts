@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Theme, Zone } from '@ppp/shared';
-import { liveSun } from './lighting';
-import { clearAir } from './turf';
+import { markOverlay } from './scenePass';
+import { pondMaterial } from './pondShader';
+import { registerWater, waterFx, type WaterBody } from './waterFx';
 
 /**
  * Ponds, brooks and lagoons (v1.8.5).
@@ -37,7 +38,7 @@ const CORNER = 0.45;
 /** How far the shoreline wanders outwards (m). */
 const WOBBLE = 0.5;
 
-interface Rect {
+export interface Rect {
   cx: number;
   cz: number;
   hx: number;
@@ -148,9 +149,10 @@ function shapeUniforms(rects: Rect[]): Record<string, THREE.IUniform> {
 
 export interface WaterBuild {
   group: THREE.Group;
-  /** Materials whose `uTime` uniform ticks. */
+  /** Pond materials (kept for the caller; their clocks are shared, see waterFx.ts). */
   animated: THREE.ShaderMaterial[];
   owned: { dispose(): void }[];
+  ponds: { rects: Rect[]; y: number; mat: THREE.ShaderMaterial }[];
 }
 
 export interface WaterOpts {
@@ -165,7 +167,7 @@ export interface WaterOpts {
 
 /** Builds every body of water in a hole's zones. */
 export function buildWater(zones: Zone[], o: WaterOpts): WaterBuild {
-  const out: WaterBuild = { group: new THREE.Group(), animated: [], owned: [] };
+  const out: WaterBuild = { group: new THREE.Group(), animated: [], owned: [], ponds: [] };
   out.group.name = 'water';
   const water = zones.filter((z) => z.kind === 'water');
   // One body per surface level (zones at one height merge; zones at another are another pond).
@@ -243,92 +245,34 @@ function buildBody(zones: Zone[], y: number, o: WaterOpts, out: WaterBuild): voi
   };
   const shape = shapeUniforms(rects);
 
-  // ---- Surface.
-  const t = o.theme;
-  const deep = new THREE.Color(t.water).multiplyScalar(0.5);
-  const shallow = new THREE.Color(t.water).lerp(new THREE.Color('#b8f4ec'), space ? 0.15 : 0.38);
+  // ---- Surface: see-through water that draws its own bed (see pondShader.ts).
   const mat = own(
-    new THREE.ShaderMaterial({
-      uniforms: {
-        ...shape,
-        uTime: { value: 0 },
-        uDeep: { value: deep },
-        uShallow: { value: shallow },
-        uSkyTop: { value: new THREE.Color(t.skyTop) },
-        uSkyHor: { value: new THREE.Color(t.skyBottom) },
-        uSunDir: { value: liveSun },
-        uSun: { value: new THREE.Color(t.sun) },
-        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      },
-      fog: true,
-      vertexShader: `#include <fog_pars_vertex>
-        varying vec3 vW;
-        void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: `${SDF_GLSL}
-        #include <fog_pars_fragment>
-        uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSkyTop; uniform vec3 uSkyHor;
-        uniform vec3 uSunDir; uniform vec3 uSun;
-        varying vec3 vW;
-        float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-          return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
-        float waves(vec2 p){
-          return vn(p * 1.3 + uTime * vec2(0.22, 0.09)) + 0.55 * vn(p * 3.1 - uTime * vec2(0.08, 0.26)) + 0.25 * vn(p * 7.3 + uTime * vec2(0.3, -0.2));
-        }
-        void main(){
-          vec2 p = vW.xz;
-          float sd = waterSdf(p) - ${EDGE.toFixed(3)};
-          if (sd > 0.0) discard;
-          float shore = -sd;
-          float w0 = waves(p);
-          float e = 0.06;
-          float dx = waves(p + vec2(e, 0.0)) - w0, dz = waves(p + vec2(0.0, e)) - w0;
-          vec3 n = normalize(vec3(-dx * 2.0, 1.0, -dz * 2.0));
-          vec3 v = normalize(cameraPosition - vW);
-          float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-          vec3 r = reflect(-v, n);
-          vec3 sky = mix(uSkyHor, uSkyTop, smoothstep(0.0, 0.55, r.y));
-          // Deep in the middle, lighter towards the banks, ripples catching the light.
-          float depth = smoothstep(0.05, 1.6, shore);
-          vec3 body = mix(uShallow, uDeep, depth) * (0.88 + 0.22 * smoothstep(0.6, 1.5, w0));
-          // Seen from the tee the surface is nearly edge-on: tint the reflection with the water's own
-          // colour and hold it back, or a pond turns into a sheet of white paper.
-          vec3 mirrored = sky * mix(vec3(1.0), uShallow / max(max(uShallow.r, uShallow.g), max(uShallow.b, 0.001)), 0.75);
-          vec3 c = mix(body, mirrored, clamp(0.04 + fres * 0.55, 0.0, 0.34));
-          // Dark under the near bank, so the pond reads as sunk into the ground.
-          c *= mix(0.72, 1.0, smoothstep(0.02, 0.34, shore));
-          // Painted bands along the ripple crests.
-          float band = fract(w0 * 2.2);
-          c += vec3(0.07) * smoothstep(0.55, 0.6, band) * smoothstep(0.66, 0.6, band);
-          // Shore foam: a broken frothy line hugging the bank, and a ripple ring that laps in and out.
-          float fn = vn(p * 5.0 + vec2(uTime * 0.35, -uTime * 0.2)) * 0.6 + vn(p * 11.0 - uTime * 0.5) * 0.4;
-          float foam = smoothstep(0.075, 0.02, shore + (fn - 0.5) * 0.09);
-          float lap = 0.2 + 0.07 * sin(uTime * 1.3 + fn * 3.0);
-          foam = max(foam, smoothstep(0.022, 0.0, abs(shore - lap)) * smoothstep(0.4, 0.7, fn) * 0.5);
-          c = mix(c, vec3(0.96, 0.99, 1.0), foam * 0.85);
-          float sp = max(dot(r, uSunDir), 0.0);
-          c += uSun * (pow(sp, 260.0) * 2.4 + pow(sp, 18.0) * 0.12) * (1.0 - foam);
-          vec2 sc = p * 14.0;
-          float spark = step(0.993, h21(floor(sc) + floor(uTime * 2.5))) * smoothstep(0.32, 0.05, length(fract(sc) - 0.5));
-          c += uSun * spark * pow(sp, 4.0) * 1.4 * (1.0 - foam);
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-          #include <fog_fragment>
-        }`,
+    pondMaterial(SDF_GLSL, EDGE, {
+      shape,
+      theme: o.theme,
+      surfaceY: y,
+      groundY: o.groundY,
+      depth: Math.min(1, Math.max(0.45, 0.3 + 0.5 * Math.min(...rects.map((R) => Math.min(R.hx, R.hz))))),
+      fish: 0,
     }),
   );
-  // Like the rest of the course, ponds take only part of the haze.
-  clearAir(mat);
-  out.animated.push(mat);
   const surf = new THREE.Mesh(quad(y), mat);
   surf.name = 'water-surface';
+  markOverlay(surf);
   out.group.add(surf);
+  const body: WaterBody = {
+    y,
+    box: new THREE.Box3(new THREE.Vector3(x0, y - 1, z0), new THREE.Vector3(x1, y + 1.5, z1)),
+    surface: surf,
+    update: () => {
+      mat.uniforms.uTier.value = waterFx.tier > 0 ? 1 : 0;
+    },
+  };
+  out.owned.push({ dispose: registerWater(body) });
+  out.ponds.push({ rects, y, mat });
 
   // ---- Rim (a flat band round the shore) and its faces.
-  const rimMat = own(new THREE.MeshStandardMaterial({ color: RIM[t.decorKit], roughness: 0.85 }));
+  const rimMat = own(new THREE.MeshStandardMaterial({ color: RIM[o.theme.decorKit], roughness: 0.85 }));
   const band = { lo: EDGE, hi: EDGE + RIM_W };
   rimMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shape);
@@ -380,7 +324,7 @@ function buildBody(zones: Zone[], y: number, o: WaterOpts, out: WaterBuild): voi
   const bottom = space ? y - 0.7 : o.groundY - 0.6;
   const innerMat = own(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color(RIM[t.decorKit]).multiplyScalar(0.72),
+      color: new THREE.Color(RIM[o.theme.decorKit]).multiplyScalar(0.72),
       roughness: 0.9,
     }),
   );
