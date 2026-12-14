@@ -3,6 +3,7 @@ import type { Theme } from '@ppp/shared';
 import { fbm, noise2, ridged, smoothstep } from './noise';
 import { natureActive, rockMaterial, rockModels } from './nature';
 import { GroundCover } from './GroundCover';
+import { FieldMap, HeightGrid } from './field';
 import type { Vista } from './vistas';
 
 type Kit = Theme['decorKit'];
@@ -218,6 +219,10 @@ export class Landscape {
   readonly group = new THREE.Group();
   private readonly owned: { dispose(): void }[] = [];
   private cover: GroundCover | null = null;
+  /** The ground's patches (dry, lush, drifts), shared by the grass and the terrain's paint. */
+  private field: FieldMap | null = null;
+  /** The terrain mesh's own heights, for blades to stand on (null without a mesh). */
+  private ground: HeightGrid | null = null;
 
   /** Per-hole character: how strong each landform is and which way ridges and dunes run. */
   private readonly style: {
@@ -243,6 +248,7 @@ export class Landscape {
       tint: (vary(s, 5) - 0.5) * 0.07,
       light: (vary(s, 6) - 0.5) * 0.09,
     };
+    if (o.grass > 0) this.field = new FieldMap(o.center, o.half, o.kit, o.seed);
     if (o.vista?.terrain !== false) this.buildTerrain();
     if (!o.vista || o.vista.backdrop) {
       if (o.haze) this.buildBackdrop(o.haze);
@@ -266,6 +272,8 @@ export class Landscape {
       grassBase: P.grassBase,
       grassTip: P.grassTip,
       wind: this.o.wind,
+      field: this.field ?? undefined,
+      ground: this.ground ?? undefined,
     });
     this.group.add(this.cover.group);
   }
@@ -374,11 +382,15 @@ export class Landscape {
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
+    const heights = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + center.x,
         z = pos.getZ(i) + center.y;
-      pos.setXYZ(i, x, this.heightAt(x, z), z);
+      heights[i] = this.heightAt(x, z);
+      pos.setXYZ(i, x, heights[i], z);
     }
+    // (Vertices run row by row from the corner, one step apart.)
+    this.ground = new HeightGrid(center.x - size / 2, center.y - size / 2, size / seg, seg + 1, seg + 1, heights);
     geo.computeVertexNormals();
     const nrm = geo.attributes.normal as THREE.BufferAttribute;
     const P = PALETTE[kit];
@@ -598,6 +610,8 @@ export class Landscape {
   dispose(): void {
     this.cover?.dispose();
     this.cover = null;
+    this.field?.dispose();
+    this.field = null;
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;
