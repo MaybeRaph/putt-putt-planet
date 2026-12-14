@@ -202,7 +202,9 @@ void main() {
   float stand = 0.0;
   if (fxOn > 0.5) {
     vec2 huv = vec2((base.x - fxRect.x) * fxRect.z, 1.0 - (base.z - fxRect.y) * fxRect.w);
-    stand = clamp((texture2D(fxHeight, huv).r - base.y - 0.1) * 5.0, 0.0, 1.0);
+    // (Only low things: a tree's crown overhead is no reason to bare the ground under it.)
+    float up = texture2D(fxHeight, huv).r - base.y;
+    stand = clamp((up - 0.1) * 5.0, 0.0, 1.0) * (1.0 - smoothstep(1.3, 2.2, up));
   }
   float h = aA.y * uHeight * mix(0.7, 1.08, fld.a) * rim * (1.0 - stand);
 

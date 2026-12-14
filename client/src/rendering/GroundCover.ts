@@ -99,7 +99,7 @@ const grassKind = (
 const GRASS: Record<Kit, Grass> = {
   meadow: grassKind(
     ['#0c2a1b', '#2f9a2e', '#d4ee6c', '#3a3a14', '#9a9a38', '#f0d878', '#256a26', '#7a8a2e'],
-    { height: 0.46, width: 0.016, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
+    { height: 0.46, width: 0.022, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
   ),
   candy: grassKind(
     ['#c8408a', '#ff8fc6', '#fff3fa', '#46a89a', '#8fe8cf', '#f4fff9', '#e87db4', '#8fd8c8'],
@@ -130,6 +130,11 @@ const GRASS: Record<Kit, Grass> = {
     { height: 0.26, width: 0.014, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.9 },
   ),
 };
+
+/** The grass's average colours, lush and dry, as the ground under and beyond it should show. */
+export function grassMean(kit: Kit): [THREE.Color, THREE.Color] {
+  return [new THREE.Color(GRASS[kit].meanA), new THREE.Color(GRASS[kit].meanB)];
+}
 
 interface Tile {
   /** Its corner (x, z), the middle height of its blades and how many there are. */
