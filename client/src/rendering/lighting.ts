@@ -407,6 +407,9 @@ export function sunAt(
  */
 export const liveSun = new THREE.Vector3(0.5, 0.35, 0.5).normalize();
 
+/** Light from the sky picture (the environment map) as one colour, for shaders that cannot read it. */
+export const liveSkyLight = new THREE.Color(0, 0, 0);
+
 const RE_DIRECT =
   'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
 

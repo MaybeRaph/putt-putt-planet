@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { COURSES, computeBounds, obstacleSolids, type Hole, type Solid } from '@ppp/shared';
+import { COURSES, computeBounds, obstacleSolids, type Hole, type Solid, type Theme } from '@ppp/shared';
 import { Footprint } from '../src/rendering/footprint';
-import { CLUMP, GroundCover, TILE } from '../src/rendering/GroundCover';
+import { GroundCover, TILE } from '../src/rendering/GroundCover';
 import { postSpots } from '../src/rendering/rails';
 
 function footprint(hole: Hole) {
@@ -11,7 +11,7 @@ function footprint(hole: Hole) {
   return { foot: new Footprint(all, hole.zones, b.min, b.max), b };
 }
 
-type Kit = 'meadow' | 'candy' | 'frozen' | 'clockwork' | 'space';
+type Kit = Theme['decorKit'];
 
 function cover(kit: Kit, hole: Hole) {
   const { foot, b } = footprint(hole);
@@ -32,6 +32,11 @@ function cover(kit: Kit, hole: Hole) {
 
 const tiles = (g: THREE.Group) =>
   g.children.filter((c): c is THREE.InstancedMesh => (c as THREE.InstancedMesh).isInstancedMesh);
+
+type GrassMesh = THREE.Mesh<THREE.InstancedBufferGeometry>;
+/** The grass tiles at one level of detail (0 = close up). */
+const grass = (g: THREE.Group, lod: number) =>
+  g.children.filter((c): c is GrassMesh => c.name.startsWith('grass:') && c.name.endsWith(`:${lod}`));
 
 describe('ground cover', () => {
   const hole = COURSES[0].holes[0];
@@ -59,38 +64,48 @@ describe('ground cover', () => {
     }
   });
 
-  it('grows grass on every planet', () => {
-    for (const kit of ['meadow', 'candy', 'frozen', 'clockwork', 'space'] as const) {
+  it('grows grass on every planet, and never on the course', () => {
+    for (const kit of ['meadow', 'candy', 'frozen', 'clockwork', 'space', 'sakura', 'lagoon', 'temple'] as const) {
       const c = cover(kit, hole);
-      // Grass clumps are the instances whose geometry has CLUMP blades of five points.
-      const clumps = tiles(c.group)
-        .filter((im) => im.geometry.getAttribute('position').count === CLUMP * 5)
-        .reduce((n, im) => n + im.count, 0);
-      expect(clumps * CLUMP, kit).toBeGreaterThan(25000);
+      let blades = 0;
+      for (const m of grass(c.group, 0)) {
+        blades += m.geometry.instanceCount;
+        const base = m.geometry.getAttribute('aBase');
+        for (let i = 0; i < m.geometry.instanceCount; i += 97)
+          expect(foot.distance(base.getX(i), base.getZ(i)), kit).toBeGreaterThan(0);
+      }
+      expect(blades, kit).toBeGreaterThan(10000);
       c.dispose();
     }
   });
 
-  it('splits dense cover into tiles small enough to be culled', () => {
+  it('splits the grass into tiles small enough to be culled', () => {
     const c = cover('meadow', hole);
-    const blades = tiles(c.group).filter((im) => im.geometry.getAttribute('uv'));
-    expect(blades.length).toBeGreaterThan(8);
-    for (const im of blades) expect(im.boundingSphere!.radius).toBeLessThan(TILE * 1.2);
+    const near = grass(c.group, 0);
+    expect(near.length).toBeGreaterThan(8);
+    for (const m of near) expect(m.geometry.boundingSphere!.radius).toBeLessThan(TILE * 1.2);
     c.dispose();
   });
 
-  it('draws only part of a far tile', () => {
+  it('draws fewer blades, and simpler ones, far away', () => {
     const c = cover('meadow', hole);
-    const im = tiles(c.group).sort((a, b) => b.count - a.count)[0];
-    const full = im.count;
-    const camera = new THREE.PerspectiveCamera();
-    const draw = () => (im.onBeforeRender as (...a: unknown[]) => void)(null, null, camera);
-    camera.position.copy(im.boundingSphere!.center);
-    draw();
-    expect(im.count).toBe(full);
-    camera.position.x += 200;
-    draw();
-    expect(im.count).toBeLessThan(full * 0.5);
+    const watcher = c.group.children.find((o) => o.renderOrder === -1000)!;
+    const renderer = { getDrawingBufferSize: (v: THREE.Vector2) => v.set(1280, 720), getRenderTarget: () => null };
+    const drawn = (x: number): { blades: number; detailed: number } => {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(x, 1, 0);
+      camera.updateMatrixWorld();
+      (watcher.onBeforeRender as (...a: unknown[]) => void)(renderer, null, camera);
+      const on = [0, 1, 2].map((lod) =>
+        grass(c.group, lod).filter((m) => m.visible).reduce((n, m) => n + m.geometry.instanceCount, 0),
+      );
+      return { blades: on[0] + on[1] + on[2], detailed: on[0] };
+    };
+    const near = drawn(0);
+    const far = drawn(45);
+    expect(near.detailed).toBeGreaterThan(0);
+    expect(far.detailed).toBeLessThan(near.detailed);
+    expect(far.blades).toBeLessThan(near.blades * 0.6);
     c.dispose();
   });
 });

@@ -27,7 +27,7 @@ export function rngOf(seed: number): () => number {
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const BARK = ['#3b3033', '#46393a', '#52413b'];
+const BARK = ['#6b5450', '#775f58', '#80685c'];
 const PAD_TOP = '#fff0f5';
 const PAD_MID = '#fcc8da';
 const PAD_LOW = '#ee9dbb';

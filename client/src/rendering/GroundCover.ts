@@ -106,11 +106,11 @@ const GRASS: Record<Kit, Grass> = {
     { height: 0.3, width: 0.026, glow: 0, glowColor: '#000000', sparkle: 0.5, glowThrough: 0.7, density: 0.8 },
   ),
   frozen: grassKind(
-    ['#1f4468', '#6a9bc0', '#f2faff', '#4a6a88', '#a8c4dc', '#ffffff', '#9ab8d4', '#c8dcee'],
+    ['#7fa6cc', '#a9c9e4', '#f2faff', '#93b0cc', '#c2d8ea', '#ffffff', '#b4cde4', '#d4e4f2'],
     { height: 0.2, width: 0.02, glow: 0, glowColor: '#000000', sparkle: 0.35, glowThrough: 0.8, density: 0.55 },
   ),
   clockwork: grassKind(
-    ['#33260f', '#a07f34', '#f2d890', '#4a3414', '#c8a24a', '#f8e4a8', '#7a6030', '#a88a46'],
+    ['#6b5222', '#b08c3e', '#f2d890', '#7a5c28', '#cca650', '#f8e4a8', '#92743a', '#b0924c'],
     { height: 0.5, width: 0.018, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.5 },
   ),
   space: grassKind(
@@ -194,10 +194,10 @@ export class GroundCover {
     this.group.name = 'cover';
     this.seed = ((o.seed + 101) % 2147483646) + 1;
     this.ownsField = !o.field;
-    const T1 = performance.now(); this.field = o.field ?? new FieldMap(o.center, o.half, o.kit, o.seed); console.warn("field ms", Math.round(performance.now() - T1));
+    this.field = o.field ?? new FieldMap(o.center, o.half, o.kit, o.seed);
     const f = o.amount / 40000;
     const n = (full: number) => Math.round(full * f);
-    const T0 = performance.now(); this.grass(f, GRASS[o.kit]); console.warn("grass ms", Math.round(performance.now() - T0));
+    this.grass(f, GRASS[o.kit]);
     switch (o.kit) {
       case 'meadow':
         this.daisies(n(700));

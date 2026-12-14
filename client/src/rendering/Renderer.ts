@@ -5,7 +5,7 @@ import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
 import { SkyDome } from './sky';
-import { gradeFor, hazeColors, liveSun, lookFor, sunAt } from './lighting';
+import { gradeFor, hazeColors, liveSkyLight, liveSun, lookFor, sunAt } from './lighting';
 import { installHaze, setHaze, setHazeSun } from './fog';
 import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
@@ -535,6 +535,7 @@ export class Renderer {
     this.hemi.groundColor.set(theme.ground).lerp(new THREE.Color(look.bounce), 0.6);
     this.hemi.intensity = look.fill;
     this.scene.environmentIntensity = look.env;
+    liveSkyLight.set(look.skyMid).lerp(new THREE.Color(look.skyBottom), 0.35).multiplyScalar(look.env * Math.PI);
     worldLight.cloudAmount.value = dense ? 0 : this.skyDome.shadow;
     this.configureRays();
     this.configureGrade();

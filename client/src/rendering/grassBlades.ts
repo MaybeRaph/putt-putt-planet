@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BREEZE, worldLight } from './worldLight';
-import { liveSun } from './lighting';
+import { liveSkyLight, liveSun } from './lighting';
 
 /**
  * Soft, dense, wind-swept grass for the ground round a hole (after the Ghost of Tsushima talk):
@@ -106,6 +106,7 @@ uniform float uTime;
 uniform vec2 uBreeze;
 uniform vec2 uLean;
 uniform vec3 uSun;
+uniform vec3 uSkyLight;
 uniform float uRes;
 uniform float uHeight;
 uniform float uWidth;
@@ -271,7 +272,7 @@ void main() {
   float thick = mix(1.0, 0.72, fld.a);
   float occ = mix(0.4, 1.0, smoothstep(0.0, 0.5, u)) * thick * aoW;
   vec3 Nv = normalize((viewMatrix * vec4(N, 0.0)).xyz);
-  vec3 amb = ambientLightColor;
+  vec3 amb = ambientLightColor + uSkyLight;
   #if NUM_HEMI_LIGHTS > 0
     amb += getHemisphereLightIrradiance(hemisphereLights[ 0 ], Nv);
   #endif
@@ -285,7 +286,8 @@ void main() {
   vec3 through = sunC * mix(alb, alb * alb * 2.4, 0.55) * back * uLook.w * mix(0.15, 1.0, u) * sh;
   vec3 H = normalize(L + V);
   vec3 sheen = sunC * pow(max(dot(Nr, H), 0.0), 20.0) * uLook.y * u * sh;
-  vec3 col = (alb * (amb * 1.5 * occ + direct) + through) * 0.3183 + sheen * 0.3183;
+  // (Shade keeps a good share of sky light: blades lit by their neighbours, never black.)
+  vec3 col = (alb * (amb * mix(1.5, 1.15, sh) * occ + direct) + through) * 0.3183 + sheen * 0.3183;
   // Own light (alien tips), pulsing along the wind.
   col += uGlowCol * uLook.x * pow(u, 3.0) * (0.65 + 0.35 * sin(uTime * 1.8 + ph + along * 0.3));
   vCol = col;
@@ -329,6 +331,7 @@ export function bladeMaterial(o: BladeOpts): THREE.ShaderMaterial {
     uBreeze: { value: BREEZE.clone().normalize() },
     uLean: { value: new THREE.Vector2(...o.wind) },
     uSun: { value: liveSun },
+    uSkyLight: { value: liveSkyLight },
     uRes: o.res,
     uHeight: { value: L.height },
     uWidth: { value: L.width },
