@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Hole, Theme } from '@ppp/shared';
+import { sakuraVista } from './sakura';
 
 /**
  * Vistas (v2.0): the place a hole stands in. Every world can bring its own: the land round the
@@ -51,4 +52,4 @@ export interface Vista {
 
 export type VistaBuilder = (o: VistaOpts) => Vista;
 
-export const VISTAS: Partial<Record<Kit, VistaBuilder>> = {};
+export const VISTAS: Partial<Record<Kit, VistaBuilder>> = { sakura: sakuraVista };
