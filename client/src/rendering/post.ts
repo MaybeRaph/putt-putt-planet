@@ -294,7 +294,9 @@ export class CompositePass extends Pass {
         vec3 toneMap(vec3 c) {
           if (uTone < 0.5) return ACESFilmicToneMapping(c);
           if (uTone < 1.5) return NeutralToneMapping(c);
-          return AgXToneMapping(c);
+          if (uTone < 2.5) return AgXToneMapping(c);
+          // Narkowicz's ACES fit, per channel: keeps saturated colours saturated.
+          return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
         }
 
         void main(){

@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { Mood, Theme } from '@ppp/shared';
 
 /**
- * Golden-hour lighting (v1.8.2). Every world is lit by a low, warm sun with long shadows, cool
- * blue-violet fill in the shade, a warm haze towards the horizon and light shafts through the
- * trees. The course files keep their original daytime colours (other clients and the course
- * cards use them); `goldenTheme` restyles a theme for rendering only.
+ * Golden-hour lighting (v1.8.2, retuned v2.0). Every world is lit by a low, warm sun with long
+ * shadows, a cool and clear fill in the shade, haze that is warm towards the sun and cool away from
+ * it, and light shafts through the trees. The course files keep their original daytime colours
+ * (other clients and the course cards use them); `goldenTheme` restyles a theme for rendering only.
  *
  * The sun also drifts slowly across the sky while you play (`sunAt`), so shadows and light
  * shafts sweep gently over the course. Shadows are redrawn every frame anyway (balls and trees
@@ -14,11 +14,36 @@ import type { Mood, Theme } from '@ppp/shared';
 
 type Kit = Theme['decorKit'];
 
+/** The colour grade of the final picture (see CompositePass). Colours are multipliers in linear light. */
+export interface Grade {
+  /** Brightness before tone mapping. */
+  exposure: number;
+  saturation: number;
+  contrast: number;
+  vignette: number;
+  /** Tint of the shade and of the lit parts: the split tone. */
+  shadow: [number, number, number];
+  high: [number, number, number];
+  /** Tint of the contact shade from ambient occlusion (sRGB hex): a deep colour, never black. */
+  aoTint: string;
+}
+
+const GRADE: Grade = {
+  exposure: 1,
+  saturation: 1.1,
+  contrast: 1.08,
+  vignette: 0.3,
+  shadow: [0.84, 0.95, 1.14],
+  high: [1.05, 1.0, 0.92],
+  aoTint: '#7381bd',
+};
+
 export interface GoldenLook {
   skyTop: string;
   /** Mid sky, between the zenith and the horizon glow. */
   skyMid: string;
   skyBottom: string;
+  /** Haze colour towards the sun (the colour away from it comes from the sky). */
   fog: string;
   sun: string;
   /** Sun strength (replaces the theme's; a low sun lights the ground at a grazing angle). */
@@ -38,76 +63,91 @@ export interface GoldenLook {
   rayColor: string;
   /** How much sunlight the drifting clouds take away where they pass (0 = no clouds). */
   clouds: number;
+  /** Thickness of the distance haze (1 = clear day) and how high (m) it reaches. */
+  haze: number;
+  hazeHeight: number;
+  grade?: Partial<Grade>;
 }
 
 export const GOLDEN: Record<Kit, GoldenLook> = {
   meadow: {
-    skyTop: '#3e6fb8',
-    skyMid: '#8cb2dc',
-    skyBottom: '#ffd7a6',
-    fog: '#efcfa8',
-    sun: '#ffad62',
+    skyTop: '#3a70c0',
+    skyMid: '#86b4e6',
+    skyBottom: '#ffdcae',
+    fog: '#f1d3ac',
+    sun: '#ffc88e',
     sunIntensity: 4.6,
-    ambient: '#9fb3e6',
-    fill: 0.42,
+    ambient: '#8eb0f0',
+    fill: 0.55,
     bounce: '#7d8a4c',
     env: 0.42,
     elevation: 19,
     azimuth: 34,
-    rays: 1,
-    rayColor: '#ffc887',
+    rays: 0.5,
+    rayColor: '#ffd2a0',
     clouds: 0.42,
+    haze: 1,
+    hazeHeight: 26,
   },
   candy: {
-    skyTop: '#a774d8',
-    skyMid: '#f6a6d2',
-    skyBottom: '#ffd6b0',
-    fog: '#ffcfc4',
-    sun: '#ffb27e',
+    skyTop: '#a070d8',
+    skyMid: '#f2a2d4',
+    skyBottom: '#ffd8b8',
+    fog: '#ffd4c8',
+    sun: '#ffc09a',
     sunIntensity: 4.4,
-    ambient: '#d6b4f0',
-    fill: 0.5,
+    ambient: '#c8aef5',
+    fill: 0.58,
     bounce: '#e8a0c4',
     env: 0.48,
     elevation: 20,
     azimuth: 45,
-    rays: 0.75,
-    rayColor: '#ffc8a0',
+    rays: 0.45,
+    rayColor: '#ffcaa8',
     clouds: 0.32,
+    haze: 0.9,
+    hazeHeight: 22,
+    grade: { saturation: 1.2, shadow: [0.9, 0.9, 1.18], aoTint: '#8a6cc0' },
   },
   frozen: {
-    skyTop: '#4d72c4',
-    skyMid: '#b9b4e2',
-    skyBottom: '#ffd2b8',
-    fog: '#e6cdd0',
-    sun: '#ffb98a',
-    sunIntensity: 3.8,
-    ambient: '#a9bdf2',
-    fill: 0.46,
+    skyTop: '#4670c8',
+    skyMid: '#aeb8ea',
+    skyBottom: '#ffd6bc',
+    fog: '#ead0d4',
+    sun: '#ffcaa2',
+    sunIntensity: 3.9,
+    ambient: '#9cbaf6',
+    fill: 0.58,
     bounce: '#c8c4dc',
     env: 0.48,
     elevation: 16,
     azimuth: 56,
-    rays: 0.8,
-    rayColor: '#ffd0b0',
+    rays: 0.5,
+    rayColor: '#ffd6bc',
     clouds: 0.36,
+    haze: 0.9,
+    hazeHeight: 24,
+    grade: { saturation: 1.14, shadow: [0.78, 0.92, 1.2], aoTint: '#6b7fc4' },
   },
   clockwork: {
-    skyTop: '#9a5f7c',
-    skyMid: '#ec9d74',
+    skyTop: '#8c5a88',
+    skyMid: '#ea9a78',
     skyBottom: '#ffd29a',
     fog: '#e9b88e',
-    sun: '#ffa456',
+    sun: '#ffb468',
     sunIntensity: 4.4,
-    ambient: '#b7a0d0',
-    fill: 0.42,
+    ambient: '#a89ee0',
+    fill: 0.5,
     bounce: '#6e5440',
     env: 0.42,
     elevation: 14,
     azimuth: 33,
-    rays: 0.8,
+    rays: 0.55,
     rayColor: '#ffb874',
     clouds: 0.3,
+    haze: 1.1,
+    hazeHeight: 20,
+    grade: { contrast: 1.12, high: [1.1, 1.0, 0.86], shadow: [0.82, 0.92, 1.18], aoTint: '#6a5c9c' },
   },
   // Space has no atmosphere: no golden hour, only a slightly lower star for longer shadows.
   space: {
@@ -126,23 +166,28 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     rays: 0,
     rayColor: '#000000',
     clouds: 0,
+    haze: 0.8,
+    hazeHeight: 30,
   },
   sakura: {
-    skyTop: '#5a6db8',
-    skyMid: '#d9a6c6',
-    skyBottom: '#ffcfb0',
-    fog: '#f3c9c4',
-    sun: '#ffb07a',
+    skyTop: '#5468b8',
+    skyMid: '#d4a4c8',
+    skyBottom: '#ffd2b4',
+    fog: '#f2cac6',
+    sun: '#ffc09a',
     sunIntensity: 4.3,
-    ambient: '#b7aee6',
-    fill: 0.48,
+    ambient: '#a8b0f2',
+    fill: 0.55,
     bounce: '#b08a7c',
     env: 0.46,
     elevation: 18,
     azimuth: 38,
-    rays: 0.85,
-    rayColor: '#ffc4a8',
+    rays: 0.5,
+    rayColor: '#ffcaae',
     clouds: 0.36,
+    haze: 1,
+    hazeHeight: 26,
+    grade: { shadow: [0.84, 0.92, 1.16], aoTint: '#7a74c0' },
   },
   lagoon: {
     skyTop: '#1f6fd0',
@@ -157,26 +202,31 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     env: 0.55,
     elevation: 46,
     azimuth: 40,
-    rays: 0.35,
+    rays: 0.25,
     rayColor: '#fff2d0',
     clouds: 0.4,
+    haze: 0.8,
+    hazeHeight: 30,
+    grade: { saturation: 1.2, high: [1.02, 1.0, 0.96], shadow: [0.84, 1.0, 1.1], aoTint: '#5f93b8' },
   },
   temple: {
     skyTop: '#3f74c4',
     skyMid: '#a9c4e8',
     skyBottom: '#ffe2bd',
     fog: '#eadccb',
-    sun: '#ffd09a',
+    sun: '#ffd4a0',
     sunIntensity: 4.4,
     ambient: '#b0c2ee',
-    fill: 0.5,
+    fill: 0.55,
     bounce: '#b9a98a',
     env: 0.48,
     elevation: 24,
     azimuth: 36,
-    rays: 0.8,
+    rays: 0.5,
     rayColor: '#ffdcae',
     clouds: 0.36,
+    haze: 1.1,
+    hazeHeight: 34,
   },
 };
 
@@ -195,12 +245,14 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
       fog: '#f0cfd0',
       sun: '#ffb8a0',
       sunIntensity: 3.4,
-      ambient: '#b9b6ea',
-      fill: 0.5,
+      ambient: '#b2b4f0',
+      fill: 0.55,
       elevation: 11,
-      rays: 1.1,
+      rays: 0.8,
       rayColor: '#ffc9c0',
       clouds: 0.2,
+      haze: 1.3,
+      grade: { high: [1.06, 0.99, 0.94], shadow: [0.86, 0.92, 1.16] },
     },
   },
   day: {
@@ -213,11 +265,13 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
       sun: '#fff1d6',
       sunIntensity: 4.4,
       ambient: '#b2d2f5',
-      fill: 0.58,
+      fill: 0.62,
       elevation: 46,
-      rays: 0.3,
+      rays: 0.25,
       rayColor: '#fff0d0',
       clouds: 0.42,
+      haze: 0.8,
+      grade: { high: [1.02, 1.0, 0.97], contrast: 1.06 },
     },
   },
   dusk: {
@@ -230,11 +284,13 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
       sun: '#ff7f4a',
       sunIntensity: 3.4,
       ambient: '#8a86cc',
-      fill: 0.46,
+      fill: 0.5,
       elevation: 7,
-      rays: 1.1,
+      rays: 0.9,
       rayColor: '#ff9d70',
       clouds: 0.15,
+      haze: 1.3,
+      grade: { saturation: 1.2, contrast: 1.14, high: [1.1, 0.98, 0.86], shadow: [0.76, 0.86, 1.22], aoTint: '#5a4f9c' },
     },
   },
   night: {
@@ -253,6 +309,8 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
       rays: 0.5,
       rayColor: '#8fb0ff',
       clouds: 0.3,
+      haze: 1,
+      grade: { exposure: 1.25, saturation: 1.15, vignette: 0.4, high: [0.94, 1.0, 1.1], shadow: [0.78, 0.9, 1.3], aoTint: '#3a4a90' },
     },
   },
   storm: {
@@ -270,6 +328,8 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
       rays: 0.15,
       rayColor: '#cfd8e2',
       clouds: 0.55,
+      haze: 1.4,
+      grade: { saturation: 0.9, contrast: 1.05, high: [0.98, 1.0, 1.04], shadow: [0.88, 0.96, 1.08] },
     },
   },
 };
@@ -285,12 +345,24 @@ export function lookFor(theme: Pick<Theme, 'decorKit' | 'mood'>): GoldenLook {
   let out = looks.get(key);
   if (!out) {
     const { keep, look } = MOODS[mood];
-    out = { ...g, ...look };
+    out = { ...g, ...look, grade: { ...g.grade, ...look.grade } };
     for (const k of ['skyTop', 'skyMid', 'skyBottom', 'fog', 'sun', 'ambient', 'rayColor'] as const)
       if (look[k]) out[k] = `#${new THREE.Color(look[k]).lerp(new THREE.Color(g[k]), keep).getHexString()}`;
     looks.set(key, out);
   }
   return out;
+}
+
+/** The world's grade, with the mood's changes on top. */
+export function gradeFor(theme: Pick<Theme, 'decorKit' | 'mood'>): Grade {
+  return { ...GRADE, ...lookFor(theme).grade };
+}
+
+/** Haze colours: warm towards the sun, cool (the sky's) away from it. */
+export function hazeColors(look: GoldenLook): { warm: THREE.Color; cool: THREE.Color } {
+  const warm = new THREE.Color(look.fog);
+  const cool = new THREE.Color(look.skyMid).lerp(new THREE.Color(look.skyBottom), 0.3);
+  return { warm, cool };
 }
 
 /** The theme as it is rendered: golden-hour sky, fog and sun. Thick fog (an omen) keeps its grey. */
