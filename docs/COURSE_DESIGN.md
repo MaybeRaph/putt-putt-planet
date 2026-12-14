@@ -48,6 +48,25 @@ Measured over all 45 course holes before the overhaul:
 | 8 Spin Cycle | A U-turn | Round the bend past the spinner | The chute across the middle |
 | 9 Meadow Finale | Big descent | Climb, sweep down, time the mallet | Carry enough pace to do it in two |
 
+## Sakura Valley
+
+The day goes by as you play: golden hour on holes 1 to 6, dusk on 7 and 8, lantern light on 9.
+
+| Hole | Idea | Safe way | Bold way |
+|---|---|---|---|
+| 1 First Blossom | Pace | Roll up the curve | Overshoot and let the back slope return it |
+| 2 Through the Gates | Gates that push | Two soft putts | One putt through both gates |
+| 3 Moon Bridge | Crest a bridge | The bank round the pond | Over the top, with no rails |
+| 4 The Raked Garden | Thread a line | Ride the round wall past the sand | The clean path between the stones |
+| 5 The Long Spiral | Midpoint: one long bank | A few putts round | Full power, all the way to the middle |
+| 6 Bamboo Grove | Pick a gap | Short putts from gap to gap | One line through all three rows |
+| 7 Tea Terraces | Switchbacks | Round both bends | Off the red wedge and down the chutes |
+| 8 Sliding Doors | Timing | The garden path | Straight through all three doors |
+| 9 Festival of Lanterns | Climb and choose | The long banked way down | Past the swinging bell |
+
+Decor whose kind starts with `sakura:` (torii, lantern, string, stone, bamboo) is drawn by the world's
+own scenery (`client/src/rendering/sakura/dress.ts`) and can never be hit.
+
 ## Building blocks
 
 `shared/src/courses/shapes.ts` draws lanes along smooth curves (width and bank can change along the
