@@ -49,6 +49,7 @@ export class MenuBackdrop {
       this.center.z + Math.sin(a) * this.radius,
     );
     cam.lookAt(this.center);
+    this.renderer.focus = this.center;
     this.view.camAt.copy(cam.position);
     this.view.update(this.t, dt, []);
   }

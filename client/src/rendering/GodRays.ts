@@ -107,7 +107,7 @@ export const RAYS_PARS = `
     // Henyey-Greenstein forward scattering (bright towards the sun) plus a little all-round haze.
     float g = 0.62;
     float hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(dir, uRaySun), 1.5) / 12.566;
-    float phase = hg * 5.0 + 0.12;
+    float phase = hg * 2.4 + 0.05;
     // Sunlit air glows; air in shadow dims the image a touch, which deepens the beams.
     float glow = 1.0 - exp(-r.x * uRayDensity);
     float dim = 1.0 - exp(-r.y * uRayDensity * 0.6);

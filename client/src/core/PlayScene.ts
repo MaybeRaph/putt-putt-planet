@@ -1088,6 +1088,7 @@ export class PlayScene {
       this.spectateCandidates().length > 1,
     );
     this.rig.update(dt, focus);
+    this.renderer.focus = focus;
     view.wind?.update(dt, focus, rm);
     if (this.intro) {
       // The rig has just placed the gameplay camera; the intro blends the flyover into it.
