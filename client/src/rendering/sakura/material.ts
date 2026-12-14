@@ -94,7 +94,9 @@ export function sakuraMaterial(o: Opts = {}): THREE.MeshStandardMaterial {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         // Paper and glass that a flame lights from inside: faint by day, glowing at night.
-        totalEmissiveRadiance += diffuseColor.rgb * vFx.x * mix(0.06, 2.6, uNight);`,
+        totalEmissiveRadiance += diffuseColor.rgb * max(vFx.x, 0.0) * mix(0.06, 2.6, uNight);
+        // Blossom (a negative glow): light bounces about inside the crown, so its shade stays pink.
+        totalEmissiveRadiance += diffuseColor.rgb * max(-vFx.x, 0.0) * mix(vec3(0.3, 0.27, 0.34), vec3(0.03, 0.035, 0.07), uNight);`,
       );
     if (o.map) {
       fs = fs.replace('#include <map_fragment>', `#include <map_fragment>${ALPHA_SHARPEN}`);

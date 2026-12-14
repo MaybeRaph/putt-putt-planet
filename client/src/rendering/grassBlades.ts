@@ -269,7 +269,7 @@ void main() {
   float sh = grassShadow(w, N) * (fxOn > 0.5 ? grassClouds(w) : 1.0);
   float aoW = fxOn > 0.5 ? grassOcclusion(w) : 1.0;
   float thick = mix(1.0, 0.72, fld.a);
-  float occ = mix(0.16, 1.0, smoothstep(0.0, 0.6, u)) * thick * aoW;
+  float occ = mix(0.4, 1.0, smoothstep(0.0, 0.5, u)) * thick * aoW;
   vec3 Nv = normalize((viewMatrix * vec4(N, 0.0)).xyz);
   vec3 amb = ambientLightColor;
   #if NUM_HEMI_LIGHTS > 0
@@ -280,7 +280,7 @@ void main() {
     sunC = directionalLights[ 0 ].color;
   #endif
   float wrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
-  vec3 direct = sunC * wrap * sh * mix(0.35, 1.0, smoothstep(0.0, 0.5, u)) * mix(1.0, 0.8, thick * 0.5);
+  vec3 direct = sunC * wrap * sh * mix(0.55, 1.0, smoothstep(0.0, 0.5, u)) * mix(1.0, 0.85, thick * 0.5);
   float back = pow(max(dot(-V, L), 0.0), 3.0);
   vec3 through = sunC * mix(alb, alb * alb * 2.4, 0.55) * back * uLook.w * mix(0.15, 1.0, u) * sh;
   vec3 H = normalize(L + V);

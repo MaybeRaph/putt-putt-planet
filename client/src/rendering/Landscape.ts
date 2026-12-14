@@ -129,8 +129,18 @@ const GROUND_PAINT: Record<Kit, string> = {
     diffuseColor.rgb += near * step(0.985, gHash(floor(p * 9.0))) * 0.12;`,
   // Mossy turf with fallen petals drifted into the hollows.
   sakura: `diffuseColor.rgb *= 1.0 + near * (gNoise(p * 0.9) - 0.5) * 0.28 + near * (gNoise(p * 7.0) - 0.5) * 0.14;
-    float drifted = smoothstep(0.5, 0.8, gNoise(p * 0.7 + 4.0)) * step(0.62, gHash(floor(p * 15.0)));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.56, 0.68), near * drifted * 0.8);`,
+    float bed = smoothstep(0.46, 0.78, gNoise(p * 0.55 + 4.0));
+    float petals = 0.0;
+    for (int k = 0; k < 2; k++) {
+      vec2 q = p * (k == 0 ? 13.0 : 19.0) + float(k) * 7.3;
+      vec2 c = floor(q);
+      float r = gHash(c);
+      vec2 f = fract(q) - 0.5 - (vec2(gHash(c + 7.1), gHash(c + 3.7)) - 0.5) * 0.5;
+      float a = r * 40.0;
+      f = vec2(f.x * cos(a) - f.y * sin(a), (f.x * sin(a) + f.y * cos(a)) * 1.6);
+      petals = max(petals, smoothstep(0.34, 0.24, length(f)) * step(1.0 - bed * 0.75 - 0.04, r));
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.7, 0.79), max(near * petals * 0.9, bed * (1.0 - near) * 0.3));`,
   // Rippled beach sand.
   lagoon: `float ripple = sin(p.x * 9.0 + gNoise(p * 0.8) * 9.0 + p.y * 3.0);
     diffuseColor.rgb *= 1.0 + near * (ripple * 0.035 + (gNoise(p * 14.0) - 0.5) * 0.08);`,

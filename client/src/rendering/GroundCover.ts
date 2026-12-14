@@ -98,36 +98,36 @@ const grassKind = (
  */
 const GRASS: Record<Kit, Grass> = {
   meadow: grassKind(
-    ['#0c2a1b', '#2f9a2e', '#d4ee6c', '#3a3a14', '#9a9a38', '#f0d878', '#256a26', '#7a8a2e'],
-    { height: 0.46, width: 0.022, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
+    ['#1d4a22', '#3f9c33', '#a6d455', '#4d5a1e', '#8ea83c', '#d2cf6a', '#3f8a34', '#7f9a3a'],
+    { height: 0.42, width: 0.03, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
   ),
   candy: grassKind(
     ['#c8408a', '#ff8fc6', '#fff3fa', '#46a89a', '#8fe8cf', '#f4fff9', '#e87db4', '#8fd8c8'],
-    { height: 0.3, width: 0.018, glow: 0, glowColor: '#000000', sparkle: 0.5, glowThrough: 0.7, density: 0.8 },
+    { height: 0.3, width: 0.026, glow: 0, glowColor: '#000000', sparkle: 0.5, glowThrough: 0.7, density: 0.8 },
   ),
   frozen: grassKind(
     ['#1f4468', '#6a9bc0', '#f2faff', '#4a6a88', '#a8c4dc', '#ffffff', '#9ab8d4', '#c8dcee'],
-    { height: 0.2, width: 0.013, glow: 0, glowColor: '#000000', sparkle: 0.35, glowThrough: 0.8, density: 0.55 },
+    { height: 0.2, width: 0.02, glow: 0, glowColor: '#000000', sparkle: 0.35, glowThrough: 0.8, density: 0.55 },
   ),
   clockwork: grassKind(
     ['#33260f', '#a07f34', '#f2d890', '#4a3414', '#c8a24a', '#f8e4a8', '#7a6030', '#a88a46'],
-    { height: 0.5, width: 0.01, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.5 },
+    { height: 0.5, width: 0.018, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.5 },
   ),
   space: grassKind(
     ['#140a34', '#5a30c0', '#c8a0ff', '#10214a', '#2a62c8', '#8ae0ff', '#3a2a78', '#2a4a88'],
-    { height: 0.38, width: 0.014, glow: 0.7, glowColor: '#6ff0ff', sparkle: 0, glowThrough: 0.5, density: 0.7 },
+    { height: 0.38, width: 0.022, glow: 0.7, glowColor: '#6ff0ff', sparkle: 0, glowThrough: 0.5, density: 0.7 },
   ),
   sakura: grassKind(
-    ['#0f2d1c', '#3a8a38', '#c4dc7c', '#3a3a1a', '#8a9a40', '#e4dc8a', '#2c6a2c', '#74803a'],
-    { height: 0.3, width: 0.015, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
+    ['#1f4a26', '#4c9a40', '#a4cf6a', '#465a24', '#7fa648', '#c6cf7a', '#4a8a3e', '#789a48'],
+    { height: 0.27, width: 0.026, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
   ),
   lagoon: grassKind(
     ['#27381a', '#6a9a3a', '#ece28c', '#4a4a20', '#b8a850', '#f4eab0', '#8a9a5a', '#c8b872'],
-    { height: 0.5, width: 0.011, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 0.3 },
+    { height: 0.5, width: 0.018, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 0.3 },
   ),
   temple: grassKind(
-    ['#102a1c', '#3a7a3c', '#c2da88', '#2c3a22', '#6a8a48', '#d6d896', '#2e5a30', '#668a48'],
-    { height: 0.26, width: 0.014, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.9 },
+    ['#1e4428', '#4a8a46', '#a6cc7c', '#3c4c2a', '#7a9a54', '#c4cc88', '#45803f', '#748f52'],
+    { height: 0.26, width: 0.024, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.9 },
   ),
 };
 

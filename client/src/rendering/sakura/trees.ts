@@ -28,9 +28,9 @@ export function rngOf(seed: number): () => number {
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const BARK = ['#3b3033', '#46393a', '#52413b'];
-const PAD_TOP = '#ffe6ee';
-const PAD_MID = '#f8bdd2';
-const PAD_LOW = '#d98aa8';
+const PAD_TOP = '#fff0f5';
+const PAD_MID = '#fcc8da';
+const PAD_LOW = '#ee9dbb';
 
 export type CherryKind = 'broad' | 'twisted' | 'weeping' | 'young';
 
@@ -123,7 +123,7 @@ export function cherry(kind: CherryKind, seed: number, lo = false): Model {
   grow(fork.clone(), V(0, 1, 0).addScaledVector(lean, 0.5), S.limbLen, S.radius * 0.85, 0);
 
   // Blossom: a pad of lumpy cloud and a fringe of flower sprays on every pad.
-  const sway: Fx = { sway: 0.035 };
+  const sway: Fx = { sway: 0.035, glow: -1 };
   const sorted = pads.sort((a, b) => a.p.y - b.p.y);
   for (const [i, pad] of sorted.entries()) {
     const r = pad.r;
@@ -135,18 +135,18 @@ export function cherry(kind: CherryKind, seed: number, lo = false): Model {
     }, sway);
     wood.pop();
     if (lo) continue;
-    const count = Math.round(14 * r * r + 6);
+    const count = Math.round(22 * r * r + 10);
     for (let k = 0; k < count; k++) {
       // A point on the pad's skin, weighted to the top and the outside.
       const u = rand() * 6.28;
-      const v = Math.acos(1 - rand() * 1.5);
+      const v = Math.acos(1 - rand() * 1.9);
       const dx = Math.sin(v) * Math.cos(u),
         dy = Math.cos(v) * 0.62,
         dz = Math.sin(v) * Math.sin(u);
       const off = 0.82 + rand() * 0.3;
       const pos = V(pad.p.x + dx * r * off, pad.p.y + dy * r * off, pad.p.z + dz * r * off);
       const nrm = V(dx, Math.cos(v), dz).normalize();
-      const size = 0.4 + rand() * 0.34;
+      const size = 0.62 + rand() * 0.5;
       cards.push().move(pos.x, pos.y, pos.z);
       // Face outward, spin about the facing.
       cards.m.multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), nrm)));
@@ -178,7 +178,7 @@ export function cherry(kind: CherryKind, seed: number, lo = false): Model {
           const uv = geo.attributes.uv as THREE.BufferAttribute;
           const q = Math.floor(rand() * 4);
           for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * 0.5 + (q % 2) * 0.5, uv.getY(j) * 0.5 + Math.floor(q / 2) * 0.5);
-          cards.add(geo, tmpA.setRGB(0.95, 0.93, 0.95), { sway: 0.05 });
+          cards.add(geo, tmpA.setRGB(0.95, 0.93, 0.95), { sway: 0.05, glow: -1 });
           cards.pop();
         }
       }
