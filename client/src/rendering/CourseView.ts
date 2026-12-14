@@ -353,6 +353,9 @@ export class CourseView {
   /** Smooth strip (slide, corkscrew): checker top, earthy sides, and a curtain down to the ground. */
   private addRibbon(s: Solid): void {
     const { left, right } = solidRibbon(s);
+    // Lanes run into round greens and over each other's ends at exactly the same height. Each is
+    // drawn a hair lower than the one before, so one always wins instead of the two flickering.
+    const sink = 0.0015 * (this.ribbonIndex++ % 6);
     const n = left.length;
     const th = s.size[1];
     const pos: number[] = [];
@@ -372,6 +375,10 @@ export class CourseView {
       side.push(a + 1, b + 1, b + 3, a + 1, b + 3, a + 3); // right side
       side.push(a + 2, a + 3, b + 3, a + 2, b + 3, b + 2); // bottom
     }
+    // The sides get corners of their own: sharing them with the top bent the top's light at its edges.
+    const own = pos.length / 3;
+    pos.push(...pos);
+    for (let i = 0; i < side.length; i++) side[i] += own;
     const geo = this.own(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     // World-space UVs (for ice/frost textures; the checker is world-space already).
@@ -391,6 +398,7 @@ export class CourseView {
     const mesh = new THREE.Mesh(geo, [s.color ? toon(s.color) : this.floorTopMaterial(s), sideMat]);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
+    mesh.position.y = -sink;
     this.root.add(mesh);
     // A bridge (green with nothing under it, well off the ground) turns see-through when the ball
     // rolls beneath it.
@@ -423,6 +431,7 @@ export class CourseView {
   }
 
   private railIndex = 0;
+  private ribbonIndex = 0;
 
   /**
    * Rails that overlap (a curve's joints, a block against a rail) would share faces and flicker,
@@ -1697,6 +1706,9 @@ export class CourseView {
       right = new THREE.Vector3();
     const calm = windStrength(this.hole.wind ?? [0, 0]) <= 0;
     this.flagCloth.onBeforeRender = (_r, _s, camera) => {
+      // Only for the player's own view: the mirror camera of a pond sees it from the other side, and
+      // turning it for both made the flag flip to and fro every frame.
+      if (!camera.userData.main) return;
       const far = camera.position.distanceTo(this.flagCloth.getWorldPosition(at));
       this.flagCloth.scale.setScalar(THREE.MathUtils.clamp(far / 11, 1, 1.55));
       if (!calm) return;

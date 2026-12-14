@@ -337,6 +337,7 @@ export class Renderer {
     this.pmrem = new THREE.PMREMGenerator(this.gl);
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 600);
+    this.camera.userData.main = true;
     this.scene.fog = new THREE.Fog(0xcfe9ff, 40, 200);
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x88aa77, 0.55);

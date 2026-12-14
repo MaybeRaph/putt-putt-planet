@@ -859,6 +859,7 @@ export class GroundCover {
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
+      polygonOffsetUnits: -8,
     });
     const a = new THREE.Color(look.a),
       b = new THREE.Color(look.b);

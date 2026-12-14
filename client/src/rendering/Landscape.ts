@@ -138,9 +138,12 @@ const GROUND_PAINT: Record<Kit, string> = {
       vec2 f = fract(q) - 0.5 - (vec2(gHash(c + 7.1), gHash(c + 3.7)) - 0.5) * 0.5;
       float a = r * 40.0;
       f = vec2(f.x * cos(a) - f.y * sin(a), (f.x * sin(a) + f.y * cos(a)) * 1.6);
-      petals = max(petals, smoothstep(0.34, 0.24, length(f)) * step(1.0 - bed * 0.75 - 0.04, r));
+      // (Petals smaller than a pixel would glitter: they thin out into the bed's even tint.)
+      float px = length(fwidth(q));
+      float seen = 1.0 - smoothstep(0.08, 0.3, px);
+      petals = max(petals, seen * smoothstep(0.33 + px * 0.6, 0.25 - px * 0.6, length(f)) * step(1.0 - bed * 0.75 - 0.04, r));
     }
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.7, 0.79), max(near * petals * 0.9, bed * (1.0 - near) * 0.3));`,
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.5, 0.62), max(near * petals * 0.85, bed * 0.1));`,
   // Rippled beach sand.
   lagoon: `float ripple = sin(p.x * 9.0 + gNoise(p * 0.8) * 9.0 + p.y * 3.0);
     diffuseColor.rgb *= 1.0 + near * (ripple * 0.035 + (gNoise(p * 14.0) - 0.5) * 0.08);`,

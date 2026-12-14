@@ -83,7 +83,9 @@ export function cherry(kind: CherryKind, seed: number, lo = false): Model {
       pts.push(last.clone().addScaledVector(d, len / n));
     }
     const r1 = r0 * (depth === S.depth ? 0.45 : 0.6);
-    wood.add(tube(pts, (t) => r0 + (r1 - r0) * t, depth > 1 ? 7 : 6, pts.length * 3), bark);
+    // (Each limb starts a little inside the one it grows from, or a bend leaves a slit between them.)
+    const joint = pts[0].clone().addScaledVector(pts[1].clone().sub(pts[0]).normalize(), -r0 * 0.9);
+    wood.add(tube([joint, ...pts.slice(1)], (t) => r0 + (r1 - r0) * t, depth > 1 ? 7 : 6, pts.length * 3), bark);
     const end = pts[pts.length - 1];
     top = Math.max(top, end.y);
     reach = Math.max(reach, Math.hypot(end.x, end.z));

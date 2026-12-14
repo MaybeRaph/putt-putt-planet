@@ -125,9 +125,11 @@ uniform float fxOn; uniform sampler2D fxHeight; uniform vec4 fxRect; uniform flo
 uniform sampler2D fxCloud; uniform float fxCloudAmt; uniform vec2 fxCloudOff; uniform float fxCloudScale;
 uniform vec2 fxSunSlope; uniform float fxFarOn;
 
-varying vec3 vCol;
-varying vec3 vWorld;
-varying vec2 vSide;
+// (centroid: a blade is thinner than a pixel, and a colour read at the pixel's middle, off the edge
+// of the blade, came out far too bright or black: lone pixels that flashed as the view moved.)
+centroid varying vec3 vCol;
+centroid varying vec3 vWorld;
+centroid varying vec2 vSide;
 
 // Contact shade from the baked height map (the same lookup the lit materials get, see worldLight.ts).
 float grassOcclusion(vec3 w) {
@@ -240,15 +242,20 @@ void main() {
   float pix = dist * 2.0 / (projectionMatrix[1][1] * uRes);
   if (projectionMatrix[3][3] > 0.5) pix = 2.0 / (projectionMatrix[1][1] * uRes);
   float comp = pow(keep, -0.6);
-  float hw = max(0.5 * aA.z * uWidth * comp * (1.0 - pow(u, 1.8)), pix * 0.6 * (1.0 - 0.55 * u));
+  float real = 0.5 * aA.z * uWidth * comp * (1.0 - pow(u, 1.8));
+  float hw = max(real, pix * 0.62);
+  // How much of that width is really blade: the rest is the field showing past it (see the end).
+  // (Mown stubs a few pixels tall count as field too: they were a sprinkle of gold dots by the rails.)
+  float part = clamp(real / hw, 0.0, 1.0) * smoothstep(2.0, 9.0, h / pix);
   vec3 w = base + P + S * (side * hw);
   vWorld = w;
 
   // Normals: rounded across the blade, then leant towards the sky so a field shades like a surface.
   vec3 V = normalize(cameraPosition - w);
   vec3 N0 = normalize(cross(T, S));
-  N0 *= (dot(N0, V) < 0.0 ? -1.0 : 1.0);
-  vec3 Nr = normalize(N0 + S * (side * 0.7));
+  // (Turned towards the eye smoothly: a hard flip made blades blink as the wind rolled them over.)
+  N0 *= clamp(dot(N0, V) * 4.0, -1.0, 1.0);
+  vec3 Nr = normalize(N0 + S * (side * 0.7) + vec3(0.0, 0.15, 0.0));
   vec3 N = normalize(mix(Nr, vec3(0.0, 1.0, 0.0), 0.42));
 
   // Palette: dry or lush by patch, then clump by clump.
@@ -264,6 +271,9 @@ void main() {
   float away = smoothstep(uThin.x + 4.0, uThin.z - 8.0, dist);
   vec3 mean = mix(uMeanA, uMeanB, dryAmt) * mix(0.9, 1.1, fld.g);
   alb = mix(alb, mean, away);
+  // Small blades settle towards the field's own colour, or their tips would glitter.
+  float fine = smoothstep(0.1, 0.8, pix / max(aA.z * uWidth, 1e-4));
+  alb = mix(alb, mean, fine * 0.55);
 
   // Light: ambient from the sky and ground, the sun wrapped soft, the sun through the blade.
   vec3 L = normalize(uSun);
@@ -289,14 +299,23 @@ void main() {
   #if NUM_DIR_LIGHTS > 0
     sunC = directionalLights[ 0 ].color;
   #endif
-  float wrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
+  // (Seen small, every blade takes the sun the same: a low sun lit one and not the next, so a distant
+  // lawn was a scatter of bright points.)
+  float wrap = mix(clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0), 0.42, fine * 0.85);
   vec3 direct = sunC * wrap * sh * mix(0.55, 1.0, smoothstep(0.0, 0.5, u)) * mix(1.0, 0.85, thick * 0.5);
   float back = pow(max(dot(-V, L), 0.0), 3.0);
-  vec3 through = sunC * mix(alb, alb * alb * 2.4, 0.55) * back * uLook.w * mix(0.15, 1.0, u) * sh;
+  vec3 through = (1.0 - 0.6 * fine) * sunC * mix(alb, alb * alb * 2.4, 0.55) * back * uLook.w * mix(0.15, 1.0, u) * sh;
   vec3 H = normalize(L + V);
-  vec3 sheen = sunC * pow(max(dot(Nr, H), 0.0), 20.0) * uLook.y * u * sh;
+  vec3 sheen = part * sunC * pow(max(dot(N, H), 0.0), 12.0) * uLook.y * u * sh * (1.0 - fine);
   // (Shade keeps a good share of sky light: blades lit by their neighbours, never black.)
   vec3 col = (alb * (amb * mix(1.5, 1.15, sh) * occ + direct) + through) * 0.3183 + sheen * 0.3183;
+  // A blade drawn wider than it is takes on the lit field's colour by as much as it was widened, so
+  // fine tips fade out softly instead of breaking up into bright dots.
+  vec3 field = mean * (amb * 1.15 * thick * aoW + sunC * max(L.y, 0.22) * sh) * 0.3183;
+  col = mix(field, col, mix(0.12, 1.0, part));
+  // And none stands out far from the lawn round it, least of all the small ones.
+  const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+  col *= min(1.0, mix(4.5, 1.7, max(fine, 1.0 - part)) * dot(field, LUM) / max(dot(col, LUM), 1e-4));
   // Own light (alien tips), pulsing along the wind.
   col += uGlowCol * uLook.x * pow(u, 3.0) * (0.65 + 0.35 * sin(uTime * 1.8 + ph + along * 0.3));
   vCol = col;
@@ -312,12 +331,14 @@ const FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 uniform vec4 uLook;
-varying vec3 vCol;
-varying vec3 vWorld;
-varying vec2 vSide;
+// (centroid: a blade is thinner than a pixel, and a colour read at the pixel's middle, off the edge
+// of the blade, came out far too bright or black: lone pixels that flashed as the view moved.)
+centroid varying vec3 vCol;
+centroid varying vec3 vWorld;
+centroid varying vec2 vSide;
 void main() {
   // The blade's margins darken a touch: it reads as a rounded leaf, not a flat strip.
-  vec3 c = vCol * (1.0 - 0.2 * vSide.x * vSide.x);
+  vec3 c = clamp(vCol, 0.0, 3.0) * (1.0 - 0.2 * min(vSide.x * vSide.x, 1.0));
   if (uLook.z > 0.0) {
     // Glitter: a few bright points that wink as the view moves.
     vec3 cell = floor(vWorld * 90.0);

@@ -93,6 +93,14 @@ export class CameraRig {
       this.camera.lookAt(look);
     }
 
+    // Nothing is close to a camera that stands far back: starting the depth range further out then
+    // keeps thin layers (paint on a green, turf on soil) from flickering through each other.
+    const near = THREE.MathUtils.clamp(this.camera.position.distanceTo(this.sTarget) * 0.025, 0.05, 0.5);
+    if (Math.abs(near - this.camera.near) > this.camera.near * 0.08) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+
     if (this.shakeAmp > 0.001) {
       const t = performance.now() / 1000;
       this.camera.position.x += Math.sin(t * 61) * this.shakeAmp * 0.3;
