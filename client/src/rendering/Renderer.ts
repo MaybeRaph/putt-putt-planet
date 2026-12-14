@@ -4,7 +4,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
-import { SKY, SKY_FRAG, SKY_VERT } from './sky';
+import { SkyDome } from './sky';
 import { liveSun, lookFor, sunAt } from './lighting';
 import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
@@ -257,6 +257,7 @@ export class Renderer {
   private farDirty = false;
   private readonly farDir = new THREE.Vector3();
   readonly hemi: THREE.HemisphereLight;
+  private readonly skyDome: SkyDome;
   private readonly sky: THREE.Mesh;
   private readonly skyMat: THREE.ShaderMaterial;
   private readonly pmrem: THREE.PMREMGenerator;
@@ -350,32 +351,9 @@ export class Renderer {
     for (const l of [this.hemi, this.sun, this.farSun]) l.layers.enableAll();
     this.camera.layers.enableAll();
 
-    this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        uTop: { value: new THREE.Color('#5fb4ff') },
-        uMid: { value: new THREE.Color('#9fd2ff') },
-        uBottom: { value: new THREE.Color('#e8f6ff') },
-        uSunDir: { value: this.sunDir.clone() },
-        uSunColor: { value: new THREE.Color('#fff4dc') },
-        uHalo: { value: 0.35 },
-        uCloudLit: { value: new THREE.Color('#ffffff') },
-        uCloudShade: { value: new THREE.Color('#a9b7e0') },
-        uClouds: { value: 0.55 },
-        uLayered: { value: 0 },
-        uCirrus: { value: 0.5 },
-        uExtra: { value: 0 },
-        uTime: { value: 0 },
-        uDetail: { value: 5 },
-      },
-      vertexShader: SKY_VERT,
-      fragmentShader: SKY_FRAG,
-    });
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 24), this.skyMat);
-    this.sky.renderOrder = -2;
-    this.sky.frustumCulled = false;
+    this.skyDome = new SkyDome(this.sunDir);
+    this.skyMat = this.skyDome.material;
+    this.sky = this.skyDome.mesh;
     this.scene.add(this.sky);
 
     this.scene.add(this.ambience.points);
@@ -389,7 +367,7 @@ export class Renderer {
     this.quality = q;
     const T = TIERS[q];
     setNatureEnabled(T.models);
-    this.skyMat.uniforms.uDetail.value = T.skyDetail;
+    this.skyDome.setTier(this.gl, T);
     this.gl.setPixelRatio(Math.min(window.devicePixelRatio, T.dpr));
     this.gl.shadowMap.enabled = T.shadow > 0;
     if (T.shadow) {
@@ -502,10 +480,16 @@ export class Renderer {
   setDynamicSun(on: boolean): void {
     if (on === this.dynamicSun) return;
     this.dynamicSun = on;
+    this.skyDome.driftOn = on;
     if (!on && this.lastTheme) {
       sunAt(this.lastTheme, null, this.sunDir);
       this.aimSun();
     }
+  }
+
+  /** Reduced motion: stars, aurora, clouds and the things in the air stand still. */
+  setReducedMotion(on: boolean): void {
+    this.skyDome.reducedMotion = on;
   }
 
   /** The finish pass smooths edges (not behind menus: the blur does it) and adds grain. */
@@ -528,46 +512,24 @@ export class Renderer {
 
   applyTheme(theme: Theme): void {
     this.lastTheme = theme;
-    const u = this.skyMat.uniforms;
-    const st = SKY[theme.decorKit];
-    u.uTop.value.set(theme.skyTop);
-    u.uBottom.value.set(theme.skyBottom);
     const look = lookFor(theme);
-    u.uMid.value.set(look.skyMid);
-    u.uSunColor.value.set(theme.sun);
-    u.uHalo.value = st.halo;
-    u.uCloudLit.value.set(st.cloudLit);
-    u.uCloudShade.value.set(st.cloudShade);
-    u.uClouds.value = st.clouds;
-    u.uLayered.value = st.layered;
-    u.uCirrus.value = st.cirrus;
-    u.uExtra.value = st.extra;
+    this.skyDome.applyTheme(theme, look);
     sunAt(theme, this.dynamicSun ? this.time : null, this.sunDir);
-    u.uSunDir.value.copy(this.sunDir);
     liveSun.copy(this.sunDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(theme.fog);
     // Heavy fog (the Fog Bank omen): exact distances from the camera, and the sky itself turns
-    // to fog so the course can't be read against it.
+    // to fog (see SkyDome.applyTheme) so the course can't be read against it.
     const dense = theme.fogFar < 40;
     fog.near = dense ? theme.fogNear : theme.fogNear * 1.1;
     fog.far = dense ? theme.fogFar : theme.fogFar * 1.9;
-    if (dense) {
-      u.uTop.value.set(theme.fog);
-      u.uMid.value.set(theme.fog);
-      u.uBottom.value.set(theme.fog);
-      u.uSunColor.value.set(theme.fog).multiplyScalar(0.15);
-      u.uClouds.value = 0;
-      u.uCirrus.value = 0;
-      u.uExtra.value = 0;
-    }
     this.sun.color.set(theme.sun);
     this.sun.intensity = theme.sunIntensity * 1.35;
     this.hemi.color.set(theme.ambient);
     this.hemi.groundColor.set(theme.ground).lerp(new THREE.Color(look.bounce), 0.6);
     this.hemi.intensity = look.fill;
     this.scene.environmentIntensity = look.env;
-    worldLight.cloudAmount.value = dense ? 0 : look.clouds;
+    worldLight.cloudAmount.value = dense ? 0 : this.skyDome.shadow;
     this.configureRays();
     this.ambience.applyTheme(theme);
     this.buildEnvironment();
@@ -576,11 +538,7 @@ export class Renderer {
   /** Image-based lighting from the current sky (soft ambient + sky reflections). */
   private buildEnvironment(): void {
     const envScene = new THREE.Scene();
-    const skyMat = this.skyMat.clone();
-    skyMat.uniforms = THREE.UniformsUtils.clone(this.skyMat.uniforms);
-    skyMat.uniforms.uClouds.value = 0;
-    skyMat.uniforms.uCirrus.value = 0;
-    skyMat.uniforms.uDetail.value = 3;
+    const skyMat = this.skyDome.envMaterial();
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat);
     envScene.add(mesh);
     const rt = this.pmrem.fromScene(envScene, 0.02);
@@ -781,7 +739,7 @@ export class Renderer {
     }
     this.time += dt;
     this.lastDt = dt;
-    this.skyMat.uniforms.uTime.value = this.time;
+    this.skyDome.update(dt, this.time);
     if (this.dynamicSun && this.lastTheme) {
       sunAt(this.lastTheme, this.time, this.sunDir);
       this.aimSun();
