@@ -38,6 +38,7 @@
 | v1.15.1 fix: one-frame dark flicker whenever the far shadows were rebaked | ✅ released ([v1.15.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.1)) |
 | v1.16.0 course update: set-piece holes, new obstacles, Sunny Meadow rebuilt, new models | ✅ released ([v1.16.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.16.0)) |
 | v1.17.0 harder prestige, true aim preview, rest-stop shop stall, red sell items | ✅ released ([v1.17.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.17.0)) |
+| v1.17.1 save files (export and merge between computers), Settings layout on phones | ✅ released ([v1.17.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.17.1)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -438,6 +439,15 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   courses, obstacles, the generator or the physics change.
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
+
+## v1.17.1 — save files, Settings on phones (released)
+
+- **Settings → General → Save data:** Export save writes the profile to a JSON file; Merge saves
+  reads one from another computer, shows both saves beside the result, and merges on confirm.
+- Same rules as online sync (`mergeProfiles`), so unlocks and records are kept from both and
+  totals are the larger of the two, never summed. The local id, name, outfit and keepsake stay.
+- Fixed: on phones the Settings list was squashed to nothing beside the help card.
+- Code: `client/src/progression/saveFile.ts`, tests in `client/test/saveFile.test.ts`.
 
 ## v1.17.0 — harder prestige, a true aim preview, the shop stall (released)
 

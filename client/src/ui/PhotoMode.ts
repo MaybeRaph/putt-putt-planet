@@ -1,3 +1,4 @@
+import { deliverFile } from './deliverFile';
 import { h } from './dom';
 
 /** v1.12 photo mode filters: a CSS filter for the live view, reused when saving the picture. */
@@ -77,20 +78,7 @@ export function composePhoto(src: HTMLCanvasElement, o: PhotoOptions): HTMLCanva
 export async function savePhoto(cv: HTMLCanvasElement, name = photoFileName()): Promise<'saved' | 'shared'> {
   const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, 'image/png'));
   if (!blob) throw new Error('Could not make the picture');
-  const file = new File([blob], name, { type: 'image/png' });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  if (coarse && nav.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: 'Putt-Putt Planet' });
-    return 'shared';
-  }
-  const url = URL.createObjectURL(blob);
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return 'saved';
+  return deliverFile(new File([blob], name, { type: 'image/png' }));
 }
 
 /** The photo mode bar: filters, frame and hide-ball toggles, Snap and Exit. */

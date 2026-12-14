@@ -4019,3 +4019,56 @@ body .pause2 .pz-item.danger.nav-focus {
     animation: none !important;
   }
 }
+/* Settings on phones: the list takes the full width, with a compact help card under it. */
+@media (max-width: 760px) {
+  .screen.settings2 > .st-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 0 0 12px;
+  }
+  .settings2 .st-row {
+    gap: 10px;
+    padding-left: 14px;
+    font-size: 16px;
+  }
+  .settings2 .st-ctrl {
+    width: 56%;
+    flex: none;
+  }
+  .settings2 .st-cycler {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+  }
+  .settings2 .st-arrow {
+    width: 30px;
+    height: 30px;
+  }
+  .settings2 .st-val {
+    font-size: 16px;
+    text-align: center;
+  }
+  .settings2 .st-ctrl input[type='range'] {
+    min-width: 0;
+  }
+  .settings2 .st-num,
+  .settings2 .st-ctrl .setting-value {
+    min-width: 40px;
+    font-size: 16px;
+  }
+  .settings2 .st-help {
+    position: static;
+    padding: 12px 16px;
+    transform: none;
+  }
+  .settings2 .st-help-icon {
+    display: none;
+  }
+  .settings2 .st-help-title {
+    margin: 0 0 2px;
+    font-size: 20px;
+  }
+  .settings2 .st-help-text {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+}

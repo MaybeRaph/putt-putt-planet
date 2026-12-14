@@ -3958,3 +3958,30 @@ input[type='checkbox'] {
     font-size: 9.5px;
   }
 }
+
+/* ------------------------------------------------- merge saves (Settings → Save data) */
+.modal.merge-saves {
+  width: min(480px, 92vw);
+  max-width: none;
+}
+.merge-saves table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.merge-saves th,
+.merge-saves td {
+  padding: 5px 6px;
+  text-align: right;
+  font-weight: 700;
+}
+.merge-saves tbody th {
+  text-align: left;
+}
+.merge-saves tbody tr {
+  border-top: 2px solid rgba(42, 31, 92, 0.12);
+}
+.merge-saves td.result {
+  font-weight: 800;
+  background: rgba(255, 210, 63, 0.35);
+}

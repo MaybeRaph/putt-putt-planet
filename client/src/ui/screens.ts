@@ -18,6 +18,7 @@ import {
   xpToNext,
   type Course,
   type Grant,
+  type Profile,
   type ScoreState,
   SKELETON,
   TRINKETS,
@@ -36,6 +37,16 @@ import {
 } from '@ppp/shared';
 import { WORLD_LABEL, comboChip, heartsEl, trinketChip } from './HopperHud';
 import { awardsEl } from './awards';
+import { deliverFile } from './deliverFile';
+import {
+  MAX_SAVE_BYTES,
+  compareSaves,
+  exportSave,
+  mergeSaves,
+  parseSave,
+  sameProgress,
+  saveFileName,
+} from '../progression/saveFile';
 import type { Game } from '../core/Game';
 import type { SessionPlayer } from '../core/Session';
 import { ACTION_LABELS, DEFAULT_KEYS, HUD_SCALE, keyLabel, type Action } from '../core/settings';
@@ -2259,6 +2270,29 @@ export class Screens {
         row('Master volume', range('master'), 'Overall loudness of the game.'),
         row('Music', range('music'), 'The soundtrack, in the menus and on the course.'),
         row('Sound effects', range('sfx'), 'Putts, bounces, cups, coins and menu clicks.'),
+        group('Save data'),
+        row(
+          'Export save',
+          h('button', { class: 'btn small', onclick: () => void this.exportSaveFile() }, 'Export'),
+          'Saves your progress as a file. Copy it to another computer and merge it there.',
+        ),
+        row(
+          'Merge saves',
+          h(
+            'button',
+            {
+              class: 'btn small primary',
+              onclick: () =>
+                this.pickSaveFile((merged) => {
+                  if (!asOverlay) g.ui.showOverlay(null);
+                  // Redraw after a merge: the top bar shows the level and the wallet.
+                  if (asOverlay || merged) this.settings(back, asOverlay);
+                }),
+            },
+            'Choose file',
+          ),
+          'Adds the progress from a file exported on another computer to this one. You see the result before anything changes.',
+        ),
       ],
       graphics: () => [
         group('Display'),
@@ -2394,6 +2428,106 @@ export class Screens {
     show(tab);
     if (asOverlay) g.ui.showOverlay(el);
     else g.ui.showScreen(el);
+  }
+
+  /** Settings → Save data: hand out this computer's save as a file. */
+  private async exportSaveFile(): Promise<void> {
+    const ui = this.game.ui;
+    try {
+      const file = new File([exportSave(this.p, APP_VERSION)], saveFileName(this.p.name), {
+        type: 'application/json',
+      });
+      const how = await deliverFile(file);
+      ui.toast(how === 'shared' ? 'Save file ready to share' : 'Save file exported', 'good');
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') ui.toast('Could not export the save', 'bad');
+    }
+  }
+
+  /** Settings → Save data: choose another computer's save file. `done` returns to the settings. */
+  private pickSaveFile(done: (merged: boolean) => void): void {
+    const input = h('input', { type: 'file', accept: '.json,application/json' });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      void (async () => {
+        try {
+          if (file.size > MAX_SAVE_BYTES) throw new Error("That isn't a Putt-Putt Planet save file");
+          this.confirmMerge(parseSave(await file.text()), done);
+        } catch (e) {
+          this.game.ui.toast((e as Error).message, 'bad', 5000);
+        }
+      })();
+    });
+    input.click();
+  }
+
+  /** Show both saves beside the merged result; nothing is written until the player says so. */
+  private confirmMerge(other: Profile, done: (merged: boolean) => void): void {
+    const g = this.game;
+    const merged = mergeSaves(this.p, other);
+    if (sameProgress(merged, this.p)) {
+      g.ui.toast('This save already has everything from that file', 'info', 4000);
+      return;
+    }
+    const num = (n: number) => n.toLocaleString('en-GB');
+    g.ui.showOverlay(
+      h(
+        'div',
+        { class: 'modal notice merge-saves' },
+        h('h2', {}, 'Merge saves?'),
+        h(
+          'table',
+          {},
+          h(
+            'thead',
+            {},
+            h('tr', {}, h('th', {}), h('th', {}, 'This save'), h('th', {}, 'File'), h('th', {}, 'Merged')),
+          ),
+          h(
+            'tbody',
+            {},
+            compareSaves(this.p, other, merged).map((r) =>
+              h(
+                'tr',
+                {},
+                h('th', {}, r.label),
+                h('td', {}, num(r.mine)),
+                h('td', {}, num(r.other)),
+                h('td', { class: 'result' }, num(r.merged)),
+              ),
+            ),
+          ),
+        ),
+        h(
+          'p',
+          { class: 'center muted' },
+          "Unlocks from both saves are kept. Coins and stardust aren't added together: the merge uses the most earned and the most spent, so nothing counts twice.",
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h(
+            'button',
+            {
+              class: 'btn primary',
+              onclick: () => {
+                try {
+                  // Merge again from the live save: it may have changed while this was open.
+                  g.profile.replace(mergeSaves(this.p, other));
+                  g.ui.toast('Saves merged!', 'good');
+                } catch (e) {
+                  g.ui.toast((e as Error).message, 'bad', 5000);
+                }
+                done(true);
+              },
+            },
+            'Merge',
+          ),
+          h('button', { class: 'btn', 'data-back': '', onclick: () => done(false) }, 'Cancel'),
+        ),
+      ),
+    );
   }
 
   /** v1.12 HUD size: 70%–140% with its value. */
