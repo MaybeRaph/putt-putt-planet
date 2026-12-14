@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Theme } from '@ppp/shared';
 import { fbm, noise2, ridged, smoothstep } from './noise';
 import { natureActive, rockMaterial, rockModels } from './nature';
-import { GroundCover } from './GroundCover';
+import { GroundCover, grassMean } from './GroundCover';
+import { FieldMap, HeightGrid } from './field';
 import type { Vista } from './vistas';
 
 type Kit = Theme['decorKit'];
@@ -218,6 +219,10 @@ export class Landscape {
   readonly group = new THREE.Group();
   private readonly owned: { dispose(): void }[] = [];
   private cover: GroundCover | null = null;
+  /** The ground's patches (dry, lush, drifts), shared by the grass and the terrain's paint. */
+  private field: FieldMap | null = null;
+  /** The terrain mesh's own heights, for blades to stand on (null without a mesh). */
+  private ground: HeightGrid | null = null;
 
   /** Per-hole character: how strong each landform is and which way ridges and dunes run. */
   private readonly style: {
@@ -243,6 +248,7 @@ export class Landscape {
       tint: (vary(s, 5) - 0.5) * 0.07,
       light: (vary(s, 6) - 0.5) * 0.09,
     };
+    if (o.grass > 0) this.field = new FieldMap(o.center, o.half, o.kit, o.seed);
     if (o.vista?.terrain !== false) this.buildTerrain();
     if (!o.vista || o.vista.backdrop) {
       if (o.haze) this.buildBackdrop(o.haze);
@@ -266,6 +272,8 @@ export class Landscape {
       grassBase: P.grassBase,
       grassTip: P.grassTip,
       wind: this.o.wind,
+      field: this.field ?? undefined,
+      ground: this.ground ?? undefined,
     });
     this.group.add(this.cover.group);
   }
@@ -277,6 +285,12 @@ export class Landscape {
       shader.uniforms.uMid = { value: center };
       shader.uniforms.uHalf = { value: half };
       shader.uniforms.uGround = { value: groundY };
+      const [meanA, meanB] = grassMean(kit);
+      shader.uniforms.uField = { value: this.field?.texture ?? null };
+      shader.uniforms.uFieldRect = { value: this.field?.rect ?? new THREE.Vector4() };
+      shader.uniforms.uMeanA = { value: meanA };
+      shader.uniforms.uMeanB = { value: meanB };
+      shader.uniforms.uUnder = { value: this.field ? 1 : 0 };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
@@ -285,6 +299,7 @@ export class Landscape {
           '#include <common>',
           `#include <common>
           varying vec3 vAt; uniform vec2 uMid; uniform vec2 uHalf; uniform float uGround;
+          uniform sampler2D uField; uniform vec4 uFieldRect; uniform vec3 uMeanA; uniform vec3 uMeanB; uniform float uUnder;
           float gHash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
           float gNoise(vec2 p){
             vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -299,6 +314,15 @@ export class Landscape {
           float near = (1.0 - smoothstep(0.4, 2.0, abs(vAt.y - uGround)))
             * (1.0 - smoothstep(14.0, 34.0, length(max(abs(vAt.xz - uMid) - uHalf, 0.0))));
           vec2 p = vAt.xz;
+          // Under the grass the ground wears the grass's own average colour, patch by patch, and keeps
+          // it well beyond the blades: the field melts into the land instead of ending at a line.
+          if (uUnder > 0.5) {
+            vec4 fld = texture2D(uField, (p - uFieldRect.xy) * uFieldRect.zw);
+            vec3 under = mix(uMeanA, uMeanB, fld.r) * mix(0.9, 1.1, fld.g);
+            float rd = length(max(abs(p - uMid) - uHalf, 0.0));
+            float level = 1.0 - smoothstep(0.5, 3.0, abs(vAt.y - uGround));
+            diffuseColor.rgb = mix(diffuseColor.rgb, under, (1.0 - smoothstep(16.0, 60.0, rd)) * mix(0.5, 1.0, level));
+          }
           ${GROUND_PAINT[kit]}`,
         );
     };
@@ -374,11 +398,15 @@ export class Landscape {
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
+    const heights = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + center.x,
         z = pos.getZ(i) + center.y;
-      pos.setXYZ(i, x, this.heightAt(x, z), z);
+      heights[i] = this.heightAt(x, z);
+      pos.setXYZ(i, x, heights[i], z);
     }
+    // (Vertices run row by row from the corner, one step apart.)
+    this.ground = new HeightGrid(center.x - size / 2, center.y - size / 2, size / seg, seg + 1, seg + 1, heights);
     geo.computeVertexNormals();
     const nrm = geo.attributes.normal as THREE.BufferAttribute;
     const P = PALETTE[kit];
@@ -598,6 +626,8 @@ export class Landscape {
   dispose(): void {
     this.cover?.dispose();
     this.cover = null;
+    this.field?.dispose();
+    this.field = null;
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;

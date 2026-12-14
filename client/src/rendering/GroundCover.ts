@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import type { Theme } from '@ppp/shared';
-import { fbm, noise2, smoothstep } from './noise';
-import { addTranslucency } from './lighting';
+import { noise2, smoothstep } from './noise';
 import { BREEZE } from './worldLight';
+import { FIELD_EXTENT, FieldMap, HeightGrid } from './field';
+import {
+  CULL_AT,
+  bladeMaterial,
+  bladeTemplate,
+  keepAt,
+  type BladeLook,
+} from './grassBlades';
 
 /**
  * What lies on the ground round a hole. Every planet has its own grass (green, candy floss pink,
@@ -11,9 +18,11 @@ import { BREEZE } from './worldLight';
  * factory, pebbles and crystals out in space. Round the course itself runs a narrow mown (or
  * iced, or riveted) fringe.
  *
- * Dense things are instanced in square tiles, so tiles outside the view are never drawn and far
- * tiles draw only part of their instances. Sparse things stay in one or a few batches: splitting
- * them would cost more draw calls than it saves.
+ * The grass itself is many thin blades, planted in clumps (see grassBlades.ts for how one is drawn).
+ * Blades are made in typed arrays, in square tiles: tiles outside the view are never drawn, near
+ * tiles draw their blades with more segments, far tiles draw only some of them. Other dense things
+ * are instanced in tiles too; sparse things stay in one or a few batches, as splitting them would
+ * cost more draw calls than it saves.
  */
 
 type Kit = Theme['decorKit'];
@@ -34,6 +43,10 @@ export interface GroundCoverOpts {
   grassTip: string;
   /** Gale holes: push on the ball [x, z]; the grass leans the same way. */
   wind?: readonly [number, number];
+  /** The ground's patches (shared with the terrain's paint); made here if the caller has none. */
+  field?: FieldMap;
+  /** Where the ground really is (the terrain mesh's own heights), for blades to stand on. */
+  ground?: HeightGrid;
 }
 
 interface Item {
@@ -51,38 +64,111 @@ interface Item {
 /** Side of one culling tile (metres). */
 export const TILE = 8;
 /** Scenery grows this far beyond the course. */
-const EXTENT = 18;
+const EXTENT = FIELD_EXTENT;
 /** Width of the fringe round the course. */
 export const FRINGE = 0.62;
+/** No blade roots closer than this to the course (m). */
+const CLEAR = 0.12;
 
-/** Blades in one clump (one instance). */
-export const CLUMP = 3;
-
-/** Per-clump tints: sun-dried and lush. */
-const DRY = new THREE.Color(1.1, 1.02, 0.74);
-const LUSH = new THREE.Color(0.93, 1.0, 1.02);
-
-interface Grass {
-  /** Blades at the full detail budget. */
-  blades: number;
-  /** Height, relative to the meadow's. */
-  tall: number;
-  /** 0 = even everywhere; higher leaves more thin patches where what lies on the ground shows. */
-  bare: number;
-  /** How brightly the tips shine by their own light. */
-  glow: number;
+interface Grass extends BladeLook {
+  /** Share of the full planting this world grows. */
+  density: number;
 }
 
+const grassKind = (
+  palette: [string, string, string, string, string, string, string, string],
+  rest: Omit<BladeLook, 'root' | 'mid' | 'tip' | 'rootB' | 'midB' | 'tipB' | 'meanA' | 'meanB'> & {
+    density: number;
+  },
+): Grass => ({
+  root: palette[0],
+  mid: palette[1],
+  tip: palette[2],
+  rootB: palette[3],
+  midB: palette[4],
+  tipB: palette[5],
+  meanA: palette[6],
+  meanB: palette[7],
+  ...rest,
+});
+
+/**
+ * Per world: dark cool root, rich middle, warm bright tip (lush), the same three for the dry
+ * patches, and the average colour seen from afar. Heights and widths are in metres.
+ */
 const GRASS: Record<Kit, Grass> = {
-  meadow: { blades: 45000, tall: 1, bare: 0, glow: 0 },
-  candy: { blades: 36000, tall: 0.9, bare: 0.25, glow: 0 },
-  frozen: { blades: 34000, tall: 0.95, bare: 0.35, glow: 0 },
-  clockwork: { blades: 34000, tall: 0.95, bare: 0.38, glow: 0 },
-  space: { blades: 36000, tall: 0.95, bare: 0.32, glow: 0.55 },
-  sakura: { blades: 45000, tall: 0.9, bare: 0.08, glow: 0 },
-  lagoon: { blades: 20000, tall: 1.1, bare: 0.62, glow: 0 },
-  temple: { blades: 42000, tall: 0.85, bare: 0.15, glow: 0 },
+  meadow: grassKind(
+    ['#0c2a1b', '#2f9a2e', '#d4ee6c', '#3a3a14', '#9a9a38', '#f0d878', '#256a26', '#7a8a2e'],
+    { height: 0.46, width: 0.022, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
+  ),
+  candy: grassKind(
+    ['#c8408a', '#ff8fc6', '#fff3fa', '#46a89a', '#8fe8cf', '#f4fff9', '#e87db4', '#8fd8c8'],
+    { height: 0.3, width: 0.018, glow: 0, glowColor: '#000000', sparkle: 0.5, glowThrough: 0.7, density: 0.8 },
+  ),
+  frozen: grassKind(
+    ['#1f4468', '#6a9bc0', '#f2faff', '#4a6a88', '#a8c4dc', '#ffffff', '#9ab8d4', '#c8dcee'],
+    { height: 0.2, width: 0.013, glow: 0, glowColor: '#000000', sparkle: 0.35, glowThrough: 0.8, density: 0.55 },
+  ),
+  clockwork: grassKind(
+    ['#33260f', '#a07f34', '#f2d890', '#4a3414', '#c8a24a', '#f8e4a8', '#7a6030', '#a88a46'],
+    { height: 0.5, width: 0.01, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.5 },
+  ),
+  space: grassKind(
+    ['#140a34', '#5a30c0', '#c8a0ff', '#10214a', '#2a62c8', '#8ae0ff', '#3a2a78', '#2a4a88'],
+    { height: 0.38, width: 0.014, glow: 0.7, glowColor: '#6ff0ff', sparkle: 0, glowThrough: 0.5, density: 0.7 },
+  ),
+  sakura: grassKind(
+    ['#0f2d1c', '#3a8a38', '#c4dc7c', '#3a3a1a', '#8a9a40', '#e4dc8a', '#2c6a2c', '#74803a'],
+    { height: 0.3, width: 0.015, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 1 },
+  ),
+  lagoon: grassKind(
+    ['#27381a', '#6a9a3a', '#ece28c', '#4a4a20', '#b8a850', '#f4eab0', '#8a9a5a', '#c8b872'],
+    { height: 0.5, width: 0.011, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.9, density: 0.3 },
+  ),
+  temple: grassKind(
+    ['#102a1c', '#3a7a3c', '#c2da88', '#2c3a22', '#6a8a48', '#d6d896', '#2e5a30', '#668a48'],
+    { height: 0.26, width: 0.014, glow: 0, glowColor: '#000000', sparkle: 0, glowThrough: 0.8, density: 0.9 },
+  ),
 };
+
+/** The grass's average colours, lush and dry, as the ground under and beyond it should show. */
+export function grassMean(kit: Kit): [THREE.Color, THREE.Color] {
+  return [new THREE.Color(GRASS[kit].meanA), new THREE.Color(GRASS[kit].meanB)];
+}
+
+interface Tile {
+  /** Its corner (x, z), the middle height of its blades and how many there are. */
+  x0: number;
+  z0: number;
+  my: number;
+  n: number;
+  /** One mesh per level of detail, sharing the same instance buffers. */
+  meshes: THREE.Mesh[];
+  geos: THREE.InstancedBufferGeometry[];
+}
+
+/** A tile's plantings: blades' roots (x, y, z), shape bytes and clump bytes. */
+interface Planting {
+  n: number;
+  base: Float32Array;
+  a: Uint8Array;
+  b: Uint8Array;
+  ymin: number;
+  ymax: number;
+}
+
+/** A small, fast, seedable generator (the blades are made in the hundreds of thousands). */
+function xorshift(seed: number): () => number {
+  let s = seed | 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+const v2 = new THREE.Vector2();
 
 const FRINGE_LOOK: Partial<Record<Kit, { a: string; b: string; stripe: number }>> = {
   meadow: { a: '#6fbf45', b: '#86d155', stripe: 0.42 },
@@ -99,13 +185,19 @@ export class GroundCover {
   private readonly owned: { dispose(): void }[] = [];
   private readonly time = { value: 0 };
   private seed: number;
+  readonly field: FieldMap;
+  private readonly ownsField: boolean;
+  private readonly tiles: Tile[] = [];
+  private readonly res = { value: 1080 };
 
   constructor(private readonly o: GroundCoverOpts) {
     this.group.name = 'cover';
     this.seed = ((o.seed + 101) % 2147483646) + 1;
+    this.ownsField = !o.field;
+    const T1 = performance.now(); this.field = o.field ?? new FieldMap(o.center, o.half, o.kit, o.seed); console.warn("field ms", Math.round(performance.now() - T1));
     const f = o.amount / 40000;
     const n = (full: number) => Math.round(full * f);
-    this.grass(n(GRASS[o.kit].blades), GRASS[o.kit]);
+    const T0 = performance.now(); this.grass(f, GRASS[o.kit]); console.warn("grass ms", Math.round(performance.now() - T0));
     switch (o.kit) {
       case 'meadow':
         this.daisies(n(700));
@@ -138,6 +230,7 @@ export class GroundCover {
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;
+    if (this.ownsField) this.field.dispose();
   }
 
   private rand = (): number => (this.seed = (this.seed * 16807) % 2147483647) / 2147483647;
@@ -205,139 +298,229 @@ export class GroundCover {
   }
 
   /**
-   * Blades with GPU wind sway, planted in clumps of three: cropped short right beside the course,
-   * long a little further out. Cheap on purpose (three triangles a blade, matte lighting), so
-   * there can be a lot of it.
+   * Plants one tile: a jittered grid of clumps (so they spread evenly, like real turf), thinned by
+   * distance from the course and by the ground's patches. Each clump gets a facing, a height, a
+   * tint and a few blades; blades in one clump share them and differ a little.
    */
-  private grass(blades: number, look: Grass): void {
-    if (blades <= 0) return;
-    const geo = this.clump();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    // Contact shade and cloud shadows once a vertex: the blades are tiny and overlap many times.
-    mat.userData.worldLightPerVertex = true;
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = this.time;
-      // Gale holes: the blades lean downwind (world space, so undo each clump's own turn).
-      shader.uniforms.uLean = { value: new THREE.Vector2(...(this.o.wind ?? [0, 0])) };
-      shader.uniforms.uTipGlow = { value: look.glow };
-      shader.uniforms.uBreeze = { value: BREEZE.clone().normalize() };
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform float uTime;\nuniform vec2 uLean;\nuniform vec2 uBreeze;\nvarying float vTip;\nvarying float vWave;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec3 ip = instanceMatrix[3].xyz;
-        #else
-          vec3 ip = vec3(0.0);
-        #endif
-        vTip = uv.y;
-        float bend = uv.y * uv.y;
-        float gust = sin(uTime * 1.6 + ip.x * 0.35 + ip.z * 0.22) * 0.5 + sin(uTime * 2.7 + ip.x * 1.3) * 0.25;
-        transformed.x += gust * 0.18 * bend;
-        transformed.z += cos(uTime * 1.2 + ip.z * 0.5) * 0.08 * bend;
-        vWave = 0.0;
-        #ifdef USE_INSTANCING
-          // Waves of wind rolling across the field with the breeze (as in Ghost of Tsushima): the
-          // blades bow downwind and their lighter tips catch the sun as each wave passes.
-          float along = dot(ip.xz, uBreeze);
-          float across = dot(ip.xz, vec2(-uBreeze.y, uBreeze.x));
-          float wave = sin(along * 0.42 - uTime * 1.5 + sin(across * 0.23 + uTime * 0.21) * 1.7);
-          wave = smoothstep(0.2, 1.0, wave) * (0.6 + 0.4 * sin(across * 0.17 - uTime * 0.13));
-          vWave = wave;
-          float push = (0.75 + 0.25 * sin(uTime * 5.0 - dot(ip.xz, uLean) * 2.0)) * bend * 0.55;
-          vec3 lean = vec3(uLean.x, 0.0, uLean.y) * push
-            + vec3(uBreeze.x, 0.0, uBreeze.y) * (wave * 0.5 * bend * length(instanceMatrix[1].xyz));
-          // inverse of the instance rotation and scale
-          transformed.x += dot(lean, instanceMatrix[0].xyz) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
-          transformed.z += dot(lean, instanceMatrix[2].xyz) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz);
-        #endif`,
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform float uTipGlow;\nvarying float vTip;\nvarying float vWave;',
-        )
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + vWave * vTip * 0.3;',
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uTipGlow * vTip * vTip;',
-        );
-      // Low sun behind the blades: they glow as the light shines through them.
-      addTranslucency(shader, 0.6);
+  private plant(
+    tx: number,
+    tz: number,
+    cell: number,
+    kind: Grass,
+    ground: HeightGrid,
+    scratch: { base: Float32Array; a: Uint8Array; b: Uint8Array; order: Uint32Array },
+  ): Planting | null {
+    const { distance } = this.o;
+    const rnd = xorshift(Math.imul(tx + 1013, 73856093) ^ Math.imul(tz - 3331, 19349663) ^ Math.imul(this.o.seed + 7, 83492791));
+    const x0 = tx * TILE,
+      z0 = tz * TILE;
+    const nc = Math.max(1, Math.round(TILE / cell));
+    const c = TILE / nc;
+    const cells = nc * nc;
+    const { base, a, b, order } = scratch;
+    for (let i = 0; i < cells; i++) order[i] = i;
+    for (let i = cells - 1; i > 0; i--) {
+      const j = (rnd() * (i + 1)) | 0;
+      const t = order[i];
+      order[i] = order[j];
+      order[j] = t;
+    }
+    const wind = Math.atan2(BREEZE.y, BREEZE.x);
+    const fld = new Float32Array(4);
+    // Where the clump is wide and blades few, make the blades wider so the field still looks full.
+    const widen = Math.pow(c / 0.15, 0.55);
+    let n = 0,
+      ymin = Infinity,
+      ymax = -Infinity;
+    for (let q = 0; q < cells; q++) {
+      const ci = order[q];
+      const px = x0 + ((ci % nc) + rnd()) * c;
+      const pz = z0 + (((ci / nc) | 0) + rnd()) * c;
+      const d = distance(px, pz);
+      if (d < CLEAR + 0.02 || d > EXTENT) continue;
+      this.field.read(px, pz, fld);
+      // Thinner beside the rails (mown), thinning out far from the course.
+      let p = kind.density * (0.3 + 0.7 * fld[3]) * (d < FRINGE ? 0.75 : 1);
+      if (d > 9) p *= 1 - 0.65 * smoothstep(9, EXTENT, d);
+      if (rnd() > p) continue;
+      // Clump: facing, height, tint, shade, curl and how many blades.
+      const mow = smoothstep(0.5, 3.2, d);
+      const hClump = (0.17 + 0.83 * mow) * (0.6 + 0.4 * rnd());
+      let yaw = wind + (rnd() - 0.5) * 2.4;
+      if (d < 1) {
+        // Beside the rails the blades lean away from them.
+        const e = 0.1;
+        const gx = distance(px + e, pz) - distance(px - e, pz),
+          gz = distance(px, pz + e) - distance(px, pz - e);
+        const w = 1 - smoothstep(0.25, 1, d);
+        yaw = Math.atan2(Math.sin(yaw) * (1 - w) + gz * w, Math.cos(yaw) * (1 - w) + gx * w);
+      }
+      const tint = rnd(),
+        shade = rnd(),
+        curl = 0.25 + 0.6 * rnd();
+      const k = 4 + ((rnd() * 5) | 0) + (c > 0.2 ? 2 : 0);
+      // (The ground is smooth over a clump, and only a clump beside the course needs each blade checked.)
+      const gy = ground.at(px, pz) - 0.012;
+      const near = d < 0.6;
+      for (let m = 0; m < k; m++) {
+        const r = Math.sqrt(rnd()) * c * 0.42,
+          ang = rnd() * 6.2831853;
+        const bx = px + Math.cos(ang) * r,
+          bz = pz + Math.sin(ang) * r;
+        if (near && distance(bx, bz) < CLEAR) continue;
+        const y = gy;
+        const i3 = n * 3,
+          i4 = n * 4;
+        base[i3] = bx;
+        base[i3 + 1] = y;
+        base[i3 + 2] = bz;
+        const ym = yaw + (rnd() - 0.5) * 0.9;
+        a[i4] = ((ym / 6.2831853 + 8) % 1) * 255;
+        a[i4 + 1] = Math.min(255, hClump * (0.72 + 0.5 * rnd()) * 255);
+        a[i4 + 2] = (0.6 + 0.4 * rnd()) * widen * 255;
+        a[i4 + 3] = Math.min(255, (curl + (rnd() - 0.5) * 0.3) * 255);
+        b[i4] = Math.min(255, Math.max(0, (tint + (rnd() - 0.5) * 0.12) * 255));
+        b[i4 + 1] = Math.min(255, Math.max(0, (shade + (rnd() - 0.5) * 0.2) * 255));
+        b[i4 + 3] = rnd() * 255;
+        if (y < ymin) ymin = y;
+        if (y > ymax) ymax = y;
+        n++;
+      }
+    }
+    if (!n) return null;
+    // Blades come out clump by clump in random order, so any first part of them is an even sample.
+    for (let i = 0; i < n; i++) b[i * 4 + 2] = Math.min(255, (i / n) * 255);
+    return {
+      n,
+      base: base.slice(0, n * 3),
+      a: a.slice(0, n * 4),
+      b: b.slice(0, n * 4),
+      ymin,
+      ymax,
     };
-    mat.customProgramCacheKey = () => 'cover-grass';
-
-    const items = this.scatter(Math.ceil(blades / CLUMP), 0.16, (x, y, z, d) => {
-      // Patches thin out but never empty, so no view of the tee is left bare by chance.
-      if (noise2(x * 0.8, z * 0.8, 41) < look.bare && this.rand() < 0.75) return null;
-      // Thinner and shorter on the mown strip right beside the rails.
-      if (d < FRINGE && this.rand() < 0.6) return null;
-      const grown = smoothstep(FRINGE * 0.6, 1.9, d);
-      const h = (0.07 + this.rand() * 0.06 + grown * (0.07 + this.rand() * 0.19)) * look.tall;
-      const wide = 0.85 + this.rand() * 0.55;
-      return {
-        x,
-        y: y - 0.02,
-        z,
-        turn: this.rand() * Math.PI * 2,
-        tiltX: 0,
-        sx: wide,
-        sy: h,
-        sz: wide,
-        // Brightness in drifts, and clumps of sun-dried and lush blades (Ghost of Tsushima's
-        // clumping): no two patches of lawn quite the same green.
-        color: new THREE.Color()
-          .setScalar(0.72 + fbm(x * 0.18, z * 0.18, 3, 77) * 0.45 + this.rand() * 0.12)
-          .multiply(DRY.clone().lerp(LUSH, smoothstep(0.35, 0.7, fbm(x * 0.11 + 7, z * 0.11, 2, 19)))),
-      };
-    });
-    this.tiled(geo, mat, items);
   }
 
-  /** Three blades leaning apart from one spot, one unit tall. */
-  private clump(): THREE.BufferGeometry {
-    const w = 0.036;
-    // One blade: across, up.
-    const shape = [-w, 0, w, 0, -w * 0.65, 0.58, w * 0.65, 0.58, 0, 1];
-    const base = new THREE.Color(this.o.grassBase),
-      tip = new THREE.Color(this.o.grassTip);
-    const pos: number[] = [],
-      uv: number[] = [],
-      col: number[] = [],
-      nrm: number[] = [],
-      idx: number[] = [];
-    const heights = [1, 0.8, 0.66];
-    for (let k = 0; k < CLUMP; k++) {
-      const a = (k / CLUMP) * Math.PI * 2;
-      const cos = Math.cos(a),
-        sin = Math.sin(a);
-      const first = pos.length / 3;
-      for (let i = 0; i < 5; i++) {
-        const y = shape[i * 2 + 1] * heights[k];
-        // Offset from the middle, leaning further out towards the tip.
-        const out = 0.045 + shape[i * 2 + 1] * 0.05;
-        pos.push(cos * out - sin * shape[i * 2], y, sin * out + cos * shape[i * 2]);
-        uv.push(0, y);
-        nrm.push(0, 1, 0);
-        const c = base.clone().lerp(tip, shape[i * 2 + 1]);
-        col.push(c.r, c.g, c.b);
+  /**
+   * The grass: tiles of blades (see grassBlades.ts). `f` is the quality tier's share of full detail
+   * (1 = High): lower tiers plant fewer, wider clumps and use fewer segments per blade.
+   */
+  private grass(f: number, kind: Grass): void {
+    if (f <= 0) return;
+    const { center, half, distance, heightAt } = this.o;
+    const reach = Math.max(half.x, half.y) + EXTENT + 2;
+    const min = new THREE.Vector2(center.x - reach, center.y - reach);
+    const max = new THREE.Vector2(center.x + reach, center.y + reach);
+    const ground = this.o.ground ?? HeightGrid.sample(min, max, 1, heightAt);
+    const mat = bladeMaterial({
+      look: kind,
+      field: this.field,
+      cover: new THREE.Vector4(center.x, center.y, half.x, half.y),
+      edge: new THREE.Vector2(EXTENT - 8, EXTENT - 0.5),
+      wind: this.o.wind ?? [0, 0],
+      time: this.time,
+      res: this.res,
+    });
+    const segs = f >= 2.5 ? 7 : f >= 1.5 ? 6 : f >= 0.9 ? 5 : 4;
+    const lods = [bladeTemplate(segs), bladeTemplate(3), bladeTemplate(2)];
+    this.owned.push(mat, ...lods);
+    // Clump spacing: tighter at higher tiers.
+    const cell = 0.15 / Math.sqrt(Math.min(1, Math.max(0.1, f / 3)));
+    const maxCells = Math.pow(Math.ceil(TILE / cell) + 1, 2);
+    const cap = maxCells * 10;
+    const scratch = {
+      base: new Float32Array(cap * 3),
+      a: new Uint8Array(cap * 4),
+      b: new Uint8Array(cap * 4),
+      order: new Uint32Array(maxCells),
+    };
+    const i0 = Math.floor((center.x - half.x - EXTENT) / TILE),
+      i1 = Math.floor((center.x + half.x + EXTENT) / TILE);
+    const j0 = Math.floor((center.y - half.y - EXTENT) / TILE),
+      j1 = Math.floor((center.y + half.y + EXTENT) / TILE);
+    for (let tz = j0; tz <= j1; tz++)
+      for (let tx = i0; tx <= i1; tx++) {
+        // How close to the course the tile comes (sampled; the tile may lie wholly under it).
+        let dMin = Infinity;
+        for (let k = 0; k < 49; k++)
+          dMin = Math.min(dMin, distance(tx * TILE + (k % 7) * (TILE / 6), tz * TILE + Math.floor(k / 7) * (TILE / 6)));
+        if (dMin > EXTENT) continue;
+        const pl = this.plant(tx, tz, dMin > 8 ? cell * 1.7 : cell, kind, ground, scratch);
+        if (pl) this.addTile(tx, tz, pl, lods, mat, kind);
       }
-      for (const i of [0, 1, 2, 1, 3, 2, 2, 3, 4]) idx.push(first + i);
+    // A speck of a mesh drawn first each frame: it is how the tiles learn where the camera is.
+    const sentinel = new THREE.Mesh(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)),
+      new THREE.ShaderMaterial({
+        vertexShader: 'void main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
+        fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
+      }),
+    );
+    sentinel.frustumCulled = false;
+    sentinel.renderOrder = -1000;
+    sentinel.onBeforeRender = (renderer, _scene, camera) => this.watch(renderer, camera);
+    this.group.add(sentinel);
+    this.owned.push(sentinel.geometry, sentinel.material as THREE.Material);
+  }
+
+  private addTile(
+    tx: number,
+    tz: number,
+    pl: Planting,
+    lods: THREE.BufferGeometry[],
+    mat: THREE.Material,
+    kind: Grass,
+  ): void {
+    const base = new THREE.InstancedBufferAttribute(pl.base, 3);
+    const a = new THREE.InstancedBufferAttribute(pl.a, 4, true);
+    const b = new THREE.InstancedBufferAttribute(pl.b, 4, true);
+    const mx = (tx + 0.5) * TILE,
+      mz = (tz + 0.5) * TILE;
+    const my = (pl.ymin + pl.ymax) / 2;
+    const radius = Math.hypot(TILE / 2, TILE / 2, (pl.ymax - pl.ymin) / 2 + kind.height * 1.3) + 0.5;
+    const tile: Tile = { x0: tx * TILE, z0: tz * TILE, my, n: pl.n, meshes: [], geos: [] };
+    for (const [li, template] of lods.entries()) {
+      const g = new THREE.InstancedBufferGeometry();
+      g.index = template.index;
+      g.setAttribute('position', template.getAttribute('position'));
+      g.setAttribute('aBase', base);
+      g.setAttribute('aA', a);
+      g.setAttribute('aB', b);
+      g.instanceCount = pl.n;
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(mx, my, mz), radius);
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      mesh.visible = li === 0;
+      mesh.name = `grass:${tx},${tz}:${li}`;
+      this.group.add(mesh);
+      tile.meshes.push(mesh);
+      tile.geos.push(g);
+      this.owned.push(g);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    geo.setIndex(idx);
-    return geo;
+    this.tiles.push(tile);
+  }
+
+  /**
+   * Each frame, from the camera: which level of detail every tile draws and how many of its blades
+   * (the shader drops the rest anyway; this just spares it the work).
+   */
+  private watch(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
+    const rt = renderer.getRenderTarget();
+    this.res.value = rt ? rt.height : renderer.getDrawingBufferSize(v2).y;
+    const c = camera.matrixWorld.elements;
+    const cx = c[12],
+      cy = c[13],
+      cz = c[14];
+    for (const t of this.tiles) {
+      const dx = Math.max(t.x0 - cx, 0, cx - (t.x0 + TILE)),
+        dz = Math.max(t.z0 - cz, 0, cz - (t.z0 + TILE));
+      const dist = Math.hypot(dx, dz, Math.max(0, cy - t.my - 0.4));
+      const level = dist < 16 ? 0 : dist < 32 ? 1 : 2;
+      const count = dist > CULL_AT ? 0 : Math.ceil(t.n * keepAt(dist)) + 1;
+      for (let i = 0; i < 3; i++) {
+        t.meshes[i].visible = i === level && count > 0;
+        t.geos[i].instanceCount = Math.min(t.n, count);
+      }
+    }
   }
 
   private daisies(count: number): void {
