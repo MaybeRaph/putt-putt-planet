@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import {
   CASES,
   DEFAULT_LOADOUT,
+  DT,
   PHYSICS,
+  REST_SHOP,
+  ShotPredictor,
+  atRestShop,
+  type HopperState,
   RULES,
   OMENS,
   caseOfItem,
@@ -49,6 +54,10 @@ export class PlayScene {
   /** After a splash or out of bounds: where the camera holds before following the ball again. */
   private hazardHold: { pos: THREE.Vector3; until: number } | null = null;
   private readonly aim = new AimView();
+  /** Your ball is parked at the rest-stop shop stall. */
+  private atStall = false;
+  /** Runs the putt ahead for the aim preview, on a private copy of the loaded hole. */
+  private predictor: ShotPredictor | null = null;
   /** In-world HUD: shot / power tag, stroke dots and wind arrow beside my ball. */
   private readonly ballTag = new BallTag();
   /** Last scores seen (a local session clones them on every read). */
@@ -232,6 +241,8 @@ export class PlayScene {
     this.loadedHole = idx;
     this.holeEndShown = false;
     this.view?.dispose();
+    this.predictor?.dispose();
+    this.predictor = null;
     for (const b of this.balls.values()) b.dispose();
     this.balls.clear();
     this.particles.clear();
@@ -270,6 +281,8 @@ export class PlayScene {
     const layers = this.session.players().filter((p) => p.connected).length;
     audio.playTheme(theme, Math.max(1, layers));
     for (let i = 0; i < 3; i++) this.hud.removeLabel(`crate:${i}`);
+    this.hud.removeLabel('shop');
+    this.atStall = false;
     this.renderer.warmUp();
     this.introDt = 1 / 60;
     if (this.practice) {
@@ -397,6 +410,25 @@ export class PlayScene {
   // ------------------------------------------------------------------------------------------
   // Input
   // ------------------------------------------------------------------------------------------
+
+  /** The path the putt being charged would take, or null before there is any power on it. */
+  private predictPath(from: THREE.Vector3, power: number): Vec3[] | null {
+    // Built as soon as there is something to aim, so the first charge does not stutter.
+    this.predictor ??= new ShotPredictor(this.session.course.holes[this.loadedHole]);
+    if (power < PHYSICS.minPower) return null;
+    const a = this.controls.aimAngle;
+    const reach = this.aim.reach(power);
+    const tick = Math.round(this.session.obstacleTime() / DT);
+    return this.predictor.path(
+      [from.x, from.y, from.z],
+      tick,
+      Math.cos(a),
+      Math.sin(a),
+      power,
+      reach.distance,
+      reach.bounces,
+    );
+  }
 
   private shoot(angle: number, power: number): void {
     const dx = Math.cos(angle),
@@ -811,6 +843,26 @@ export class PlayScene {
     return this.session.course.id === 'hopper' && skeletonAt(index).kind === 'rest';
   }
 
+  /** The rest-stop stall: its sign, and the shop opening when your ball is parked at it. */
+  private updateShopStall(hs: HopperState): void {
+    const rest = hs.stages[hs.stage]?.kind === 'rest' && this.isRestStop() && hs.result === 'running';
+    const mat = new THREE.Vector3(REST_SHOP[0] + 0.85, 0.5, REST_SHOP[2]);
+    this.hud.label(
+      'shop',
+      '🛒 Putt here to shop',
+      rest && !hs.choice && !this.atStall ? mat : null,
+      this.renderer.camera,
+      'name-label crate-label',
+    );
+    const me = this.myBallView();
+    const parked =
+      !!rest && !hs.choice && !!me && this.myLastPhase === 'rest' && atRestShop([me.pos.x, me.pos.y, me.pos.z]);
+    if (parked === this.atStall) return;
+    this.atStall = parked;
+    // Opens once on arriving (closing it keeps it closed) and shuts when you putt away.
+    this.hud.hopper?.toggleShop(parked);
+  }
+
   /** Rest stop crate labels and the wind gauge (Planet Hopper). */
   private updateHopperWorld(): void {
     const hs = this.session.score().hopper;
@@ -833,6 +885,7 @@ export class PlayScene {
           'name-label crate-label',
         );
       });
+    this.updateShopStall(hs);
     const w = hole?.wind ?? [0, 0];
     const m = Math.hypot(w[0], w[1]);
     if (m > 0.01) {
@@ -1080,12 +1133,8 @@ export class PlayScene {
       !this.lobbyBusy();
     const myView = this.myBallView();
     if (canShoot && myView) {
-      this.aim.show(
-        myView.pos,
-        this.controls.aimAngle,
-        this.controls.aiming ? this.controls.power : 0,
-        view.colliders,
-      );
+      const power = this.controls.aiming ? this.controls.power : 0;
+      this.aim.show(myView.pos, this.controls.aimAngle, power, this.predictPath(myView.pos, power));
       myView.showPutter(
         true,
         this.controls.aimAngle,
@@ -1336,6 +1385,8 @@ export class PlayScene {
     clearTimeout(this.introCardTimer);
     this.controls.dispose();
     this.view?.dispose();
+    this.predictor?.dispose();
+    this.predictor = null;
     for (const b of this.balls.values()) b.dispose();
     this.balls.clear();
     this.aim.root.removeFromParent();

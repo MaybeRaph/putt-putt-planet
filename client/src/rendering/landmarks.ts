@@ -731,9 +731,127 @@ function falls(o: Landmark, kit: Kit, own: Own): LandmarkModel {
   return { still, update: (t) => streaks.offset.set((t * 0.5) % 1, (t * 0.9) % 1), solid: [], tall: [] };
 }
 
+/**
+ * The rest-stop shop: a market stall with a striped awning, a sign, wares on the counter, a
+ * golf-ball shopkeeper and a welcome mat where you park. The counter and side boards are
+ * ordinary solids in the hole.
+ */
+function stall(o: Landmark, kit: Kit, own: Own): LandmarkModel {
+  const { mesh, paint, glow } = bench(own);
+  const C = LOOKS[kit];
+  const still = new THREE.Group();
+  still.position.set(...o.pos);
+  const wood = paint('#7a4f30', { roughness: 0.82 });
+  const top = paint('#c58b55', { roughness: 0.6 });
+  const [light, dark] = [paint(C.tower[0]), paint(C.tower[1])];
+  const gold = glow('#ffc83d', 0.45, { metalness: 0.4 });
+  const ink = paint('#2a2230', { roughness: 0.5 });
+
+  // The counter: a top plank and a striped front.
+  mesh(still, new THREE.BoxGeometry(0.58, 0.08, 2.14), top, 0, 0.56, 0);
+  for (let i = 0; i < 8; i++)
+    mesh(still, new THREE.BoxGeometry(0.03, 0.4, 0.22), i % 2 ? dark : light, 0.24, 0.27, -0.875 + i * 0.25);
+  // Posts and awning. The awning fades when it comes between the camera and the ball.
+  for (const z of [-1.02, 1.02]) {
+    mesh(still, new THREE.CylinderGeometry(0.045, 0.055, 1.85, 8), wood, -0.42, 0.92, z);
+    mesh(still, new THREE.CylinderGeometry(0.04, 0.05, 1.5, 8), wood, 0.16, 0.75, z);
+  }
+  const awning = new THREE.Group();
+  awning.position.set(-0.08, 1.7, 0);
+  awning.rotation.z = -0.3;
+  still.add(awning);
+  for (let i = 0; i < 8; i++) {
+    const z = -1.0 + i * 0.285;
+    const cloth = i % 2 ? dark : light;
+    mesh(awning, new THREE.BoxGeometry(0.95, 0.06, 0.285), cloth, 0, 0, z);
+    // Scalloped hem.
+    const hem = mesh(awning, new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12, 1, false, 0, Math.PI), cloth, 0.475, -0.02, z);
+    hem.rotation.z = -Math.PI / 2;
+  }
+
+  // The sign, turned towards the tee.
+  const face = own(
+    canvasTexture(512, (ctx, s) => {
+      ctx.fillStyle = '#fff3d6';
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#3a2a5c';
+      ctx.font = `900 ${s * 0.36}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.save();
+      // The board is three times as wide as tall: squash the letters to suit.
+      ctx.translate(s / 2, s / 2);
+      ctx.scale(0.62, 1.9);
+      ctx.fillText('SHOP', 0, 0);
+      ctx.restore();
+    }),
+  );
+  const sign = new THREE.Group();
+  sign.position.set(-0.3, 2.14, 0);
+  sign.rotation.y = Math.atan2(-o.pos[0], -o.pos[2]); // the tee is at the origin
+  still.add(sign);
+  mesh(sign, new THREE.BoxGeometry(1.34, 0.46, 0.08), wood);
+  mesh(sign, new THREE.PlaneGeometry(1.2, 0.36), own(new THREE.MeshStandardMaterial({ map: face, roughness: 0.8 })), 0, 0, 0.045);
+  for (const x of [-0.76, 0.76]) {
+    const coin = mesh(sign, new THREE.CylinderGeometry(0.14, 0.14, 0.06, 20), gold, x, 0, 0.02);
+    coin.rotation.x = Math.PI / 2;
+  }
+
+  // Wares: a donut, a die, a bubble and a jar of coins.
+  const donut = mesh(still, new THREE.TorusGeometry(0.1, 0.05, 10, 20), paint('#ff8fb8'), 0.02, 0.66, -0.66);
+  donut.rotation.x = Math.PI / 2;
+  const die = mesh(still, new THREE.BoxGeometry(0.17, 0.17, 0.17), paint('#f8f4ec'), 0.02, 0.69, -0.22);
+  die.rotation.y = 0.6;
+  for (const [y, z] of [[0.02, 0], [0.04, 0.04], [-0.02, -0.04]])
+    mesh(still, new THREE.SphereGeometry(0.018, 8, 6), ink, 0.11, 0.69 + y, -0.22 + z);
+  mesh(still, new THREE.SphereGeometry(0.13, 20, 14), paint('#aee6ff', { transparent: true, opacity: 0.55, roughness: 0.1 }), 0.02, 0.73, 0.24);
+  mesh(still, new THREE.CylinderGeometry(0.11, 0.11, 0.2, 16), paint('#d8f0ff', { transparent: true, opacity: 0.45, roughness: 0.1 }), 0.02, 0.7, 0.68);
+  mesh(still, new THREE.CylinderGeometry(0.09, 0.09, 0.1, 16), gold, 0.02, 0.65, 0.68);
+
+  // The shopkeeper: a golf ball in a cap, bobbing behind the counter.
+  const keeper = new THREE.Group();
+  keeper.position.set(-0.52, 0.86, 0);
+  still.add(keeper);
+  mesh(keeper, new THREE.SphereGeometry(0.27, 24, 18), paint('#f7f5ef', { roughness: 0.45 }));
+  for (const z of [-0.09, 0.09]) mesh(keeper, new THREE.SphereGeometry(0.04, 10, 8), ink, 0.25, 0.03, z);
+  const cap = mesh(keeper, new THREE.SphereGeometry(0.24, 20, 10, 0, TAU, 0, Math.PI / 2), dark, 0, 0.13, 0);
+  cap.scale.y = 0.7;
+  mesh(keeper, new THREE.BoxGeometry(0.2, 0.03, 0.26), dark, 0.27, 0.15, 0);
+  mesh(still, new THREE.CylinderGeometry(0.2, 0.24, 0.6, 14), wood, -0.52, 0.3, 0);
+
+  // Welcome mat: park here.
+  const weave = own(
+    canvasTexture(256, (ctx, s) => {
+      ctx.fillStyle = C.tower[1];
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = C.tower[0];
+      ctx.lineWidth = s * 0.07;
+      ctx.strokeRect(s * 0.09, s * 0.06, s * 0.82, s * 0.88);
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.ellipse(s / 2, s / 2, s * 0.24, s * 0.12, 0, 0, TAU);
+      ctx.fill();
+    }),
+  );
+  const mat = mesh(still, new THREE.PlaneGeometry(0.72, 1.7), own(new THREE.MeshStandardMaterial({ map: weave, roughness: 0.95 })), 0.62, 0.008, 0);
+  mat.rotation.x = -Math.PI / 2;
+  mat.castShadow = false;
+
+  bake(still, own, [awning, keeper]);
+  return {
+    still,
+    update: (t) => {
+      keeper.position.y = 0.86 + Math.sin(t * 2.4) * 0.025;
+      keeper.rotation.y = Math.sin(t * 0.7) * 0.35;
+    },
+    solid: [],
+    tall: [awning],
+  };
+}
+
 export function buildLandmark(o: Landmark, theme: Theme, own: Own, cupScale = 1): LandmarkModel {
   if (o.kind === 'volcano') return volcano(o, theme.decorKit, own, cupScale);
-  const build = { castle, lighthouse, piers, falls }[o.kind];
+  const build = { castle, lighthouse, piers, falls, stall }[o.kind];
   return build(o, theme.decorKit, own);
 }
 

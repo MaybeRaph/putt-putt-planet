@@ -36,6 +36,7 @@ import {
 } from '../courses/builder';
 import { greens, lane } from '../courses/shapes';
 import { isSetPiece, setPieceFor, setPieceHole } from './setpieces';
+import { turnUpHeat } from './heat';
 import { CASE_SPAWN_CHANCE, isCaseId } from '../cases';
 import { hashString, pick, range, rng } from '../rng';
 import {
@@ -120,6 +121,9 @@ export function stageHole(
         ? setPieceHole(seed, index, spec, piece, BOSS_NAMES[spec.world])
         : golfHole(seed, index, spec);
   if (piece) lastHoleSpecials = [piece];
+  const loop = spec.loop ?? 0;
+  if (loop > 0 && spec.kind !== 'rest')
+    turnUpHeat(input, rng(hashString(`hop-heat:${seed}:${index}:${spec.variant}`)), loop, spec.world);
   // Storm Compass softens omens by level; at Lv3 they have no effect at all.
   const g = lv(spec, 'compass');
   const theme: Theme = structuredClone(worldTheme(spec.world));
@@ -127,7 +131,6 @@ export function stageHole(
   let powerScale = 1 + [0, 0.18, 0.26, 0.34][lv(spec, 'glove')];
   let wind: [number, number] = [0, 0];
   let gravityScale = 1;
-  const loop = spec.loop ?? 0;
   const boosts = spec.boosts ?? [];
   // v1.12: prestige loops shrink the cup a little; the Big Cup powerup and the Haunted Lantern
   // widen it; the Jittery Glove hits harder (its wobble is applied to each putt by the match).
@@ -3031,6 +3034,35 @@ export const REST_CRATES: Vec3[] = [
   [3, 0, 5],
 ];
 export const REST_CUP: Vec3 = [3.6, 0, 1.2];
+/** The shop stall on the Wishing Green: the middle of its counter. It faces +x, into the green. */
+export const REST_SHOP: Vec3 = [-3.55, 0, 3.2];
+
+/** Is a ball parked at the shop stall (in the bay in front of the counter)? */
+export function atRestShop(p: Vec3): boolean {
+  const [x, y, z] = [p[0] - REST_SHOP[0], p[1], p[2] - REST_SHOP[2]];
+  return x > 0 && x < 1.35 && Math.abs(z) < 1.2 && y < 0.6;
+}
+
+/** The stall's counter and side boards: deadened, so a putt into the stall stays there. */
+function shopSolids(): Solid[] {
+  const [x, , z] = REST_SHOP;
+  const board = (cx: number, h: number, cz: number, sx: number, sz: number): Solid => ({
+    shape: 'box',
+    role: 'wall',
+    center: [cx, h / 2, cz],
+    size: [sx, h, sz],
+    rot: [0, 0, 0],
+    surface: 'grass',
+    restitution: 0.05,
+    color: '#9a6a43',
+  });
+  return [
+    board(x, 0.52, z, 0.45, 2),
+    // (Short enough to leave the straight line from the tee to the far crate open.)
+    board(x + 0.25, 0.3, z - 1.05, 0.75, 0.14),
+    board(x + 0.25, 0.3, z + 1.05, 0.75, 0.14),
+  ];
+}
 
 export function restCrateId(index: number, reward: RewardId): string {
   return `rest${index}:${reward}`;
@@ -3053,7 +3085,7 @@ function restHole(seed: number, index: number, spec: StageSpec) {
     ...room(-4.6, -1.6, 4.6, 7.8, 0),
     pillar(-1.5, 5.6, 0.5, 0, 0.7),
     pillar(1.5, 5.6, 0.5, 0, 0.7),
-    pillar(-3.4, 2.4, 0.5, 0, 0.7),
+    ...shopSolids(),
   ];
   const decorList = [
     decor(pick(rng(seed + index), DECOR[spec.world] ?? DECOR.meadow), -6.5, -0.2, 3, 1.2),
@@ -3068,9 +3100,10 @@ function restHole(seed: number, index: number, spec: StageSpec) {
     tee: [0, 0, 0],
     cup: REST_CUP,
     solids,
+    obstacles: [{ type: 'landmark', id: 'shop', kind: 'stall', pos: REST_SHOP, rotY: 0, size: [0.45, 1.9, 2], phase: 0 }],
     collectibles,
     decor: decorList,
-    tip: 'Rest stop — no hearts at stake. Putt into the crate with the reward you want!',
+    tip: 'Rest stop — no hearts at stake. Putt into the stall to shop, then into the crate you want!',
   });
 }
 

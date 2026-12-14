@@ -3411,8 +3411,29 @@ input[type='checkbox'] {
 .shop-item.sell .trinket {
   grid-area: icon;
 }
+/* Selling is red all over, and says so, so it never passes for buying. */
+.shop-item.sell {
+  background: #ffdcd6;
+  border-color: #c0261c;
+  box-shadow: 0 4px 0 #c0261c;
+}
+.shop-item.sell:active:not(:disabled) {
+  box-shadow: 0 1px 0 #c0261c;
+}
 .shop-item.sell .si-price {
-  color: var(--good);
+  color: #fff;
+  background: #d92d20;
+  border-radius: 99px;
+  padding: 0 10px 2px;
+}
+.shop-item.sell .si-price::before {
+  content: 'Sell ';
+}
+.shop-sub:has(+ .shop-grid.sell) {
+  color: #c0261c;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 3px dashed #d92d20;
 }
 .shop-item.sell.cursed {
   border-color: #5a1f8a;

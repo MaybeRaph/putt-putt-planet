@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DT } from '../src/config';
 import { HopperMatch } from '../src/hopper/HopperMatch';
 import { stageHole } from '../src/hopper/generate';
+import { setPieceFor } from '../src/hopper/setpieces';
+import type { StageSpec } from '../src/hopper/defs';
 import { Simulation, initPhysics } from '../src/sim/Simulation';
 import { solveHole } from '../src/solver';
 import type { Vec3 } from '../src/schema';
@@ -39,6 +41,36 @@ describe('set-piece holes', () => {
       expect(solveHole(h, { maxStrokes: h.par + 5 }).holed, `seed ${seed}`).toBe(true);
     }
   }, 120_000);
+
+  it('never offers one set piece twice at a fork, or on two holes running', () => {
+    const at = (seed: number, index: number, variant: number) =>
+      setPieceFor(seed, index, { kind: 'hole', sector: 0, world: 'meadow', depth: Math.min(15, index), variant, omen: null, reward: null, shaping: [] });
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++)
+      for (let i = 0; i < 12; i++) {
+        const here = [0, 1, 2].map((v) => at(seed, i, v)).filter((p) => p !== null);
+        expect(new Set(here).size).toBe(here.length);
+        for (const p of here) {
+          seen.add(p);
+          for (const v of [0, 1, 2]) expect(at(seed, i + 1, v)).not.toBe(p);
+        }
+      }
+    expect(seen.size).toBe(6);
+  });
+
+  it('turns up the heat in prestige: faster machinery and more of it', () => {
+    const m = new HopperMatch({ seed: 2, players: [{ id: 'a', name: 'A' }], upgrades: {}, keepsakes: [] });
+    const at = (loop: number, name: string) => {
+      const spec: StageSpec = { ...m.makeSpec(3, null, null, 0), kind: 'hole', depth: 10, omen: null, loop };
+      return stageHole(2, 3, spec, 0, name);
+    };
+    const beam = (loop: number) => at(loop, 'lighthouse').obstacles.find((o) => o.type === 'spinner')!;
+    expect(beam(1).speed).toBeCloseTo(beam(0).speed * 1.25);
+    const extras = (loop: number) =>
+      ['castle', 'cascade', 'flyover'].map((p) => at(loop, p).obstacles.filter((o) => o.id.startsWith('heat')).length);
+    expect(extras(0)).toEqual([0, 0, 0]);
+    expect(extras(1).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(3);
+  });
 
   it('carries a ball down each pipe, without jumping, to its spout', () => {
     const h = piece('pipes', 2);

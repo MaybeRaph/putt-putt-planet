@@ -5,7 +5,7 @@ import {
   buildRunSummary,
   hopperCourse,
   OMEN_IDS,
-  SKELETON,
+  MAX_STAGES,
   stageHole,
   type OmenId,
   syncHopperHoles,
@@ -134,7 +134,8 @@ export class Game {
         upgrades: {},
         keepsakes: [],
       });
-      const i = Math.max(0, Math.min(SKELETON.length - 1, Number(hopStage)));
+      // (Stages past the end of the run are prestige laps.)
+      const i = Math.max(0, Math.min(MAX_STAGES - 1, Number(hopStage)));
       const omen = (OMEN_IDS as readonly string[]).includes(q.get('omen') ?? '')
         ? (q.get('omen') as OmenId)
         : null;

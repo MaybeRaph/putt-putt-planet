@@ -109,6 +109,8 @@ export interface SimOptions {
   safeTee?: boolean;
   /** Collectibles that exist in this run (ids). Defaults to all of the hole's collectibles. */
   activeCollectibles?: string[];
+  /** Leave out moving machinery, but not platforms you roll on (the aim preview). */
+  skipMachinery?: boolean;
 }
 
 const PICKUP_RADIUS = 0.5;
@@ -157,7 +159,8 @@ export class Simulation {
       allSolids.push(...solids);
     }
     for (const s of hole.solids) this.addStatic(s);
-    for (const o of hole.obstacles) this.addKinematic(o);
+    for (const o of hole.obstacles)
+      if (!opts.skipMachinery || (o.type === 'mover' && o.role === 'floor')) this.addKinematic(o);
 
     // Moving platforms and teleporter pads extend the playable area.
     for (const o of hole.obstacles) {

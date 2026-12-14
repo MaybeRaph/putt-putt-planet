@@ -166,7 +166,7 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
   z.object({
     ...ObstacleBase,
     type: z.literal('landmark'),
-    kind: z.enum(['volcano', 'castle', 'lighthouse', 'piers', 'falls']),
+    kind: z.enum(['volcano', 'castle', 'lighthouse', 'piers', 'falls', 'stall']),
     pos: Vec3Schema,
     rotY: num.default(0),
     /** Footprint and height, read by each kind in its own way. */

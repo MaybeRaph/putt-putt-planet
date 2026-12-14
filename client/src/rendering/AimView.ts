@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PHYSICS } from '@ppp/shared';
+import { PHYSICS, type Vec3 } from '@ppp/shared';
 
 export type Palette = 'default' | 'colorblind' | 'contrast';
 
@@ -17,7 +17,7 @@ export function powerColor(p: number, palette: Palette): THREE.Color {
 
 /**
  * Aim arrow (length and colour = power, plus tick marks so power never relies on colour alone)
- * and a short dotted trajectory preview that reflects off the first wall it meets.
+ * and a short dotted preview of the path the putt will take (see ShotPredictor).
  */
 export class AimView {
   readonly root = new THREE.Group();
@@ -25,7 +25,6 @@ export class AimView {
   private readonly arrowMat: THREE.MeshBasicMaterial;
   private readonly dots: THREE.InstancedMesh;
   private readonly ticks: THREE.Mesh[] = [];
-  private readonly ray = new THREE.Raycaster();
   palette: Palette = 'default';
   private readonly MAX_DOTS = 64;
   /** v1.12 Planet Hopper Laser Sight level (0-3): a longer preview with extra bounces. */
@@ -80,14 +79,20 @@ export class AimView {
     this.root.visible = false;
   }
 
+  /** How much of a putt's path the preview shows: a length, and how many bounces beyond one. */
+  reach(power: number): { distance: number; bounces: number } {
+    const k = 1 + 0.45 * this.laser;
+    return { distance: Math.min(5.5 * k, (0.6 + power * 6.5) * k), bounces: this.laser };
+  }
+
   /**
    * @param ball ball centre
    * @param angle aim direction (0 = +X)
    * @param power 0..1
-   * @param colliders walls/blocks for reflection
-   * @param previewOnly faint direction-only preview (keyboard aiming before charging)
+   * @param path ball centres along the putt, or null for the direction-only preview shown
+   *   before charging
    */
-  show(ball: THREE.Vector3, angle: number, power: number, colliders: THREE.Object3D[]): void {
+  show(ball: THREE.Vector3, angle: number, power: number, path: Vec3[] | null): void {
     this.root.visible = true;
     const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
     const ground = ball.clone().setY(ball.y - PHYSICS.ballRadius + 0.02);
@@ -104,34 +109,24 @@ export class AimView {
       t.rotation.y = -angle;
     });
 
-    // Dotted preview: estimated roll distance, capped, with a single reflection.
-    const reach = 1 + 0.45 * this.laser;
-    const travel = Math.min(5.5 * reach, (0.6 + power * 6.5) * reach);
+    // Dots along the path, evenly spaced, starting clear of the ball.
+    const line = path ?? [
+      [ball.x, ball.y, ball.z],
+      [ball.x + dir.x * this.reach(power).distance, ball.y, ball.z + dir.z * this.reach(power).distance],
+    ];
     const pts: THREE.Vector3[] = [];
-    let origin = ball.clone();
-    let d = dir.clone();
-    let remaining = travel;
-    for (let bounce = 0; bounce < 2 + this.laser && remaining > 0; bounce++) {
-      this.ray.set(origin, d);
-      this.ray.far = remaining;
-      const hit = this.ray.intersectObjects(colliders, false)[0];
-      const segLen = hit ? Math.max(0, hit.distance - PHYSICS.ballRadius) : remaining;
-      const step = 0.2;
-      for (let s = bounce === 0 ? 0.5 : step; s <= segLen; s += step)
-        pts.push(origin.clone().addScaledVector(d, s));
-      if (!hit || !hit.face) break;
-      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-      n.y = 0;
-      if (n.lengthSq() < 1e-4) break;
-      n.normalize();
-      origin = origin.clone().addScaledVector(d, segLen);
-      d = d.clone().reflect(n);
-      d.y = 0;
-      d.normalize();
-      remaining -= segLen;
+    let next = 0.5;
+    let travelled = 0;
+    for (let i = 1; i < line.length && pts.length < this.MAX_DOTS; i++) {
+      const a = new THREE.Vector3(...line[i - 1]);
+      const b = new THREE.Vector3(...line[i]);
+      const seg = a.distanceTo(b);
+      for (; next <= travelled + seg && pts.length < this.MAX_DOTS; next += 0.2)
+        pts.push(a.clone().lerp(b, seg ? (next - travelled) / seg : 0));
+      travelled += seg;
     }
     const m = new THREE.Matrix4();
-    const count = Math.min(this.MAX_DOTS, pts.length);
+    const count = pts.length;
     for (let i = 0; i < count; i++) {
       const p = pts[i];
       const fade = 1 - i / Math.max(1, count);

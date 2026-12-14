@@ -3,7 +3,6 @@ import {
   OMENS,
   POWERUPS,
   POWERUP_IDS,
-  PRESTIGE,
   REWARDS,
   SKELETON,
   TRINKETS,
@@ -80,7 +79,7 @@ export function optionCard(o: ChoiceOption, hs?: HopperState): (HTMLElement | nu
           h(
             'div',
             { class: 'oc-desc' },
-            `Keep the run going: another ${SKELETON.length} stages, a little harder each lap, with more cases, coins and rare trinkets. Hearts and trinkets carry on (+${PRESTIGE.heal} ❤️).`,
+            `Another ${SKELETON.length} stages, far harder: tough holes from the start, faster and extra hazards, smaller cups, an omen on every hole and costlier bogeys. More cases, coins and rare trinkets.`,
           ),
           h('div', { class: 'oc-omen bad' }, '☠️ Lose and the run ends (your stardust is still banked)'),
         ]

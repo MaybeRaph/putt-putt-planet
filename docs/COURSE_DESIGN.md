@@ -61,7 +61,8 @@ Two kinds of golf stage, dealt from the run seed so everyone sees the same holes
 
 **Set pieces** (`shared/src/hopper/setpieces.ts`, a little over half of all stages): one landmark
 each, more than one way to play, and a change of height. Every one is recoloured and renamed per
-planet, built mirrored at random, and turned up with depth.
+planet, built mirrored at random, and turned up with depth. The run walks a shuffled list of them,
+so the doors of a fork and neighbouring holes get different ones.
 
 | Set piece | Meadow name | From | The choice | What gets harder |
 |---|---|---|---|---|
@@ -76,6 +77,11 @@ Moats and ponds hug each one (`ponds` in the same file), and no two floors are l
 other: lanes end flush against round greens (`disc(..., from)` with `chord`).
 
 To preview one: `?hopStage=2&seed=3&piece=volcano&depth=8` (`piece=none` shows a generated hole).
+
+**Prestige** (`shared/src/hopper/heat.ts`, `PRESTIGE` in `defs.ts`): each lap after the first
+starts near full depth, runs all machinery faster, sets rolling balls and hammers across the
+straights, shrinks the cup, puts an omen on every golf hole, takes a stroke off the pick-up limit
+and charges a heart more for every hole over par.
 
 **Generated holes** (the rest): banked curves (steeper early, flatter deep), wavy stretches, more
 forks, rounded corners, and a round green with a backboard at the end where there is room.

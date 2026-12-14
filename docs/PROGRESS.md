@@ -37,6 +37,7 @@
 | v1.15.0 grass on the greens with ball tracks, modelled cup, new bunkers, caramel and ice, hole-number flag, new coins and gems, dimpled ball, far tree shadows, shader warm-up, VSync setting | ✅ released ([v1.15.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.0)) |
 | v1.15.1 fix: one-frame dark flicker whenever the far shadows were rebaked | ✅ released ([v1.15.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.15.1)) |
 | v1.16.0 course update: set-piece holes, new obstacles, Sunny Meadow rebuilt, new models | ✅ released ([v1.16.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.16.0)) |
+| v1.17.0 harder prestige, true aim preview, rest-stop shop stall, red sell items | ✅ released ([v1.17.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.17.0)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -438,3 +439,16 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.17.0 — harder prestige, a true aim preview, the shop stall (released)
+
+- **Prestige** is a real step up (see `COURSE_DESIGN.md`): `hopper/heat.ts` plus new numbers in
+  `PRESTIGE`. No more 2 hearts back on starting a lap.
+- **Set pieces are dealt** so that the doors of a fork and neighbouring holes get different ones.
+- `CONTENT_VERSION` 3, so these builds do not share rooms with v1.16.0.
+- **Aim preview** follows the putt's real path (`shared/src/sim/predict.ts`): banks, slopes, sand
+  and wind included, same length as before. Moving machinery is left out on purpose, so timing
+  stays a skill, and the dots stop at a pipe or cave mouth.
+- **Rest-stop shop stall:** a stall on the Wishing Green; park the ball at it to open the shop.
+- **Shop:** sell items are red and read "Sell".
+- Checked: the tests, every course hole, and Planet Hopper seeds up to the second prestige lap
+  solved by the bot. Not tried on Windows hardware or phones.

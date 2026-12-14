@@ -3,6 +3,7 @@ export * from './schema';
 export * from './math';
 export * from './rng';
 export * from './sim/Simulation';
+export * from './sim/predict';
 export * from './sim/obstacles';
 export * from './sim/pipes';
 export * from './match/Match';

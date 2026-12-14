@@ -280,9 +280,13 @@ describe('v1.12 prestige', () => {
     expect(loopOf(m.hs.stage)).toBe(1);
     expect(m.spec.loop).toBe(1);
     expect(m.spec.depth).toBe(Math.min(MAX_DEPTH, PRESTIGE.depthPerLoop));
+    // No golf hole of a prestige loop comes without an omen.
+    expect(m.spec.omen).not.toBeNull();
+    // One stroke less than usual before the team has to pick up.
+    if (m.spec.omen !== 'fuse') expect(m.strokeLimit()).toBe(m.hole.par + 3);
     expect(m.spec.world).toBe('meadow');
     expect(stageCaseChance(m.spec)).toBeCloseTo(CASE_SPAWN_CHANCE * (1 + PRESTIGE.casePerLoop));
-    expect(m.hole.cupScale).toBeCloseTo(1 - PRESTIGE.cupPerLoop);
+    expect(m.hole.cupScale).toBeCloseTo((1 - PRESTIGE.cupPerLoop) * (m.spec.omen === 'tiny' ? 0.75 : 1));
     // Rest stops come round again too.
     expect(skeletonAt(SKELETON.length + 4).kind).toBe('rest');
     // Cash out later: the run counts both laps as wins.

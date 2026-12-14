@@ -691,8 +691,12 @@ export function setPieceFor(seed: number, index: number, spec: StageSpec): SetPi
   if (r() >= (spec.kind === 'boss' ? CHANCE.boss : CHANCE.hole)) return null;
   const deal = rng(hashString(`hop-deal:${seed}`));
   const order = PIECES.map((p) => ({ p, k: deal() })).sort((a, b) => a.k - b.k);
-  const open = order.filter((o) => o.p.minDepth <= spec.depth);
-  return open.length ? open[index % open.length].p.id : null;
+  // Neighbouring holes and the doors of a fork get different pieces: each hole moves one place
+  // along the shuffled list and each door two, so with an even number of pieces an odd gap between
+  // holes is never made up. A piece not unlocked yet leaves a generated hole instead.
+  const from = index + 2 * ((spec.variant % 10) + Math.floor(spec.variant / 10));
+  const { p } = order[from % order.length];
+  return p.minDepth <= spec.depth ? p.id : null;
 }
 
 /** Build one set-piece hole. */

@@ -256,6 +256,11 @@ export class HopperMatch extends Match {
       spec.omen = null;
       spec.reward = null;
     }
+    // Prestige: no golf hole comes without an omen.
+    if (loop > 0 && sk.kind === 'hole' && !spec.omen) {
+      const r = rng(hashString(`heat-omen:${this.seed}:${index}:${variant}`));
+      spec.omen = OMEN_IDS[Math.floor(r() * OMEN_IDS.length)];
+    }
     if (sk.kind === 'boss') {
       const r = rng(hashString(`boss:${this.seed}:${index}`));
       const omens = OMEN_IDS.filter((o) => o !== 'fog' && o !== 'fuse');
@@ -278,10 +283,11 @@ export class HopperMatch extends Match {
         : this.spec.kind === 'boss'
           ? BOSS_STROKE_ALLOWANCE
           : 4;
+    const cut = this.spec.omen === 'fuse' ? 0 : PRESTIGE.limitCut(this.loop);
     const overtime = [0, 3, 5, 7][this.lv('overtime')];
     const moth = [0, 0, 2, 4][this.lv('moth')];
     const extra = this.spec.boosts?.includes('strokes') ? 3 : 0;
-    return par + base + overtime + moth + extra;
+    return par + base - cut + overtime + moth + extra;
   }
 
   override startHole(index: number): void {
@@ -295,7 +301,7 @@ export class HopperMatch extends Match {
       const n = 1 + this.lv('hourglass');
       this.heal(n);
       this.note(`🌿 Rest stop — the team catches its breath (+${n} ❤️)`, 'good');
-      if (this.hs.coins > 0) this.note(`🛒 The shop is open: ${this.hs.coins} coins to spend`, 'info');
+      if (this.hs.coins > 0) this.note(`🛒 Putt into the shop stall: ${this.hs.coins} coins to spend`, 'info');
     } else if (spec.kind === 'boss') this.note(`☠️ Boss hole: ${this.hole.name}`, 'epic');
     this.changed();
   }
@@ -532,10 +538,12 @@ export class HopperMatch extends Match {
           ? -[3, 2, 2, 1][this.lv('overtime')]
           : res.holeInOne
             ? 2
-            : Math.max(-3, Math.min(small ? 1 : 2, res.par - bossPar - res.strokes));
+            : Math.max(-3, Math.min(small || this.loop > 0 ? 1 : 2, res.par - bossPar - res.strokes));
         if (small && !res.pickedUp && d < 0 && spec.sector >= 1) d = Math.max(-3, d - 1);
         // Greedy Gremlin: an over-par hole costs one more heart.
         if (this.has('greed') && !res.pickedUp && res.strokes > res.par) d = Math.max(-4, d - 1);
+        // Prestige: every hole over par costs more.
+        if (this.loop > 0 && !res.pickedUp && res.strokes > res.par) d = Math.max(-4, d - PRESTIGE.overParHearts);
         if (d > 0) d += this.lv('feeder');
         by[e] = d;
         net += d;
@@ -697,7 +705,7 @@ export class HopperMatch extends Match {
   private routeOptions(): ChoiceOption[] {
     const i = this.hs.stage + 1;
     const r = rng(hashString(`fork:${this.seed}:${i}:${this.rerollsUsed}`));
-    const t = stageDepth(i) / 15 + PRESTIGE.omenPerLoop * loopOf(i);
+    const t = stageDepth(i) / 15;
     const n = 2 + (this.rank('cartographer') > 0 ? 1 : 0);
     const out: ChoiceOption[] = [];
     this.optionSpecs = [];
@@ -881,8 +889,7 @@ export class HopperMatch extends Match {
     if (c.kind === 'prestige') {
       if (opt.action === 'prestige') {
         this.hs.prestige++;
-        this.heal(PRESTIGE.heal);
-        this.note(`🌟 Prestige ${this.hs.prestige}! The planets get tougher, and richer`, 'epic');
+        this.note(`🌟 Prestige ${this.hs.prestige}! The planets turn brutal, and richer`, 'epic');
         this.queue.push('route');
       } else this.pendingEnd = 'won';
     }

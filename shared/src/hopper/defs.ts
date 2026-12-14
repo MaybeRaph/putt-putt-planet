@@ -323,15 +323,27 @@ export function sellPrice(t: TrinketId, level: number): number {
   return (TRINKETS[t].rare ? 10 : 6) * Math.max(1, level);
 }
 
-/** v1.12 prestige: after the last boss the team may go round again, harder and richer. */
+/**
+ * v1.12 prestige: after the last boss the team may go round again, harder and richer. From v1.17
+ * each lap is a real step up: full-depth holes from the first stage, faster and extra hazards
+ * (see heat.ts), smaller cups, an omen on every golf hole and stricter scoring.
+ */
 export const PRESTIGE = {
   /** Extra difficulty steps per prestige loop (capped at the hardest generated holes). */
-  depthPerLoop: 3,
+  depthPerLoop: 10,
   /** Cup shrinks by this much per loop, down to MIN_CUP. */
-  cupPerLoop: 0.05,
-  minCup: 0.82,
-  /** Extra omen chance per loop. */
-  omenPerLoop: 0.12,
+  cupPerLoop: 0.12,
+  minCup: 0.7,
+  /** All machinery runs this much faster per loop, up to maxSpeedUp. */
+  speedPerLoop: 0.25,
+  maxSpeedUp: 0.6,
+  /** Extra moving hazards on a golf hole on the first loop (one more each loop, up to the max). */
+  hazards: 2,
+  maxHazards: 3,
+  /** Strokes taken off the pick-up limit: one, and two from the third loop on. */
+  limitCut: (loop: number): number => (loop >= 3 ? 2 : loop >= 1 ? 1 : 0),
+  /** A hole over par costs this many hearts more; under par heals at most 1 (a hole-in-one 2). */
+  overParHearts: 1,
   /** Case chance multiplier per loop (1 + this × loop), capped at MAX_CASE_CHANCE. */
   casePerLoop: 0.5,
   maxCaseChance: 0.3,
@@ -341,8 +353,6 @@ export const PRESTIGE = {
   coinPerLoop: 1,
   /** Extra stardust for a boss per loop. */
   bossDustPerLoop: 10,
-  /** Hearts given back when a new loop starts. */
-  heal: 2,
 } as const;
 
 /** Level of a trinket in a list where each copy is one level (stage shaping lists). */
