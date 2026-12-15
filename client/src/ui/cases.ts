@@ -23,6 +23,7 @@ import { h, clear } from './dom';
 import { LockerPreview } from './LockerPreview';
 import { icon } from './icons';
 import { promptBar, stagger } from './shell';
+import { caseFx } from './caseFx';
 
 /**
  * v1.11 Cases: the cases you have found on Planet Hopper holes, keys bought with stardust,
@@ -354,98 +355,257 @@ function reelCard(s: Cosmetic): HTMLElement {
   );
 }
 
+const tierOf = (s: Cosmetic) => RARITIES.indexOf(rarityOf(s));
+const RAINBOW = ['#ff2d95', '#ffc400', '#22e4ff', '#7dff6a', '#b06bff', '#ffffff'];
+
+/** Centre of an element on screen (CSS px). */
+function centreOf(el: Element): [number, number] {
+  const r = el.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}
+
+/** Shakes the whole overlay for `ms` (a class on the body; the strength is a CSS variable). */
+function shake(g: Game, strength: number, ms: number): void {
+  if (g.settings.reducedMotion) return;
+  document.body.style.setProperty('--shake', `${strength}px`);
+  document.body.classList.remove('case-shake');
+  void document.body.offsetWidth;
+  document.body.classList.add('case-shake');
+  setTimeout(() => document.body.classList.remove('case-shake'), ms);
+}
+
 /**
- * The opening: a strip of the case's skins (common ones most of the time, as the odds go) slides
- * under a marker, slowing to land on the drop, ticking as each one passes; then the reveal.
+ * The opening (v1.18.1, much louder than before):
+ *  1. the case rattles harder and harder, glowing, then bursts open in a flash and a shower of sparks;
+ *  2. a strip of the case's skins flies under the marker, blurred with speed, the screen's edges
+ *     taking the colour of whatever is passing; as it slows a heartbeat starts, the view leans in,
+ *     and it stops just over the edge of a rarer skin, then slides off it onto the drop;
+ *  3. a held breath, then the hit: a flash in the drop's colour and the reveal (see `reveal`).
+ * Reduced motion keeps the plain reel.
  */
 function rollReel(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
   const d = CASES[id];
   const reduced = g.settings.reducedMotion;
-  const CARD = 132; // card width + gap, px (matches .reel-card in styles.css)
-  const WIN = 52;
+  const fx = caseFx();
+  const CARD = 132; // card width + gap, px (matches .reel-card in cases.css)
+  const WIN = 64;
   const cards: Cosmetic[] = [];
-  for (let i = 0; i < WIN + 6; i++)
+  for (let i = 0; i < WIN + 8; i++)
     cards.push(i === WIN ? r.skin : pickCaseSkin(id, Math.random(), Math.random()));
-  // A near miss now and then: something rarer than the drop sits right next to it.
-  if (Math.random() < 0.5) {
-    const better = caseSkins(id).filter(
-      (s) => RARITIES.indexOf(rarityOf(s)) > RARITIES.indexOf(rarityOf(r.skin)),
-    );
-    if (better.length)
-      cards[WIN + (Math.random() < 0.5 ? 1 : -1)] = better[Math.floor(Math.random() * better.length)];
-  }
+  // Teasers: something rarer than the drop right beside it, and now and then a top skin flying past early.
+  const better = caseSkins(id).filter((s) => tierOf(s) > tierOf(r.skin));
+  // A rarer skin sits right beside the drop: the reel seems to stop on its edge, then slides off it
+  // onto the drop, back (it sits after) or on (before). A near miss every time; the odds are
+  // untouched, the drop is already decided.
+  const side = Math.random() < 0.5 ? 1 : -1;
+  if (better.length) cards[WIN + side] = better[Math.floor(Math.random() * better.length)];
+  const top = caseSkins(id).filter((s) => tierOf(s) >= 3);
+  for (let k = 0; k < 3 && top.length; k++)
+    cards[12 + Math.floor(Math.random() * 40)] = top[Math.floor(Math.random() * top.length)];
+
   const strip = h('div', { class: 'reel-strip' }, ...cards.map(reelCard));
-  const viewport = h('div', { class: 'reel-viewport' }, strip, h('i', { class: 'reel-marker' }));
+  const marker = h('i', { class: 'reel-marker' });
+  const viewport = h('div', { class: 'reel-viewport' }, strip, marker);
   const skipBtn = h('button', { class: 'btn small' }, 'Skip ⏩');
+  const art = caseArt(id, 'big');
+  const intro = h('div', { class: 'case-intro' }, h('div', { class: 'case-intro-glow' }), art);
   const box = h(
     'div',
-    { class: 'modal case-open', style: `--c1:${d.color};--c2:${d.color2}` },
+    { class: 'modal case-open', style: `--c1:${d.color};--c2:${d.color2};--under:${d.color}` },
     h('h2', { class: 'center' }, `${d.icon} Opening ${d.name}`),
-    viewport,
+    reduced ? viewport : intro,
     h('div', { class: 'row center' }, skipBtn),
   );
   g.ui.showOverlay(box);
   audio.ui('click');
 
-  const dur = reduced ? 1200 : 6200;
-  // Land somewhere inside the winning card, not dead centre.
-  const jitter = (Math.random() - 0.5) * (CARD - 30);
+  let finished = false;
+  let started = false;
   let target = 0;
   let t0 = 0;
   let lastIndex = -1;
-  let finished = false;
-  const ease = (x: number) => 1 - Math.pow(1 - x, 4.2);
+  let lastX = 0;
+  let lastBeat = 0;
+  let building = false;
+  const dur = reduced ? 1200 : 7000;
+  // It ends 2 to 6 px inside the drop's edge on that side (the card is 120 px wide)...
+  const jitter = side * (60 - 2 - Math.random() * 4);
+  // ...after first stopping 4 to 10 px over the line on the rarer skin, a beat, and sliding off.
+  const creep = reduced ? 0 : side * (10 + Math.random() * 6);
+  const pos = (k: number) => {
+    if (k < 0.9) return (target + creep) * (1 - Math.pow(1 - k / 0.9, 3.5));
+    if (k < 0.93) return target + creep;
+    const u = (k - 0.93) / 0.07;
+    return target + creep * (1 - u * u * (3 - 2 * u));
+  };
+  const aim = () => (target = WIN * CARD + CARD / 2 - viewport.clientWidth / 2 + jitter);
+
   const step = (now: number) => {
     if (finished) return;
     if (!t0) {
       t0 = now;
-      target = WIN * CARD + CARD / 2 - viewport.clientWidth / 2 + jitter;
+      aim();
     }
     const k = Math.min(1, (now - t0) / dur);
-    const x = target * ease(k);
+    const x = pos(k);
+    const v = Math.abs(x - lastX);
+    lastX = x;
     strip.style.transform = `translateX(${-x}px)`;
+    if (!reduced) {
+      strip.style.filter = v > 6 ? `blur(${Math.min(7, v / 9).toFixed(1)}px)` : '';
+      // The last stretch: heartbeat, the frame leans in.
+      const tense = Math.max(0, (k - 0.62) / 0.38);
+      if (tense > 0 && !building) {
+        building = true;
+        audio.caseMusicTense(((1 - k) * dur) / 1000);
+      }
+      box.style.setProperty('--tense', tense.toFixed(3));
+      const beatGap = 620 - tense * 300;
+      if (tense > 0 && now - lastBeat > beatGap && k < 0.94) {
+        lastBeat = now;
+        audio.caseThump();
+        viewport.classList.remove('beat');
+        void viewport.offsetWidth;
+        viewport.classList.add('beat');
+      }
+    }
     const idx = Math.floor((x + viewport.clientWidth / 2) / CARD);
     if (idx !== lastIndex) {
       lastIndex = idx;
-      if (k < 1) audio.caseTick(1 + (1 - k) * 0.3);
+      const under = cards[idx];
+      if (under) box.style.setProperty('--under', RARITY_INFO[rarityOf(under)].color);
+      if (k < 1) {
+        audio.caseTick(1 + (1 - k) * 0.3 + (under ? tierOf(under) * 0.06 : 0));
+        if (!reduced) {
+          marker.classList.remove('tick');
+          void marker.offsetWidth;
+          marker.classList.add('tick');
+        }
+      }
     }
     if (k < 1) requestAnimationFrame(step);
     else land();
   };
+
+  const startReel = () => {
+    if (started || finished) return;
+    started = true;
+    if (!reduced) {
+      const [cx, cy] = centreOf(art);
+      audio.caseBurst();
+      audio.caseMusicSpin();
+      fx.flash('#ffffff', 0.85, 5);
+      fx.ring(cx, cy, d.color, undefined, 0.8, 26);
+      fx.ring(cx, cy, '#ffffff', undefined, 0.55, 12);
+      fx.burst(cx, cy, {
+        count: 160,
+        colors: [d.color, d.color2, '#ffffff', '#ffd23f'],
+        kinds: ['spark', 'star', 'confetti'],
+        speed: 1400,
+      });
+      shake(g, 10, 450);
+      intro.replaceWith(viewport);
+      viewport.classList.add('reel-in');
+    }
+    requestAnimationFrame(step);
+  };
+
   const land = () => {
     if (finished) return;
     finished = true;
+    if (!started) {
+      started = true;
+      intro.replaceWith(viewport);
+    }
+    if (!target) aim();
     strip.style.transform = `translateX(${-target}px)`;
-    strip.children[WIN]?.classList.add('winner');
-    setTimeout(() => reveal(g, id, r, done), reduced ? 250 : 900);
+    strip.style.filter = '';
+    box.style.setProperty('--tense', '1');
+    box.style.setProperty('--under', RARITY_INFO[rarityOf(r.skin)].color);
+    const win = strip.children[WIN] as HTMLElement | undefined;
+    win?.classList.add('winner');
+    const tier = tierOf(r.skin);
+    if (reduced) {
+      setTimeout(() => reveal(g, id, r, done), 250);
+      return;
+    }
+    // A held breath, then the hit.
+    box.classList.add('held');
+    audio.caseMusicHush();
+    setTimeout(() => {
+      const col = RARITY_INFO[rarityOf(r.skin)].color;
+      const [wx, wy] = win ? centreOf(win) : [innerWidth / 2, innerHeight / 2];
+      audio.caseLand(tier);
+      audio.caseMusicWin(tier);
+      fx.flash(col, 0.45 + tier * 0.1, 4);
+      fx.ring(wx, wy, col, undefined, 0.7, 20);
+      fx.burst(wx, wy, {
+        count: 50 + tier * 40,
+        colors: [col, '#ffffff', '#ffd23f'],
+        kinds: ['spark', 'star'],
+        speed: 900 + tier * 200,
+      });
+      shake(g, 4 + tier * 3, 350);
+      setTimeout(() => reveal(g, id, r, done), 420);
+    }, 520);
   };
-  skipBtn.onclick = () => {
-    if (!t0) target = WIN * CARD + CARD / 2 - viewport.clientWidth / 2 + jitter;
-    land();
-  };
-  requestAnimationFrame(step);
+
+  skipBtn.onclick = () => land();
+  if (reduced) {
+    started = true;
+    requestAnimationFrame(step);
+  } else {
+    // 1. The case: rattling harder and harder, then it bursts.
+    const CHARGE = 1500;
+    audio.caseCharge(CHARGE / 1000);
+    intro.classList.add('charging');
+    intro.style.setProperty('--charge-ms', `${CHARGE}ms`);
+    let sparks = 0;
+    const sparkle = setInterval(() => {
+      if (started || finished) return clearInterval(sparkle);
+      const [cx, cy] = centreOf(art);
+      sparks++;
+      fx.burst(cx, cy, {
+        count: 4 + sparks,
+        colors: [d.color, '#ffffff', '#ffd23f'],
+        kinds: ['spark'],
+        speed: 300 + sparks * 40,
+        life: 0.6,
+      });
+    }, 110);
+    setTimeout(startReel, CHARGE);
+  }
 }
 
 function reveal(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
   const s = r.skin;
   const rar = rarityOf(s);
   const info = RARITY_INFO[rar];
-  const top = rar === 'mythic' || rar === 'legendary';
+  const tier = tierOf(s);
+  const reduced = g.settings.reducedMotion;
+  const fx = caseFx();
   const preview = new LockerPreview();
   const loadout = g.profile.loadout();
   preview.setLoadout({ ...loadout, [s.slot]: s.id });
   preview.focus(s.slot);
   preview.play(s.slot, s.id);
+  const timers: number[] = [];
   const close = () => {
+    timers.forEach((t) => clearTimeout(t));
+    fx.stopRain();
+    audio.caseMusicStop();
+    document.body.classList.remove('case-jackpot');
     preview.dispose();
     g.ui.showOverlay(null);
     done();
   };
   const st = caseStock(g.profile.profile, id);
+  const shout = ['NICE!', 'RARE!!', 'EPIC!!!', 'LEGENDARY!!!', 'MYTHIC!!!!'][tier] ?? 'NICE!';
   const box = h(
     'div',
-    { class: `modal case-reveal r-${rar}`, style: `--rc:${info.color}` },
-    rar === 'mythic' ? h('div', { class: 'mythic-rays' }) : null,
+    { class: `modal case-reveal r-${rar} t-${tier}`, style: `--rc:${info.color}` },
+    tier >= 1 ? h('div', { class: 'mythic-rays' }) : null,
+    h('div', { class: 'reveal-shout' }, shout),
     h('div', { class: 'reveal-rarity' }, info.label),
     h('div', { class: 'reveal-stage' }, preview.canvas),
     h('h2', { class: 'center reveal-name' }, s.name),
@@ -476,6 +636,7 @@ function reveal(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
             {
               class: 'btn',
               onclick: () => {
+                timers.forEach((t) => clearTimeout(t));
                 preview.dispose();
                 const again = g.profile.openCase(id);
                 if (typeof again === 'string') return close();
@@ -489,11 +650,82 @@ function reveal(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
     ),
   );
   g.ui.showOverlay(box);
-  if (top) audio.fanfare(true);
-  else if (rar === 'epic') audio.fanfare(false);
-  else audio.ui('buy');
-  if (rar === 'mythic' && !g.settings.reducedMotion) document.body.classList.add('mythic-shake');
-  setTimeout(() => document.body.classList.remove('mythic-shake'), 700);
+  audio.caseJackpot(tier);
+  if (reduced) return;
+
+  // The show, bigger with every rarity step.
+  const col = info.color;
+  const palette = tier >= 4 ? RAINBOW : [col, '#ffffff', '#ffd23f', col];
+  const [cx, cy] = centreOf(box);
+  fx.flash(tier >= 3 ? '#ffffff' : col, 0.35 + tier * 0.12, 3);
+  fx.ring(cx, cy, col, undefined, 0.9, 24);
+  fx.burst(cx, cy, {
+    count: 120 + tier * 90,
+    colors: palette,
+    kinds: ['confetti', 'star', 'spark'],
+    speed: 1100 + tier * 250,
+  });
+  // Confetti cannons from the bottom corners.
+  const cannons = (n: number) => {
+    fx.burst(0, innerHeight, {
+      count: n,
+      colors: palette,
+      kinds: ['confetti', 'star'],
+      speed: 1700,
+      angle: -Math.PI / 3,
+      spread: 0.7,
+      life: 3,
+    });
+    fx.burst(innerWidth, innerHeight, {
+      count: n,
+      colors: palette,
+      kinds: ['confetti', 'star'],
+      speed: 1700,
+      angle: (-2 * Math.PI) / 3,
+      spread: 0.7,
+      life: 3,
+    });
+  };
+  if (tier >= 1) cannons(60 + tier * 40);
+  if (tier >= 2) {
+    shake(g, 6 + tier * 3, 600);
+    fx.rain(1.5 + tier * 1.2, tier >= 3 ? ['#ffd23f', '#ffc400', '#fff1a8', col] : palette, 40 + tier * 30);
+  }
+  if (tier >= 3) {
+    document.body.classList.add('case-jackpot');
+    timers.push(window.setTimeout(() => document.body.classList.remove('case-jackpot'), 4200));
+    // Fireworks: a volley over the next couple of seconds.
+    for (let i = 0; i < 4 + (tier - 3) * 4; i++)
+      timers.push(
+        window.setTimeout(
+          () => {
+            const x = innerWidth * (0.15 + Math.random() * 0.7),
+              y = innerHeight * (0.15 + Math.random() * 0.35);
+            fx.burst(x, y, {
+              count: 90,
+              colors: tier >= 4 ? RAINBOW : [col, '#ffd23f', '#ffffff'],
+              kinds: ['spark', 'star'],
+              speed: 700,
+              life: 1.6,
+              gravity: 300,
+            });
+            fx.ring(x, y, tier >= 4 ? RAINBOW[i % RAINBOW.length] : '#ffd23f', 160, 0.6, 8);
+            audio.caseThump();
+          },
+          500 + i * 330,
+        ),
+      );
+    timers.push(window.setTimeout(() => cannons(80), 900));
+  }
+  if (tier >= 4) {
+    timers.push(
+      window.setTimeout(() => {
+        fx.flash('#ffc400', 0.5, 3);
+        shake(g, 16, 700);
+        cannons(120);
+      }, 1600),
+    );
+  }
 }
 
 /** Owned case skins count, for the menu button. */

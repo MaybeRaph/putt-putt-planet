@@ -151,9 +151,9 @@ function onFrame(f: FrameHook): void {
     waterShared.uMirrorOn.value = 0;
     return;
   }
-  mirror ??= new PlanarMirror();
-  // Every second frame: the picture is small and soft, and the water is moving anyway.
-  if (frame++ % 2 === 0 || waterShared.uMirror.value !== mirror.target.texture) {
+  mirror ??= new PlanarMirror(0.4);
+  // Every third frame: the picture is small and soft, and the water is moving anyway.
+  if (frame++ % 3 === 0 || waterShared.uMirror.value !== mirror.target.texture) {
     mirror.render(f, best.y, smallThings(f.scene));
     waterShared.uMirror.value = mirror.target.texture;
     (waterShared.uMirrorMat.value as THREE.Matrix4).copy(mirror.matrix);

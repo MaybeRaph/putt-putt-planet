@@ -514,7 +514,7 @@ export class GroundCover {
       const dx = Math.max(t.x0 - cx, 0, cx - (t.x0 + TILE)),
         dz = Math.max(t.z0 - cz, 0, cz - (t.z0 + TILE));
       const dist = Math.hypot(dx, dz, Math.max(0, cy - t.my - 0.4));
-      const level = dist < 16 ? 0 : dist < 32 ? 1 : 2;
+      const level = dist < 11 ? 0 : dist < 24 ? 1 : 2;
       const count = dist > CULL_AT ? 0 : Math.ceil(t.n * keepAt(dist)) + 1;
       for (let i = 0; i < 3; i++) {
         t.meshes[i].visible = i === level && count > 0;

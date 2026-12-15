@@ -570,3 +570,276 @@ body.mythic-shake .overlay {
     animation: none;
   }
 }
+
+/* v1.18.1: the big opening. Particles are drawn on .case-fx (caseFx.ts). */
+.case-fx {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9999;
+}
+body.case-shake .overlay {
+  animation: caseShake 0.45s ease-out;
+}
+@keyframes caseShake {
+  10% {
+    transform: translate(calc(var(--shake) * -1), calc(var(--shake) * 0.5)) rotate(-0.4deg);
+  }
+  25% {
+    transform: translate(var(--shake), calc(var(--shake) * -0.6)) rotate(0.4deg);
+  }
+  40% {
+    transform: translate(calc(var(--shake) * -0.7), calc(var(--shake) * 0.3));
+  }
+  60% {
+    transform: translate(calc(var(--shake) * 0.5), calc(var(--shake) * -0.2));
+  }
+  80% {
+    transform: translate(calc(var(--shake) * -0.2), 0);
+  }
+}
+/* The case, rattling harder and harder before it bursts. */
+.case-intro {
+  position: relative;
+  height: 220px;
+  display: grid;
+  place-items: center;
+}
+.case-intro .case-art {
+  position: relative;
+  z-index: 1;
+  transform-origin: 50% 80%;
+}
+.case-intro.charging .case-art {
+  animation:
+    caseRattle 0.12s linear infinite,
+    caseSwell var(--charge-ms, 1.5s) ease-in forwards;
+}
+.case-intro-glow {
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--c1) 35%, transparent 70%);
+  opacity: 0;
+  filter: blur(6px);
+}
+.case-intro.charging .case-intro-glow {
+  animation: caseGlowUp var(--charge-ms, 1.5s) ease-in forwards;
+}
+@keyframes caseRattle {
+  0% {
+    translate: -2px 0;
+    rotate: -2deg;
+  }
+  50% {
+    translate: 2px -1px;
+    rotate: 2deg;
+  }
+  100% {
+    translate: -2px 0;
+    rotate: -2deg;
+  }
+}
+@keyframes caseSwell {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  80% {
+    transform: scale(1.18);
+    filter: brightness(1.5);
+  }
+  100% {
+    transform: scale(1.35);
+    filter: brightness(2.6);
+  }
+}
+@keyframes caseGlowUp {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(2.2);
+  }
+}
+/* The reel: arrives with a punch, glows in the colour passing under the marker. */
+.case-open {
+  --tense: 0;
+  transition: box-shadow 0.15s;
+  transform: scale(calc(1 + var(--tense) * 0.06));
+  box-shadow:
+    0 0 0 calc(3px + var(--tense) * 5px) var(--under),
+    0 0 calc(30px + var(--tense) * 90px) calc(var(--tense) * 30px) var(--under),
+    0 8px 0 var(--ink);
+}
+.case-open .reel-viewport {
+  box-shadow:
+    inset 0 6px 14px rgba(0, 0, 0, 0.45),
+    inset 0 0 calc(20px + var(--tense) * 40px) color-mix(in srgb, var(--under) 70%, transparent);
+}
+.reel-viewport.reel-in {
+  animation: reelIn 0.45s var(--spring) backwards;
+}
+@keyframes reelIn {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+    filter: brightness(3);
+  }
+}
+.reel-viewport.beat {
+  animation: reelBeat 0.28s ease-out;
+}
+@keyframes reelBeat {
+  30% {
+    transform: scale(1.035);
+    filter: brightness(1.25);
+  }
+}
+.reel-marker.tick {
+  animation: markerTick 0.12s ease-out;
+}
+@keyframes markerTick {
+  40% {
+    box-shadow: 0 0 22px 6px rgba(255, 210, 63, 1);
+    scale: 1.6 1;
+  }
+}
+.case-open.held .reel-strip > :not(.winner) {
+  filter: grayscale(0.8) brightness(0.55);
+  transition: filter 0.4s;
+}
+.case-open.held .reel-card.winner {
+  transform: scale(1.14);
+  animation: winnerPulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes winnerPulse {
+  to {
+    filter: brightness(1.35);
+  }
+}
+/* The reveal: slammed in, bigger the rarer it is. */
+.modal.case-reveal {
+  animation: revealSlam 0.55s var(--spring) backwards;
+}
+@keyframes revealSlam {
+  from {
+    transform: scale(2.2) rotate(-4deg);
+    opacity: 0;
+    filter: brightness(3);
+  }
+}
+.case-reveal .mythic-rays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--rc) 38%, transparent) 0 10deg,
+    transparent 10deg 22deg
+  );
+}
+.case-reveal.r-mythic .mythic-rays {
+  background: repeating-conic-gradient(from 0deg, rgba(255, 196, 0, 0.4) 0 10deg, transparent 10deg 22deg);
+  animation-duration: 4s;
+}
+.reveal-shout {
+  font-family: var(--display);
+  font-size: calc(30px + var(--t, 0) * 1px);
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 2px var(--ink);
+  text-shadow:
+    0 4px 0 var(--ink),
+    0 0 24px var(--rc);
+  animation:
+    shoutSlam 0.6s var(--spring) 0.1s backwards,
+    shoutWobble 0.9s ease-in-out 0.7s infinite alternate;
+}
+.case-reveal.t-1 .reveal-shout {
+  font-size: 36px;
+}
+.case-reveal.t-2 .reveal-shout {
+  font-size: 44px;
+}
+.case-reveal.t-3 .reveal-shout {
+  font-size: 54px;
+  color: #ffd23f;
+}
+.case-reveal.t-4 .reveal-shout {
+  font-size: 62px;
+  background: linear-gradient(90deg, #ffc400, #ff2d95, #22e4ff, #7dff6a, #ffc400);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    shoutSlam 0.6s var(--spring) 0.1s backwards,
+    mythicText 1.2s linear infinite;
+}
+@keyframes shoutSlam {
+  from {
+    transform: scale(4) rotate(8deg);
+    opacity: 0;
+  }
+}
+@keyframes shoutWobble {
+  from {
+    transform: rotate(-3deg) scale(1);
+  }
+  to {
+    transform: rotate(3deg) scale(1.08);
+  }
+}
+.case-reveal .reveal-rarity {
+  animation: popIn 0.5s var(--spring) 0.25s backwards;
+  box-shadow: 0 0 20px 4px var(--rc);
+}
+.case-reveal .reveal-name {
+  animation: popIn 0.6s var(--spring) 0.4s backwards;
+}
+.case-reveal.t-3,
+.case-reveal.t-4 {
+  animation:
+    revealSlam 0.55s var(--spring) backwards,
+    jackpotBorder 0.8s linear infinite;
+}
+@keyframes jackpotBorder {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 6px var(--rc),
+      0 0 60px 20px var(--rc),
+      0 8px 0 var(--ink);
+  }
+  50% {
+    box-shadow:
+      0 0 0 9px #ffd23f,
+      0 0 90px 34px #ffd23f,
+      0 8px 0 var(--ink);
+  }
+}
+/* The screen behind a jackpot pulses gold (slowly: never a strobe). */
+body.case-jackpot .overlay {
+  animation: jackpotBg 1.1s ease-in-out infinite alternate;
+}
+@keyframes jackpotBg {
+  from {
+    background-color: rgba(40, 20, 0, 0.55);
+  }
+  to {
+    background-color: rgba(120, 80, 0, 0.55);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-open,
+  .modal.case-reveal,
+  .reveal-shout,
+  .reel-viewport.beat,
+  .reel-marker.tick {
+    animation: none !important;
+    transform: none !important;
+  }
+}

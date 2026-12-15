@@ -441,6 +441,23 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.18.1 — case show, full power, fog curse (released)
+
+- **Cases:** a full show (`ui/caseFx.ts` particle layer, rewrite of `rollReel` and `reveal` in
+  `ui/cases.ts`): the case rattles and bursts, the reel blurs and takes the colour under the
+  marker, a heartbeat as it slows, a held breath, then a reveal sized by rarity (shout, rays,
+  confetti, coin rain, fireworks). The reel always stops a few pixels over the edge of a rarer
+  skin beside the drop and slides off onto the drop, back or forward at random; the odds are
+  untouched. Its own music (`audio/caseMusic.ts`): builds with the reel, cuts for the held breath,
+  drops on the win, longer for rarer skins; the world's music ducks meanwhile.
+- **Full power:** the aim drag locks the mouse pointer, and without the lock the drag scale shrinks
+  to the room left to the window's edge (`input/Controls.ts`).
+- **Fog Bank curse:** contact shade ended at 60 m but the fog at ~11 m, and it is laid on after the
+  fog, so models showed through as dark outlines; it now ends with the fog.
+- **Speed:** grass thins and LODs a little sooner, Ultra light shafts at 14 steps, depth of field
+  at 20 taps, pond mirror every third frame at 0.4 scale. 1080p Ultra about 52 to 58 fps on an M2.
+- Checked: client tests, typecheck, lint; Mac app driven over DevTools.
+
 ## v1.18.0 — Sakura Valley and the new look (released)
 
 The first part of Putt-Putt Planet 2 (plan and art guide in `docs/SEQUEL.md`).

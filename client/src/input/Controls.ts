@@ -31,6 +31,8 @@ export class Controls {
   private dragId = -1;
   private dragStart = new THREE.Vector2();
   private last = new THREE.Vector2();
+  /** Where the pointer would be while the mouse is locked for a pull: it can go past the screen edge. */
+  private readonly virt = new THREE.Vector2();
   private readonly pointers = new Map<number, THREE.Vector2>();
   private pinchDist = 0;
   private charging = false;
@@ -125,6 +127,10 @@ export class Controls {
       this.aiming = true;
       this.source = 'pointer';
       this.power = 0;
+      this.virt.set(e.clientX, e.clientY);
+      // The ball sits low on screen, so a pull back would hit the screen's edge before full power.
+      // Locking the mouse hides it and lets the pull carry on past the edge.
+      if (e.pointerType === 'mouse') this.lockPointer();
       this.host.onAimStart?.();
     } else {
       this.drag = 'orbit';
@@ -159,11 +165,23 @@ export class Controls {
         this.host.onAimCancel?.();
         return;
       }
+      if (document.pointerLockElement === this.canvas) {
+        this.virt.x += e.movementX;
+        this.virt.y += e.movementY;
+      } else this.virt.set(e.clientX, e.clientY);
+      const px = this.virt.x,
+        py = this.virt.y;
       const ball = this.host.ballPos();
       if (!ball) return;
-      const g = this.groundPoint(e.clientX, e.clientY, ball.y);
-      const screenDist = Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y);
-      const ref = Math.min(innerWidth, innerHeight) * 0.34;
+      const g = this.groundPoint(px, py, ball.y);
+      const screenDist = Math.hypot(px - this.dragStart.x, py - this.dragStart.y);
+      let ref = Math.min(innerWidth, innerHeight) * 0.34;
+      // Without the lock (refused, or after Esc) the pointer stops at the window's edge: full power
+      // then comes just short of it, so a ball low on screen can still be hit hard.
+      if (document.pointerLockElement !== this.canvas && screenDist > 1) {
+        const room = this.roomToEdge((px - this.dragStart.x) / screenDist, (py - this.dragStart.y) / screenDist);
+        ref = Math.min(ref, Math.max(ref * 0.5, room - 12));
+      }
       this.power = THREE.MathUtils.clamp((screenDist - 6) / ref, 0, 1);
       if (g) {
         const dx = ball.x - g.x,
@@ -171,8 +189,8 @@ export class Controls {
         if (Math.hypot(dx, dz) > 0.05) this.aimAngle = Math.atan2(dz, dx);
       } else {
         // pointer above the horizon: use screen-space pull projected with camera yaw
-        const sx = this.dragStart.x - e.clientX,
-          sy = this.dragStart.y - e.clientY;
+        const sx = this.dragStart.x - px,
+          sy = this.dragStart.y - py;
         this.aimAngle = this.rig.yaw + Math.atan2(sx, -sy);
       }
     }
@@ -200,7 +218,28 @@ export class Controls {
     this.dragId = -1;
   }
 
+  /** Distance (px) from where the pull started to the window's edge, going along (dx, dy). */
+  private roomToEdge(dx: number, dy: number): number {
+    const { x, y } = this.dragStart;
+    let t = Infinity;
+    if (dx > 1e-3) t = Math.min(t, (innerWidth - x) / dx);
+    if (dx < -1e-3) t = Math.min(t, -x / dx);
+    if (dy > 1e-3) t = Math.min(t, (innerHeight - y) / dy);
+    if (dy < -1e-3) t = Math.min(t, -y / dy);
+    return t;
+  }
+
+  private lockPointer(): void {
+    try {
+      const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      r?.catch?.(() => {});
+    } catch {
+      // Not allowed right now (just after Esc, say): the pull works as before, up to the edge.
+    }
+  }
+
   cancelAim(): void {
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.aiming = false;
     this.charging = false;
     this.power = 0;

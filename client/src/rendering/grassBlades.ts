@@ -78,9 +78,9 @@ export function bladeTemplate(segs: number): THREE.BufferGeometry {
 }
 
 /** The share of blades still drawn at `dist` metres (the shader and the tile culling agree). */
-export const THIN_FROM = 9;
-export const THIN_TO = 40;
-export const CULL_AT = 52;
+export const THIN_FROM = 7;
+export const THIN_TO = 34;
+export const CULL_AT = 46;
 export const MIN_KEEP = 0.14;
 export function keepAt(dist: number): number {
   const t = Math.min(1, Math.max(0, (dist - THIN_FROM) / (THIN_TO - THIN_FROM)));

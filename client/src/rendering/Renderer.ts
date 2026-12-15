@@ -194,8 +194,8 @@ export const TIERS: Record<Quality, Tier> = {
     motes: 700,
     models: true,
     skyDetail: 6,
-    rays: 20,
-    rayScale: 0.45,
+    rays: 14,
+    rayScale: 0.38,
     world: true,
     turf: 6,
     detail: 3,
@@ -425,7 +425,7 @@ export class Renderer {
       this.composer.addPass(this.ao);
     }
     if (depth && T.dof && this.probe) {
-      this.dof = new DofPass(this.camera, depth, this.probe, { taps: this.quality === 'cinematic' ? 40 : 28 });
+      this.dof = new DofPass(this.camera, depth, this.probe, { taps: this.quality === 'cinematic' ? 40 : 20 });
       this.composer.addPass(this.dof);
     }
     if (T.bloom) {
@@ -703,6 +703,9 @@ export class Renderer {
     u.uHighTint.value.set(...g.high);
     const ao = new THREE.Color(g.aoTint);
     u.uAoTint.value.set(ao.r, ao.g, ao.b);
+    // Contact shade is laid on after the fog, so it has to end where the fog does: in the Fog Bank
+    // omen (fog ends at ~11 m) it used to draw dark outlines of trees and rocks through the fog.
+    u.uAo.value.z = theme.fogFar < 40 ? theme.fogFar * 0.8 : 60;
     u.uSunColor.value.set(theme.sun);
   }
 

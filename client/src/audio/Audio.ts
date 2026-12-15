@@ -1,5 +1,6 @@
 import type { Theme } from '@ppp/shared';
 import { Music } from './Music';
+import { CaseMusic } from './caseMusic';
 // A real putter strike (CC0: "putt.wav" by 170129 on freesound.org, sound 408260), inlined as a
 // data URL so it loads the same way in the browser, the desktop app and on phones.
 import puttWav from './putt.wav?inline';
@@ -16,6 +17,9 @@ export class AudioEngine {
   musicBus!: GainNode;
   private noiseBuf!: AudioBuffer;
   music: Music | null = null;
+  private caseMusic: CaseMusic | null = null;
+  /** The world's music, ducked while a case opens. */
+  private worldBus!: GainNode;
   private vol = { master: 0.8, music: 0.5, sfx: 0.8 };
   private pickupStreak = 0;
   private lastPickup = 0;
@@ -47,7 +51,11 @@ export class AudioEngine {
     this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.music = new Music(this.ctx, this.musicBus, this.noiseBuf);
+    this.worldBus = this.ctx.createGain();
+    this.worldBus.connect(this.musicBus);
+    this.music = new Music(this.ctx, this.worldBus, this.noiseBuf);
+    this.caseMusic = new CaseMusic(this.ctx, this.musicBus, this.noiseBuf);
+    this.caseMusic.onStop = () => this.worldBus.gain.setTargetAtTime(1, this.ctx!.currentTime + 0.3, 0.6);
     const ctx = this.ctx;
     void fetch(puttWav)
       .then((r) => r.arrayBuffer())
@@ -233,6 +241,85 @@ export class AudioEngine {
   /** Case reel: one tick per skin passing the marker (v1.11). */
   caseTick(pitch = 1): void {
     this.tone(1500 * pitch, 0.025, 'square', 0.05);
+  }
+
+  /** Case about to burst open: a riser climbing over `dur` seconds, with a quickening rattle. */
+  caseCharge(dur: number): void {
+    this.tone(110, dur, 'sawtooth', 0.07, { slide: 8, attack: dur * 0.8 });
+    this.tone(165, dur, 'triangle', 0.1, { slide: 6, attack: dur * 0.8 });
+    let t = 0;
+    for (let i = 0; t < dur; i++) {
+      this.noise(0.05, 0.12 + (t / dur) * 0.25, 'bandpass', 900 + (t / dur) * 3000, { q: 3, delay: t });
+      t += 0.16 * Math.pow(0.9, i) + 0.03;
+    }
+  }
+
+  /** The case bursting open: a boom, a crack and a bright shimmer. */
+  caseBurst(): void {
+    this.tone(90, 0.6, 'sine', 0.55, { slide: 0.35 });
+    this.noise(0.5, 0.5, 'lowpass', 600, { sweep: 0.3 });
+    this.noise(0.25, 0.35, 'highpass', 3000);
+    [1, 1.5, 2, 3, 4].forEach((n, i) => this.tone(880 * n, 0.5, 'sine', 0.05, { delay: 0.05 + i * 0.04 }));
+  }
+
+  /**
+   * Case-opening music (see caseMusic.ts): it kicks in when the case bursts, builds as the reel
+   * slows, cuts for the held breath and drops on the win. The world's music ducks meanwhile.
+   */
+  caseMusicSpin(): void {
+    if (!this.ctx || !this.caseMusic) return;
+    this.worldBus.gain.setTargetAtTime(0.08, this.ctx.currentTime, 0.15);
+    this.caseMusic.spin();
+  }
+
+  caseMusicTense(seconds: number): void {
+    this.caseMusic?.tense(seconds);
+  }
+
+  caseMusicHush(): void {
+    this.caseMusic?.hush();
+  }
+
+  caseMusicWin(tier: number): void {
+    this.caseMusic?.win(tier);
+  }
+
+  caseMusicStop(): void {
+    this.caseMusic?.stop();
+  }
+
+  /** A heartbeat while the reel slows to a stop. */
+  caseThump(): void {
+    this.tone(58, 0.22, 'sine', 0.5, { slide: 0.6 });
+    this.tone(52, 0.2, 'sine', 0.35, { slide: 0.6, delay: 0.16 });
+  }
+
+  /** The reel landing: an impact sized by rarity (0 common to 4 mythic). */
+  caseLand(tier: number): void {
+    this.tone(70 + tier * 8, 0.5, 'sine', 0.4 + tier * 0.08, { slide: 0.4 });
+    this.noise(0.3, 0.25 + tier * 0.08, 'lowpass', 1200 + tier * 600, { sweep: 0.4 });
+    this.tone(660 * (1 + tier * 0.25), 0.4, 'triangle', 0.12, { slide: 1.5 });
+  }
+
+  /** The win: fanfare, coin chimes and (for the best) a long cascade. */
+  caseJackpot(tier: number): void {
+    const root = 523;
+    const seq =
+      tier >= 3 ? [1, 1.25, 1.5, 2, 1.5, 2, 2.5, 3, 4] : tier >= 1 ? [1, 1.25, 1.5, 2, 2.5] : [1, 1.5, 2];
+    seq.forEach((n, i) => {
+      this.tone(root * n, 0.35, 'square', 0.09, { delay: i * 0.085 });
+      this.tone(root * n * 0.5, 0.35, 'triangle', 0.14, { delay: i * 0.085 });
+    });
+    const coins = [4, 10, 22, 40, 70][tier] ?? 4;
+    for (let i = 0; i < coins; i++)
+      this.tone(1800 + Math.random() * 1600, 0.12, 'sine', 0.05, {
+        delay: 0.2 + Math.random() * (0.6 + tier * 0.6),
+      });
+    if (tier >= 3) {
+      this.tone(root * 4, 1.6, 'sine', 0.08, { delay: seq.length * 0.085, attack: 0.05 });
+      this.tone(root * 2, 1.6, 'triangle', 0.1, { delay: seq.length * 0.085, attack: 0.05 });
+      this.tone(65, 1.2, 'sine', 0.5, { delay: 0.02, slide: 0.5 });
+    }
   }
 
   levelUp(): void {
