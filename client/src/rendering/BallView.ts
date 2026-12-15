@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawSakuraPattern } from './sakura/skins';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildSticker } from './stickers';
 import { markLate } from './scenePass';
@@ -87,6 +88,7 @@ export function drawCasePattern(ctx: CanvasRenderingContext2D, s: number, patter
   // A fixed pseudo-random sequence, so every player sees the same skin.
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  if (drawSakuraPattern(ctx, s, pattern, a, b, rnd)) return;
   switch (pattern) {
     case 'gradient': {
       const g = ctx.createLinearGradient(0, 0, 0, s);
@@ -560,6 +562,33 @@ export function buildHat(id: string): THREE.Group {
       add(cone, col, 0, R * 0.6, 0, 0, 0, 0.35);
       add(ball, col2, R * 0.48, R * 1.2);
       break;
+    case 'hat.kasa': {
+      // Woven straw: a wide shallow cone with rings, and a red band inside the brim.
+      add(
+        g('kasa', () => new THREE.ConeGeometry(R * 1.45, R * 0.78, 28)),
+        col,
+        0,
+        R * 0.14,
+      );
+      for (const k of [0.3, 0.55, 0.8])
+        add(
+          g(`kasa${k}`, () => new THREE.TorusGeometry(R * 1.45 * k, R * 0.022, 6, 32)),
+          '#a97f3c',
+          0,
+          R * (0.14 + 0.39 - 0.78 * k + 0.015),
+          0,
+          Math.PI / 2,
+        );
+      add(
+        g('kasaRim', () => new THREE.TorusGeometry(R * 1.43, R * 0.045, 6, 32)),
+        col2,
+        0,
+        -R * 0.24,
+        0,
+        Math.PI / 2,
+      );
+      break;
+    }
     case 'hat.halo': {
       const h = add(
         g('halo', () => new THREE.TorusGeometry(R * 0.6, R * 0.07, 8, 24)),
@@ -601,7 +630,7 @@ export function buildPutter(id: string): THREE.Group {
   // Neon, star wands and the rarer case putters (v1.11) glow.
   const glow = id === 'putter.neon' || shape === 'star' ? 0.55 : c.rarity === 'legendary' ? 0.8 : c.rarity === 'epic' ? 0.4 : 0;
   // Heads are lacquered metal; wooden and candy ones keep a softer shine.
-  const natural = id === 'putter.wood' || shape === 'cane' || shape === 'flamingo';
+  const natural = id === 'putter.wood' || shape === 'cane' || shape === 'bamboo' || shape === 'flamingo';
   let finish = { roughness: natural ? 0.45 : 0.24, metalness: id === 'putter.gold' ? 0.8 : natural ? 0 : 0.45 };
   const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, emissive = 0) => {
     const m = new THREE.Mesh(geo, toon(color, { emissive, ...finish }));
@@ -614,7 +643,7 @@ export function buildPutter(id: string): THREE.Group {
   const shaftColor =
     shape === 'cane'
       ? '#ffffff'
-      : shape === 'hockey' || shape === 'flamingo' || shape === 'star'
+      : shape === 'hockey' || shape === 'flamingo' || shape === 'star' || shape === 'bamboo'
         ? col
         : id === 'putter.wood'
           ? '#6d4c41'
@@ -640,12 +669,12 @@ export function buildPutter(id: string): THREE.Group {
   } else add(g('shaft', () => new THREE.CylinderGeometry(0.018, 0.018, 1.0, 8)), shaftColor, 0, 0.55, -0.12, -0.25);
   if (shape !== 'cane') {
     finish = { roughness: 0.92, metalness: 0 };
-    const grip = shape === 'hockey' ? '#212121' : col2;
+    const grip = shape === 'hockey' ? '#212121' : shape === 'bamboo' ? '#b3261e' : col2;
     add(g('grip', () => new THREE.CylinderGeometry(0.032, 0.027, 0.24, 14)), grip, 0, 1.02, -0.24, -0.25);
     add(g('gripcap', () => new THREE.SphereGeometry(0.033, 12, 8)), grip, 0, 1.136, -0.27);
     // A bright band where the shaft meets the head.
     finish = { roughness: 0.2, metalness: 0.8 };
-    add(g('ferrule', () => new THREE.CylinderGeometry(0.025, 0.025, 0.045, 12)), col2, 0, 0.17, -0.022, -0.25);
+    if (shape !== 'bamboo') add(g('ferrule', () => new THREE.CylinderGeometry(0.025, 0.025, 0.045, 12)), col2, 0, 0.17, -0.022, -0.25);
   }
   finish = head;
   switch (shape) {
@@ -655,6 +684,28 @@ export function buildPutter(id: string): THREE.Group {
       add(g('malletface', () => new THREE.BoxGeometry(0.24, 0.07, 0.014)), col, 0, 0.045, -0.04);
       add(g('sight', () => new THREE.BoxGeometry(0.012, 0.004, 0.1)), col2, 0, 0.082, -0.09, 0, 0, 0, 0.3);
       break;
+    case 'bamboo': {
+      // A cut length of bamboo for the head, joints up the shaft and a sprig of leaves.
+      const ring = g('bambooring', () => new THREE.CylinderGeometry(0.024, 0.024, 0.014, 12));
+      for (let k = 0; k < 5; k++) {
+        const f = 0.14 + k * 0.16 - 0.5;
+        add(ring, col2, 0, 0.55 + f * Math.cos(0.25), -0.12 - f * Math.sin(0.25), -0.25);
+      }
+      const side = Math.PI / 2;
+      add(g('bamboohead', () => new THREE.CylinderGeometry(0.042, 0.042, 0.28, 16)), col, 0, 0.045, -0.07, 0, 0, side);
+      for (const x of [-0.055, 0.075])
+        add(g('bambooknot', () => new THREE.CylinderGeometry(0.047, 0.047, 0.016, 16)), col2, x, 0.045, -0.07, 0, 0, side);
+      for (const x of [-0.141, 0.141])
+        add(g('bamboocut', () => new THREE.CylinderGeometry(0.034, 0.034, 0.004, 16)), '#f3e7bd', x, 0.045, -0.07, 0, 0, side);
+      const leaf = g('bambooleaf', () => new THREE.SphereGeometry(0.06, 8, 6).scale(0.22, 1, 0.08));
+      for (const [rz, y] of [
+        [1.1, 0.62],
+        [1.7, 0.6],
+        [2.2, 0.56],
+      ])
+        add(leaf, col2, -Math.sin(rz) * 0.06, y, -0.135, 0, 0, rz);
+      break;
+    }
     case 'fang':
       add(g('fangface', () => new THREE.BoxGeometry(0.26, 0.065, 0.045)), col, 0, 0.045, -0.06, 0, 0, 0, glow);
       for (const sx of [-1, 1])

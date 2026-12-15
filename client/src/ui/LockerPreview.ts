@@ -9,6 +9,7 @@ const HIO_COLORS: Record<string, string[]> = {
   'hio.fireworks': ['#ff5252', '#ffeb3b', '#ffffff'],
   'hio.hearts': ['#ff4081', '#ff80ab'],
   'hio.stars': ['#ffd740', '#ffffff'],
+  'hio.petals': ['#ffc1d9', '#ff9cc4', '#ffffff'],
   'hio.bubbles': ['#80d8ff', '#e1f5fe'],
 };
 

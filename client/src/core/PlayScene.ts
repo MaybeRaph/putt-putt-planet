@@ -958,6 +958,25 @@ export class PlayScene {
           drag: 3,
         });
         break;
+      case 'hio.petals':
+        // A burst of blossom, then a slow fall of petals from above.
+        for (let i = 0; i < 4; i++)
+          setTimeout(
+            () =>
+              p.burst(up.clone().setY(up.y + (i ? 1.6 + i * 0.4 : 0)), {
+                count: i ? 45 : 90,
+                colors: ['#ffc1d9', '#ff9cc4', '#ffffff', '#ff7fb2'],
+                speed: i ? 1.8 : 4,
+                spread: 1,
+                up: i ? 0 : 2,
+                life: 2.6,
+                size: 0.12,
+                gravity: -0.9,
+                drag: 1.6,
+              }),
+            i * 260,
+          );
+        break;
       case 'hio.bubbles':
         p.burst(up, {
           count: 60,

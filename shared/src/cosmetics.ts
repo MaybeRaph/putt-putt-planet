@@ -38,7 +38,14 @@ export type SkinPattern =
   | 'circuit'
   | 'nebula'
   | 'marble'
-  | 'petals';
+  | 'petals'
+  // The Sakura Case's own designs (client: rendering/sakura/skins.ts)
+  | 'mochi'
+  | 'temari'
+  | 'koi'
+  | 'lantern'
+  | 'kintsugi'
+  | 'blossom';
 
 export interface Cosmetic {
   id: string;
@@ -67,7 +74,7 @@ export interface Cosmetic {
 export type StickerFinish = 'paper' | 'holo' | 'gold';
 
 export type PutterShape =
-  'blade' | 'mallet' | 'fang' | 'hammer' | 'hockey' | 'flamingo' | 'cane' | 'star' | 'rocket';
+  'blade' | 'mallet' | 'fang' | 'hammer' | 'hockey' | 'flamingo' | 'cane' | 'bamboo' | 'star' | 'rocket';
 
 const C = (
   id: string,
@@ -148,6 +155,7 @@ export const COSMETICS: Cosmetic[] = [
   C('hat.chef', 'hat', 'Chef', '#ffffff', crate),
   C('hat.wizard', 'hat', 'Wizard', '#5e35b1', lvl(9), { color2: '#ffeb3b' }),
   C('hat.santa', 'hat', 'Festive', '#d32f2f', ach('frozen_master'), { color2: '#ffffff' }),
+  C('hat.kasa', 'hat', 'Straw Kasa', '#dcb56c', ach('sakura_master'), { color2: '#c0392b' }),
   C('hat.halo', 'hat', 'Halo', '#fff59d', ach('no_water')),
   C('hat.beanie', 'hat', 'Beanie', '#ff7043', shop(70), { color2: '#ffffff' }),
   // Victory animations
@@ -161,6 +169,7 @@ export const COSMETICS: Cosmetic[] = [
   C('hio.fireworks', 'hio', 'Fireworks', '#ff5252', lvl(5)),
   C('hio.hearts', 'hio', 'Hearts', '#ff4081', shop(250)),
   C('hio.stars', 'hio', 'Starburst', '#ffd740', ach('ace_collector')),
+  C('hio.petals', 'hio', 'Petal Storm', '#ff9cc4', ach('sakura_treasures')),
   C('hio.bubbles', 'hio', 'Bubbles', '#80d8ff', crate),
   // Stickers (v1.12): the only plain one is "none"; the rest come out of cases.
   C('sticker.none', 'sticker', 'No Sticker', '#000000', def),
@@ -358,28 +367,27 @@ function caseSkins(): Cosmetic[] {
       fx: 'mythic',
     }),
     // 🌸 Sakura Case
-    b('ball.mochi', 'ball', 'Mochi', 'common', '#fbe3ea', { color2: '#f48fb1', pattern: 'gradient' }),
-    b('ball.temari', 'ball', 'Temari', 'common', '#c62828', { color2: '#ffe082', pattern: 'star' }),
+    b('ball.mochi', 'ball', 'Mochi', 'common', '#fbe3ea', { color2: '#6f9a4a', pattern: 'mochi' }),
+    b('ball.temari', 'ball', 'Temari', 'common', '#c62828', { color2: '#ffe082', pattern: 'temari' }),
     b('trail.petals', 'trail', 'Petal Fall', 'common', '#ffc1d9', { color2: '#ffffff' }),
-    b('ball.koi', 'ball', 'Koi Scales', 'rare', '#ffffff', { color2: '#ff5722', pattern: 'marble' }),
+    b('ball.koi', 'ball', 'Koi Scales', 'rare', '#ffffff', { color2: '#ff5722', pattern: 'koi' }),
     b('putter.bamboo', 'putter', 'Bamboo Cane', 'rare', '#9ccc65', {
       color2: '#558b2f',
-      pattern: 'stripes',
-      shape: 'cane',
+      shape: 'bamboo',
     }),
     b('ball.lantern', 'ball', 'Paper Lantern', 'epic', '#ff7043', {
       color2: '#ffe0b2',
-      pattern: 'stripes',
+      pattern: 'lantern',
       fx: 'glow',
     }),
     b('ball.kintsugi', 'ball', 'Kintsugi', 'legendary', '#263238', {
       color2: '#ffc947',
-      pattern: 'marble',
+      pattern: 'kintsugi',
       fx: 'metal',
     }),
     b('ball.hanami', 'ball', 'Eternal Hanami', 'mythic', '#ff7fb2', {
       color2: '#fff0f6',
-      pattern: 'petals',
+      pattern: 'blossom',
       fx: 'mythic',
     }),
     // 🏝️ Lagoon Case
