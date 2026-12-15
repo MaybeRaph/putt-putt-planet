@@ -39,6 +39,7 @@
 | v1.16.0 course update: set-piece holes, new obstacles, Sunny Meadow rebuilt, new models | ✅ released ([v1.16.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.16.0)) |
 | v1.17.0 harder prestige, true aim preview, rest-stop shop stall, red sell items | ✅ released ([v1.17.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.17.0)) |
 | v1.17.1 save files (export and merge between computers), Settings layout on phones | ✅ released ([v1.17.1](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.17.1)) |
+| v1.18.0 Sakura Valley (course, Planet Hopper, case), golden hour and moonlit nights, new sky, clouds, grass, ponds, AO, depth of field, Cinematic tier | ✅ released ([v1.18.0](https://github.com/MaybeRaph/putt-putt-planet/releases/tag/v1.18.0)) |
 
 **Next steps (not started):** real accounts/auth; persist rooms across server restarts; switch the client to the non-`compat` Rapier build (separate .wasm, ~1 MB smaller download); optional outline pass; hand-tuned pars from playtesting with humans (current pars are designer estimates, sanity-checked by the solver).
 
@@ -439,6 +440,23 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
   courses, obstacles, the generator or the physics change.
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
+
+## v1.18.0 — Sakura Valley and the new look (released)
+
+The first part of Putt-Putt Planet 2 (plan and art guide in `docs/SEQUEL.md`).
+
+- **Sakura Valley:** nine holes (`shared/src/courses/sakura.ts`, notes in `docs/COURSE_DESIGN.md`),
+  its own Planet Hopper dressing (`shared/src/hopper/sakura.ts`: torii gates, lantern strings,
+  stone lanterns, six set-pieces), the Sakura Case with painted ball patterns, a bamboo putter,
+  the Straw Kasa hat and the Petal Storm hole-in-one effect.
+- **Lagoon Isles and Sky Temple** are stubbed but hidden: `UNFINISHED_WORLDS` in
+  `shared/src/config.ts` keeps them out of the map, cases, skins and Planet Hopper.
+- **Look:** golden-hour light with light shafts, moonlit nights (each world's hole 9, and about
+  one Planet Hopper golf hole in eight), sky dome with volumetric clouds, instanced grass blades,
+  see-through ponds, GTAO, depth of field, lens flare, and a Cinematic quality tier.
+- **Online:** `CONTENT_VERSION` is 4, so everyone needs v1.18.
+- Checked: 242 tests, every course hole and Planet Hopper seeds solved by the bot, Sakura in a real
+  Hopper run. Windows only; Mac build by Raph.
 
 ## v1.17.1 — save files, Settings on phones (released)
 
