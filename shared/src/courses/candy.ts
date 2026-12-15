@@ -323,6 +323,8 @@ export const candy: CourseInput = {
     makeHole({
       id: H(9),
       name: 'Sugar Summit',
+      // The finale is played under the moon.
+      mood: 'night',
       par: 4,
       fairway: { width: 2.4 },
       points: [

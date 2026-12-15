@@ -232,7 +232,7 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
         taken.push({ x: p.x, z: p.z, r: 0.5 });
         ropes
           .push()
-          .move(p.x, (foot + p.y + 0.15) / 2, p.z)
+          .move(p.x, foot, p.z) // (cyl() stands on its own base)
           .add(cyl(0.06, 0.05, p.y + 0.15 - foot, 8), '#3a2a28')
           .pop();
       }

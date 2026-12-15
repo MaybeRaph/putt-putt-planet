@@ -281,6 +281,8 @@ export const frozen: CourseInput = {
     makeHole({
       id: H(9),
       name: 'Glacier Peak',
+      // The finale is played under the moon.
+      mood: 'night',
       par: 4,
       fairway: false,
       points: [

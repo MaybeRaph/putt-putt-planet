@@ -168,7 +168,13 @@ export const GOLDEN: Record<Kit, GoldenLook> = {
     clouds: 0,
     haze: 0.8,
     hazeHeight: 30,
-    grade: { exposure: 1.15, contrast: 1.06, vignette: 0.3, shadow: [0.84, 0.95, 1.14], high: [1.05, 1, 0.92] },
+    grade: {
+      exposure: 1.15,
+      contrast: 1.06,
+      vignette: 0.3,
+      shadow: [0.84, 0.95, 1.14],
+      high: [1.05, 1, 0.92],
+    },
   },
   sakura: {
     skyTop: '#5a569c',
@@ -291,27 +297,41 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
       rayColor: '#ff9d70',
       clouds: 0.15,
       haze: 1.3,
-      grade: { saturation: 1.2, contrast: 1.14, high: [1.1, 0.98, 0.86], shadow: [0.76, 0.86, 1.22], aoTint: '#5a4f9c' },
+      grade: {
+        saturation: 1.2,
+        contrast: 1.14,
+        high: [1.1, 0.98, 0.86],
+        shadow: [0.76, 0.86, 1.22],
+        aoTint: '#5a4f9c',
+      },
     },
   },
   night: {
     keep: 0.12,
     look: {
-      skyTop: '#060a22',
-      skyMid: '#1d2a62',
+      skyTop: '#04071a',
+      skyMid: '#16204f',
       skyBottom: '#5a5590',
       fog: '#1d2c52',
       sun: '#a9c2ff',
-      sunIntensity: 1.9,
-      ambient: '#5a74b8',
-      fill: 0.95,
+      sunIntensity: 1.75,
+      ambient: '#41588f',
+      fill: 0.72,
       env: 0.8,
-      elevation: 38,
-      rays: 0.5,
-      rayColor: '#8fb0ff',
+      // A low moon: its light comes through the trees and over the walls in beams.
+      elevation: 25,
+      rays: 0.95,
+      rayColor: '#93b2ff',
       clouds: 0.3,
       haze: 1,
-      grade: { exposure: 1.4, saturation: 1.15, vignette: 0.4, high: [0.94, 1.0, 1.1], shadow: [0.78, 0.9, 1.3], aoTint: '#3a4a90' },
+      grade: {
+        exposure: 1.12,
+        saturation: 1.12,
+        vignette: 0.48,
+        high: [0.92, 1.0, 1.12],
+        shadow: [0.72, 0.86, 1.32],
+        aoTint: '#2c3a80',
+      },
     },
   },
   storm: {
@@ -407,9 +427,18 @@ export function sunAt(
  * Where the sun is SEEN, given where its light comes from. At golden hour it hangs lower than its
  * light, down among the trees at the end of the hole, while the shadows stay short enough to play in.
  */
-export function seenSun(theme: Pick<Theme, 'decorKit' | 'mood'>, dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+export function seenSun(
+  theme: Pick<Theme, 'decorKit' | 'mood'>,
+  dir: THREE.Vector3,
+  out: THREE.Vector3,
+): THREE.Vector3 {
   out.copy(dir);
   const mood = theme.mood ?? 'golden';
+  if (theme.decorKit !== 'space' && mood === 'night') {
+    // The moon hangs low, in the picture, with its beams fanning out round it.
+    out.y *= 0.6;
+    return out.normalize();
+  }
   if (theme.decorKit === 'space' || (mood !== 'golden' && mood !== 'dusk' && mood !== 'dawn')) return out;
   out.y *= 0.52;
   return out.normalize();

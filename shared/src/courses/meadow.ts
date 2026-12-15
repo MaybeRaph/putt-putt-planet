@@ -357,6 +357,8 @@ export const meadow: CourseInput = {
     makeHole({
       id: H(9),
       name: 'Meadow Finale',
+      // The finale is played under the moon.
+      mood: 'night',
       par: 4,
       fairway: false,
       points: [

@@ -106,6 +106,9 @@ export function worldTheme(world: string): Theme {
   return (ALL_COURSES.find((c) => c.world === world) ?? ALL_COURSES[0]).theme;
 }
 
+/** Share of Planet Hopper golf holes played at night. */
+export const NIGHT_CHANCE = 0.17;
+
 /** Run level (0..3) of a hole-shaping trinket for this stage. */
 const lv = (spec: StageSpec, t: TrinketId) => countLevel(spec.shaping, t);
 
@@ -137,6 +140,16 @@ export function stageHole(
         ? setPieceHole(seed, index, spec, piece, BOSS_NAMES[spec.world])
         : golfHole(seed, index, spec);
   if (piece) lastHoleSpecials = [piece];
+  // Now and then a hole is played under the moon (never in space, which has no time of day, and
+  // never in an omen's fog, which would glow grey in the dark).
+  if (
+    spec.kind !== 'rest' &&
+    spec.world !== 'space' &&
+    spec.omen !== 'fog' &&
+    !lv(spec, 'lantern') &&
+    rng(hashString(`hop-night:${seed}:${index}`))() < NIGHT_CHANCE
+  )
+    input.mood = 'night';
   if (spec.world === 'sakura') dressSakura(input, seed, index, spec);
   const loop = spec.loop ?? 0;
   if (loop > 0 && spec.kind !== 'rest')

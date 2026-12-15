@@ -87,7 +87,7 @@ export function dressSakura(input: HoleInput, seed: number, index: number, spec:
   // Strings of paper lanterns.
   if (rest) {
     for (const z of [1.2, 6.9]) add.push(decor('sakura:string', 0, 0.35, z, 5.1, Math.PI / 2));
-  } else if (boss || r() < 0.4) {
+  } else if (boss || input.mood === 'night' || r() < 0.4) {
     let left = boss ? 2 : 1;
     for (const p of along(path, 6, 2.2, 0.6).reverse()) {
       if (!left) break;
