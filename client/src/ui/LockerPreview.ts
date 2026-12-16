@@ -1,3 +1,4 @@
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as THREE from 'three';
 import type { CosmeticSlot, Loadout } from '@ppp/shared';
 import { BallView } from '../rendering/BallView';
@@ -35,6 +36,7 @@ export class LockerPreview {
   private readonly ro: ResizeObserver;
   private slot: CosmeticSlot = 'ball';
   private disposed = false;
+  private studio?: THREE.WebGLRenderTarget;
   /** Camera distance multiplier: the full-height hero stage stands further back. */
   private zoom = 1;
 
@@ -152,6 +154,14 @@ export class LockerPreview {
     this.t += dt;
     // On the hero plinth a ball spins on the spot; only trails need it rolling round.
     const rolling = this.slot === 'trail' || (this.slot === 'ball' && !this.hero);
+    if (this.slot === 'putter' && !this.studio) {
+      const room = new RoomEnvironment();
+      const generator = new THREE.PMREMGenerator(this.gl);
+      this.studio = generator.fromScene(room);
+      generator.dispose();
+      room.dispose();
+    }
+    this.scene.environment = this.slot === 'putter' ? this.studio!.texture : null;
     const closeUp = this.slot === 'hat' || this.slot === 'putter' || this.slot === 'sticker';
     if (this.ball) {
       if (rolling) {
@@ -173,7 +183,8 @@ export class LockerPreview {
         );
       } else {
         this.ball.update(new THREE.Vector3(0, 0.16, 0), new THREE.Vector3(), dt, false, false);
-        this.ball.showPutter(this.slot === 'putter', Math.PI / 2, 0.15);
+        this.ball.showPutter(this.slot === 'putter', Math.PI / 2, 0);
+        if (this.slot === 'putter') this.ball.root.position.z += 0.09;
       }
     }
     // Camera: wide orbit for rolling, close turntable for hats/putters.
@@ -181,8 +192,8 @@ export class LockerPreview {
     if (this.slot === 'putter') {
       // Frame the whole club, head and shaft, swinging gently through a half turn.
       const a = -Math.PI / 2 + Math.sin(this.t * 0.45) * 1.1;
-      this.camera.position.set(Math.cos(a) * 1.75, 0.62, -0.25 + Math.sin(a) * 1.75);
-      this.camera.lookAt(0, 0.26, -0.22);
+      this.camera.position.set(-0.08 + Math.cos(a) * 2.24, 0.91, -0.22 + Math.sin(a) * 2.24);
+      this.camera.lookAt(-0.08, 0.57, -0.22);
     } else if (this.slot === 'sticker') {
       // Show off the sticker side (it faces +Z), swaying a little either way.
       const a = Math.PI / 2 + Math.sin(this.t * 0.6) * 0.55;
@@ -221,6 +232,7 @@ export class LockerPreview {
       });
     this.particles.points.geometry.dispose();
     (this.particles.points.material as THREE.Material).dispose();
+    this.studio?.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
   }

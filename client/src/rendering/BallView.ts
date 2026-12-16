@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { drawSakuraPattern } from './sakura/skins';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { buildPutter } from './Putter';
+export { buildPutter } from './Putter';
 import { buildSticker } from './stickers';
 import { markLate } from './scenePass';
 import { COSMETIC_BY_ID, PHYSICS, type Loadout } from '@ppp/shared';
@@ -84,7 +85,13 @@ export function skinTexture(id: string): THREE.Texture | null {
 }
 
 /** v1.11 case-skin patterns (equirectangular: x wraps around the ball, y runs pole to pole). */
-export function drawCasePattern(ctx: CanvasRenderingContext2D, s: number, pattern: string, a: string, b: string): void {
+export function drawCasePattern(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  pattern: string,
+  a: string,
+  b: string,
+): void {
   // A fixed pseudo-random sequence, so every player sees the same skin.
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -298,7 +305,12 @@ class MythicFx {
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(14 * 3), 3));
     this.sparks = new THREE.Points(
       sparkGeo,
-      new THREE.PointsMaterial({ map: glowTexture(), size: 0.12, color: this.c2.clone().lerp(this.white, 0.45), ...additive }),
+      new THREE.PointsMaterial({
+        map: glowTexture(),
+        size: 0.12,
+        color: this.c2.clone().lerp(this.white, 0.45),
+        ...additive,
+      }),
     );
     // A shockwave ring that pulses out across the ground every couple of seconds.
     this.wave = new THREE.Mesh(
@@ -333,7 +345,9 @@ class MythicFx {
     if (this.map) this.map.offset.x = (this.map.offset.x + dt * 0.08) % 1;
     this.mat.iridescenceThicknessRange = [180 + 120 * Math.sin(t), 700 + 200 * Math.cos(t * 0.7)];
     // Aura breathes.
-    (this.aura.material as THREE.SpriteMaterial).color.copy(this.c2).lerp(this.white, 0.2 + 0.2 * Math.sin(t * 2.2));
+    (this.aura.material as THREE.SpriteMaterial).color
+      .copy(this.c2)
+      .lerp(this.white, 0.2 + 0.2 * Math.sin(t * 2.2));
     this.aura.scale.setScalar(R * (6.4 + Math.sin(t * 3) * 0.9));
     // Shockwave: grows from the ball and fades, every 2.2 s.
     const ph = (t / 2.2) % 1;
@@ -377,7 +391,10 @@ class MythicFx {
       const v = this.vel[i];
       dp.setXYZ(i, dp.getX(i) + v.x * dt, dp.getY(i) + v.y * dt, dp.getZ(i) + v.z * dt);
       const k = Math.max(0, this.life[i] / 0.8);
-      this.tmp.copy(this.c1).lerp(this.c2, (i % 5) / 4).lerp(this.white, 0.3);
+      this.tmp
+        .copy(this.c1)
+        .lerp(this.c2, (i % 5) / 4)
+        .lerp(this.white, 0.3);
       dc.setXYZ(i, this.tmp.r * k, this.tmp.g * k, this.tmp.b * k);
     }
     dp.needsUpdate = true;
@@ -617,176 +634,6 @@ export function buildHat(id: string): THREE.Group {
   return grp;
 }
 
-/**
- * Procedural putter for the aiming pose. Origin = where the head meets the ball; the ball sits
- * towards +z, the shaft leans back towards -z. Every style plays the same: looks only.
- */
-export function buildPutter(id: string): THREE.Group {
-  const c = COSMETIC_BY_ID.get(id) ?? COSMETIC_BY_ID.get('putter.classic')!;
-  const shape = c.shape ?? 'blade';
-  const col = c.color,
-    col2 = c.color2 ?? '#263238';
-  const grp = new THREE.Group();
-  // Neon, star wands and the rarer case putters (v1.11) glow.
-  const glow = id === 'putter.neon' || shape === 'star' ? 0.55 : c.rarity === 'legendary' ? 0.8 : c.rarity === 'epic' ? 0.4 : 0;
-  // Heads are lacquered metal; wooden and candy ones keep a softer shine.
-  const natural = id === 'putter.wood' || shape === 'cane' || shape === 'bamboo' || shape === 'flamingo';
-  let finish = { roughness: natural ? 0.45 : 0.24, metalness: id === 'putter.gold' ? 0.8 : natural ? 0 : 0.45 };
-  const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, emissive = 0) => {
-    const m = new THREE.Mesh(geo, toon(color, { emissive, ...finish }));
-    m.position.set(x, y, z);
-    m.rotation.set(rx, ry, rz);
-    m.castShadow = true;
-    grp.add(m);
-    return m;
-  };
-  const shaftColor =
-    shape === 'cane'
-      ? '#ffffff'
-      : shape === 'hockey' || shape === 'flamingo' || shape === 'star' || shape === 'bamboo'
-        ? col
-        : id === 'putter.wood'
-          ? '#6d4c41'
-          : shape === 'hammer'
-            ? '#a1887f'
-            : '#eceff1';
-  // Shaft (striped for the candy cane) and grip.
-  const head = finish;
-  const steel = shaftColor === '#eceff1';
-  finish = steel ? { roughness: 0.16, metalness: 0.9 } : { roughness: 0.4, metalness: 0.1 };
-  if (shape === 'cane') {
-    for (let k = 0; k < 8; k++) {
-      const f = (k + 0.5) / 8;
-      add(
-        g('caneseg', () => new THREE.CylinderGeometry(0.02, 0.02, 1.0 / 8, 8)),
-        k % 2 ? col2 : '#ffffff',
-        0,
-        0.55 + (f - 0.5) * Math.cos(0.25),
-        -0.12 + (f - 0.5) * Math.sin(-0.25),
-        -0.25,
-      );
-    }
-  } else add(g('shaft', () => new THREE.CylinderGeometry(0.018, 0.018, 1.0, 8)), shaftColor, 0, 0.55, -0.12, -0.25);
-  if (shape !== 'cane') {
-    finish = { roughness: 0.92, metalness: 0 };
-    const grip = shape === 'hockey' ? '#212121' : shape === 'bamboo' ? '#b3261e' : col2;
-    add(g('grip', () => new THREE.CylinderGeometry(0.032, 0.027, 0.24, 14)), grip, 0, 1.02, -0.24, -0.25);
-    add(g('gripcap', () => new THREE.SphereGeometry(0.033, 12, 8)), grip, 0, 1.136, -0.27);
-    // A bright band where the shaft meets the head.
-    finish = { roughness: 0.2, metalness: 0.8 };
-    if (shape !== 'bamboo') add(g('ferrule', () => new THREE.CylinderGeometry(0.025, 0.025, 0.045, 12)), col2, 0, 0.17, -0.022, -0.25);
-  }
-  finish = head;
-  switch (shape) {
-    case 'mallet':
-      // Half-moon mallet with a sight line on top.
-      add(g('mallet', () => new THREE.CylinderGeometry(0.12, 0.12, 0.07, 24, 1, false, Math.PI / 2, Math.PI)), col, 0, 0.045, -0.04);
-      add(g('malletface', () => new THREE.BoxGeometry(0.24, 0.07, 0.014)), col, 0, 0.045, -0.04);
-      add(g('sight', () => new THREE.BoxGeometry(0.012, 0.004, 0.1)), col2, 0, 0.082, -0.09, 0, 0, 0, 0.3);
-      break;
-    case 'bamboo': {
-      // A cut length of bamboo for the head, joints up the shaft and a sprig of leaves.
-      const ring = g('bambooring', () => new THREE.CylinderGeometry(0.024, 0.024, 0.014, 12));
-      for (let k = 0; k < 5; k++) {
-        const f = 0.14 + k * 0.16 - 0.5;
-        add(ring, col2, 0, 0.55 + f * Math.cos(0.25), -0.12 - f * Math.sin(0.25), -0.25);
-      }
-      const side = Math.PI / 2;
-      add(g('bamboohead', () => new THREE.CylinderGeometry(0.042, 0.042, 0.28, 16)), col, 0, 0.045, -0.07, 0, 0, side);
-      for (const x of [-0.055, 0.075])
-        add(g('bambooknot', () => new THREE.CylinderGeometry(0.047, 0.047, 0.016, 16)), col2, x, 0.045, -0.07, 0, 0, side);
-      for (const x of [-0.141, 0.141])
-        add(g('bamboocut', () => new THREE.CylinderGeometry(0.034, 0.034, 0.004, 16)), '#f3e7bd', x, 0.045, -0.07, 0, 0, side);
-      const leaf = g('bambooleaf', () => new THREE.SphereGeometry(0.06, 8, 6).scale(0.22, 1, 0.08));
-      for (const [rz, y] of [
-        [1.1, 0.62],
-        [1.7, 0.6],
-        [2.2, 0.56],
-      ])
-        add(leaf, col2, -Math.sin(rz) * 0.06, y, -0.135, 0, 0, rz);
-      break;
-    }
-    case 'fang':
-      add(g('fangface', () => new THREE.BoxGeometry(0.26, 0.065, 0.045)), col, 0, 0.045, -0.06, 0, 0, 0, glow);
-      for (const sx of [-1, 1])
-        add(g('fangprong', () => new THREE.BoxGeometry(0.06, 0.06, 0.15)), col2, sx * 0.1, 0.042, -0.15, 0, 0, 0, glow ? 0.4 : 0);
-      break;
-    case 'hammer':
-      add(g('hammer', () => new THREE.CylinderGeometry(0.075, 0.075, 0.3, 14).rotateZ(Math.PI / 2)), col, 0, 0.075, -0.08);
-      for (const sx of [-1, 1])
-        add(g('hammerband', () => new THREE.CylinderGeometry(0.078, 0.078, 0.03, 14).rotateZ(Math.PI / 2)), col2, sx * 0.11, 0.075, -0.08);
-      break;
-    case 'hockey': {
-      // Flat, upturned blade with a band of tape.
-      add(g('hockey', () => new THREE.BoxGeometry(0.32, 0.075, 0.03)), col, 0.06, 0.04, -0.05, 0, 0, 0.12);
-      add(g('hockeytape', () => new THREE.BoxGeometry(0.12, 0.078, 0.034)), col2, 0.1, 0.045, -0.05, 0, 0, 0.12);
-      break;
-    }
-    case 'flamingo': {
-      // The bird's head is the club head: a pink head with a hooked, black-tipped beak.
-      const head = add(g('flamhead', () => new THREE.SphereGeometry(0.06, 14, 10)), col, -0.04, 0.06, -0.07);
-      head.scale.set(1.5, 0.95, 0.95);
-      add(g('flambeak', () => new THREE.ConeGeometry(0.03, 0.12, 10).rotateZ(-Math.PI / 2)), '#fff3e0', 0.1, 0.05, -0.07);
-      add(g('flamtip', () => new THREE.ConeGeometry(0.018, 0.045, 8).rotateZ(-Math.PI / 2)), '#212121', 0.175, 0.045, -0.07);
-      for (const sx of [-1, 1]) add(g('flameye', () => new THREE.SphereGeometry(0.012, 8, 6)), '#212121', -0.01, 0.085, -0.07 + sx * 0.05);
-      break;
-    }
-    case 'cane':
-      // The crook of the cane lies on the green as the head.
-      for (let k = 0; k < 6; k++)
-        add(
-          g('canehead', () => new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10).rotateZ(Math.PI / 2)),
-          k % 2 ? col2 : '#ffffff',
-          -0.125 + k * 0.05,
-          0.04,
-          -0.07,
-        );
-      add(g('canetip', () => new THREE.SphereGeometry(0.03, 10, 8)), col2, 0.15, 0.04, -0.07);
-      break;
-    case 'star': {
-      add(g('starstrike', () => new THREE.BoxGeometry(0.2, 0.05, 0.05)), col, 0, 0.035, -0.06);
-      const star = add(
-        g('star', () => {
-          const sh = new THREE.Shape();
-          for (let k = 0; k < 10; k++) {
-            const a = Math.PI / 2 + (k * Math.PI) / 5;
-            const r = k % 2 ? 0.045 : 0.1;
-            if (k) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-            else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-          }
-          return new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false }).translate(0, 0, -0.015);
-        }),
-        col2,
-        0,
-        0.16,
-        -0.08,
-        0,
-        0,
-        0,
-        glow,
-      );
-      star.rotation.x = -0.25;
-      break;
-    }
-    case 'rocket':
-      add(g('rocketbody', () => new THREE.CylinderGeometry(0.045, 0.045, 0.2, 14).rotateZ(Math.PI / 2)), col, -0.02, 0.05, -0.07);
-      add(g('rocketnose', () => new THREE.ConeGeometry(0.045, 0.09, 14).rotateZ(-Math.PI / 2)), col2, 0.125, 0.05, -0.07);
-      for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
-        const fin = add(g('rocketfin', () => new THREE.BoxGeometry(0.06, 0.05, 0.008)), col2, -0.11, 0.05, -0.07);
-        fin.rotation.x = a;
-        fin.translateY(0.045);
-      }
-      add(g('rocketwin', () => new THREE.CylinderGeometry(0.018, 0.018, 0.01, 12).rotateX(Math.PI / 2)), '#4fc3f7', 0.03, 0.05, -0.024, 0, 0, 0, 0.3);
-      break;
-    default:
-      // Rounded blade with an inset striking face and a sight line.
-      add(g('head', () => new RoundedBoxGeometry(0.29, 0.09, 0.085, 3, 0.028)), col, 0, 0.05, -0.08, 0, 0, 0, glow);
-      add(g('headface', () => new RoundedBoxGeometry(0.2, 0.05, 0.012, 2, 0.005)), col2, 0, 0.05, -0.037, 0, 0, 0, glow);
-      add(g('headsight', () => new THREE.BoxGeometry(0.014, 0.006, 0.062)), '#ffffff', 0, 0.095, -0.082, 0, 0, 0, 0.35);
-  }
-  return grp;
-}
-
 /** A bright edge on the side turned away from the camera, in the ball's own colour. */
 function rimLight(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -827,6 +674,7 @@ export class BallView {
   private squash = 0;
   private squashDir = new THREE.Vector3(0, 1, 0);
   private putterSwing = 0;
+  private readonly shotOrigin = new THREE.Vector3();
   private hopT = -1;
   private hopOnTheSpot = false;
   private hopHigh = 1;
@@ -950,6 +798,7 @@ export class BallView {
   }
 
   swing(): void {
+    this.shotOrigin.copy(this.root.position);
     this.putterSwing = 1;
   }
 
@@ -990,7 +839,17 @@ export class BallView {
     this.putter.visible = show || this.putterSwing > 0;
     if (!show && this.putterSwing <= 0) return;
     // The backswing is the power gauge you can feel: further back and higher the harder you hit.
-    const pull = power * (1 - this.putterSwing);
+    if (this.putterSwing > 0) {
+      // Follow through from the strike point without chasing the moving ball.
+      const t = 1 - this.putterSwing;
+      this.putter.position
+        .set(0, -R + t * t * 0.06, -R + t * 0.18)
+        .applyQuaternion(this.putter.quaternion)
+        .add(this.shotOrigin)
+        .sub(this.root.position);
+      return;
+    }
+    const pull = power;
     const back = Math.max(0.06, Math.min(0.06 + pull * 0.7, room));
     const d = new THREE.Vector3(Math.cos(aimAngle), 0, Math.sin(aimAngle));
     this.putter.position.set(-d.x * (R + back), -R + pull * pull * 0.16, -d.z * (R + back));
@@ -1038,7 +897,11 @@ export class BallView {
     if (this.popT > 0) {
       this.popT = Math.max(0, this.popT - dt);
       const u = Math.min(1, Math.max(0, (0.4 - this.popT) / 0.4));
-      const k = reducedMotion ? (u > 0 ? 1 : 0) : 1 + 2.70158 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2);
+      const k = reducedMotion
+        ? u > 0
+          ? 1
+          : 0
+        : 1 + 2.70158 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2);
       this.root.scale.setScalar(Math.max(0.001, k));
     } else if (this.root.scale.x !== 1) this.root.scale.setScalar(1);
 
@@ -1090,11 +953,17 @@ export class BallView {
       // The stardust wake lives in world space, beside the trail.
       const parent = this.trail.mesh.parent ?? this.root.parent;
       if (parent && this.mythic.wake.parent !== parent) parent.add(this.mythic.wake);
-      this.mythic.update(reducedMotion ? dt * 0.3 : dt, this.root.position, speed, this.root.visible && !holed);
+      this.mythic.update(
+        reducedMotion ? dt * 0.3 : dt,
+        this.root.position,
+        speed,
+        this.root.visible && !holed,
+      );
     }
     if (this.glow) {
       this.fxT += dt;
-      (this.glow.material as THREE.SpriteMaterial).opacity = (this.ghost ? 0.2 : 0.38) + 0.12 * Math.sin(this.fxT * 2.4);
+      (this.glow.material as THREE.SpriteMaterial).opacity =
+        (this.ghost ? 0.2 : 0.38) + 0.12 * Math.sin(this.fxT * 2.4);
     }
   }
 
