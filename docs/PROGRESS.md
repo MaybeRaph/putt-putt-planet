@@ -441,6 +441,14 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.19.3 — join a game that has started (released)
+
+- `Room.join` no longer turns players away once a game is playing (the daily excepted): `Match.addPlayer`
+  adds them to the running match. They play the hole in play, or the next one between holes; earlier
+  holes count as not played. Only a match that is finishing (`courseEnd`) refuses.
+- No protocol or content change: the client already handles `matchStart` mid-game (reconnects).
+- Tests: `server/test/lobby.test.ts` joins a Hopper run and a stroke-play game after the start.
+
 ## v1.19.2 — putters
 
 - All 19 putter skins use a blade, mallet or fang model exported by scripts/putters.py. Stepped necks connect the shafts to the heads. The locker uses studio reflections.
