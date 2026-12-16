@@ -1,3 +1,4 @@
+import { DirectLink, DIRECT_PROTOCOL } from './DirectLink';
 import { Lobby, memoryStorage, NET, type Conn, type Interval } from '@ppp/shared';
 import { EventBus } from '../core/EventBus';
 import type { Transport } from './NetClient';
@@ -25,6 +26,7 @@ interface Peer {
   pc: RTCPeerConnection;
   invite: Invite;
   conn?: Conn;
+  link?: DirectLink;
   stopRelink?: () => void;
 }
 
@@ -112,7 +114,7 @@ export class LocalHost {
   /** Create a one-friend invite code (each friend needs their own). */
   async createInvite(): Promise<Invite> {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    const dc = pc.createDataChannel('game', { ordered: true });
+    const dc = pc.createDataChannel('game', { ordered: true, protocol: DIRECT_PROTOCOL });
     const id = this.nextId++;
     const invite: Invite = { id, code: '', state: 'waiting' };
     const peer: Peer = { pc, invite };
@@ -127,41 +129,50 @@ export class LocalHost {
     const early: string[] = [];
     const conn = newConn(
       (d) => {
-        if (dc.readyState === 'open') dc.send(d);
-        else if (dc.readyState === 'connecting' && early.length < 256) early.push(d);
+        if (dc.readyState !== 'connecting') link.send(d);
+        else if (early.length < 256) early.push(d);
       },
-      () => dc.close(),
+      () => link.close(),
     );
     peer.conn = conn;
     const linkOpen = () => {
-      if (dc.readyState === 'open') for (const d of early.splice(0)) dc.send(d);
+      if (dc.readyState === 'open') for (const d of early.splice(0)) link.send(d);
       if (invite.state === 'connected') return;
       console.info(`[direct] invite #${id}: link open`);
       invite.state = 'connected';
       this.emit();
     };
     dc.onopen = linkOpen;
-    dc.onmessage = (e) => {
-      linkOpen();
-      if (!this.lobby.onMessage(conn, String(e.data))) dc.close();
-      if (!invite.name && conn.profile) {
-        invite.name = conn.profile.name;
+    const link = new DirectLink(
+      dc,
+      true,
+      (data) => {
+        linkOpen();
+        if (!this.lobby.onMessage(conn, data)) link.close();
+        if (!invite.name && conn.profile) {
+          invite.name = conn.profile.name;
+          this.emit();
+        }
+      },
+      () => {
+        console.info(`[direct] invite #${id}: link closed`);
+        this.lobby.onClose(conn);
+        invite.state = 'closed';
         this.emit();
-      }
-    };
-    dc.onclose = () => {
-      console.info(`[direct] invite #${id}: link closed`);
-      this.lobby.onClose(conn);
-      invite.state = 'closed';
-      this.emit();
-      // A closed channel never reopens (the friend left): stop trying to bring the link back.
-      peer.stopRelink?.();
-      pc.close();
-    };
+        // A closed channel never reopens (the friend left): stop trying to bring the link back.
+        peer.stopRelink?.();
+        pc.close();
+      },
+    );
+    peer.link = link;
 
     await pc.setLocalDescription(await pc.createOffer());
     await gatherComplete(pc);
-    invite.code = await encodeCode({ sdp: pc.localDescription!.sdp, room: this.roomCode ?? undefined, host: this.hostName });
+    invite.code = await encodeCode({
+      sdp: pc.localDescription!.sdp,
+      room: this.roomCode ?? undefined,
+      host: this.hostName,
+    });
     this.emit();
     return invite;
   }
@@ -185,7 +196,8 @@ export class LocalHost {
     }
     void keepKnocking(peer.pc, answer.candidates, answer.mid, HOST_KNOCK_MS).then((ok) => {
       // Up: from now on, bring the link back if its route dies mid-game (see relinkOnDrop).
-      if (ok) return void (peer.stopRelink = relinkOnDrop(peer.pc, answer.candidates, answer.mid, `invite #${id}`));
+      if (ok)
+        return void (peer.stopRelink = relinkOnDrop(peer.pc, answer.candidates, answer.mid, `invite #${id}`));
       if (peer.invite.state !== 'connecting') return;
       peer.invite.state = 'failed';
       this.emit();
@@ -195,13 +207,17 @@ export class LocalHost {
   cancelInvite(id: number): void {
     const p = this.peers.get(id);
     if (!p) return;
+    p.link?.close();
     p.pc.close();
     this.peers.delete(id);
     this.emit();
   }
 
   shutdown(): void {
-    for (const p of this.peers.values()) p.pc.close();
+    for (const p of this.peers.values()) {
+      p.link?.close();
+      p.pc.close();
+    }
     this.peers.clear();
     this.lobby.shutdown();
   }

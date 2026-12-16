@@ -1,3 +1,4 @@
+import { DirectLink } from './DirectLink';
 import { CONTENT_VERSION, NET, parseS2C, type C2SMsg, type Profile, type S2CMsg } from '@ppp/shared';
 import { EventBus } from '../core/EventBus';
 
@@ -60,17 +61,30 @@ export class DataChannelTransport implements Transport {
   onopen: (() => void) | null = null;
   onmessage: ((data: string) => void) | null = null;
   onclose: (() => void) | null = null;
+  private link?: DirectLink;
   constructor(private readonly dc: RTCDataChannel) {
-    dc.onmessage = (e) => this.onmessage?.(String(e.data));
+    const start = () => {
+      this.link = new DirectLink(
+        dc,
+        false,
+        (data) => this.onmessage?.(data),
+        () => this.onclose?.(),
+      );
+      this.onopen?.();
+    };
     dc.onclose = () => this.onclose?.();
-    if (dc.readyState === 'open') queueMicrotask(() => this.onopen?.());
-    else dc.onopen = () => this.onopen?.();
+    if (dc.readyState === 'open')
+      queueMicrotask(() => {
+        if (dc.readyState === 'open') start();
+      });
+    else dc.onopen = start;
   }
-  send(data: string): void {
-    if (this.dc.readyState === 'open') this.dc.send(data);
+  send(data: string) {
+    this.link?.send(data);
   }
-  close(): void {
-    this.dc.close();
+  close() {
+    if (this.link) this.link.close();
+    else this.dc.close();
   }
 }
 
@@ -118,7 +132,10 @@ export class NetClient {
 
   /** ws URL for "join by address" input like `192.168.1.20` or `192.168.1.20:8787`. */
   static addressUrl(address: string): string {
-    const a = address.trim().replace(/^wss?:\/\//, '').replace(/\/ws$/, '');
+    const a = address
+      .trim()
+      .replace(/^wss?:\/\//, '')
+      .replace(/\/ws$/, '');
     return `ws://${a.includes(':') ? a : `${a}:8787`}/ws`;
   }
 
@@ -154,14 +171,20 @@ export class NetClient {
   /** Resolves once connected (and hello sent), rejects after a timeout. */
   connect(timeoutMs = 4000): Promise<void> {
     if (this.target.kind === 'server' && !this.target.url)
-      return Promise.reject(new Error('No online server in this version — use Direct connection to play with friends'));
+      return Promise.reject(
+        new Error('No online server in this version — use Direct connection to play with friends'),
+      );
     this.wantOpen = true;
     if (this.status === 'online') return Promise.resolve();
     if (!this.transport) this.open();
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => {
         off();
-        reject(new Error(this.target.kind === 'server' ? 'Could not reach the game server' : 'Could not reach the host'));
+        reject(
+          new Error(
+            this.target.kind === 'server' ? 'Could not reach the game server' : 'Could not reach the host',
+          ),
+        );
       }, timeoutMs);
       const off = this.bus.on('status', (s) => {
         if (s === 'online') {
