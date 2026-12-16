@@ -1,0 +1,138 @@
+/* Trick-shot combo: a slim glass pill at the right edge, out of the way of the ball. */
+.trick-meter {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  top: 40%;
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+  font-family: var(--font);
+  color: #fff;
+}
+.trick-meter.live {
+  display: flex;
+  animation: trickIn 0.25s ease-out;
+}
+.trick-pill,
+.trick-note {
+  background: rgba(30, 22, 66, 0.55);
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.trick-pill {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 13px;
+  font-weight: 700;
+}
+.trick-name {
+  opacity: 0.85;
+}
+.trick-pill b {
+  font-family: 'Lilita One', var(--font);
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.3px;
+}
+.trick-pill small {
+  font-size: 11px;
+  opacity: 0.65;
+}
+.trick-coins {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 3px;
+  color: var(--sun);
+}
+.trick-dots {
+  display: flex;
+  gap: 4px;
+  padding-right: 8px;
+}
+.trick-dots i {
+  --dot: #fff;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 0 1px rgba(30, 22, 66, 0.45);
+}
+.trick-dots .bank {
+  --dot: #8fd8ff;
+}
+.trick-dots .bumper {
+  --dot: #ff9cc6;
+}
+.trick-dots .air,
+.trick-dots .long {
+  --dot: #a8ec8c;
+}
+.trick-dots .turbo,
+.trick-dots .clutch {
+  --dot: #ffbd70;
+}
+.trick-dots .warp,
+.trick-dots .rattle {
+  --dot: #c4a8ff;
+}
+.trick-dots .ace {
+  --dot: var(--sun);
+}
+.trick-note {
+  display: none;
+  padding: 2px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.trick-meter.cashed .trick-note:not(:empty) {
+  display: block;
+}
+.trick-meter.cashed .trick-pill {
+  animation: trickPop 0.3s ease-out;
+}
+.trick-meter.cashed .trick-name {
+  opacity: 1;
+}
+.trick-meter.tier-2 .trick-pill,
+.trick-meter.tier-3 .trick-pill {
+  border-color: var(--sun);
+}
+.trick-meter.tier-2 .trick-name,
+.trick-meter.tier-3 .trick-name {
+  color: var(--sun);
+}
+.trick-meter.dropped {
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+@keyframes trickIn {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+@keyframes trickPop {
+  40% {
+    transform: scale(1.08);
+  }
+}
+@media (max-width: 600px) {
+  .trick-meter {
+    top: 32%;
+    right: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick-meter,
+  .trick-meter * {
+    animation: none !important;
+  }
+}

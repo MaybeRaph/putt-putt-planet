@@ -3,6 +3,7 @@ import { COSMETICS, COSMETIC_BY_ID } from './cosmetics';
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID } from './achievements';
 import { defaultCases, starsTotal, type Profile } from './profile';
 import { caseOfItem } from './cases';
+import { trickCoins } from './tricks';
 import type { Course, CollectibleKind } from './schema';
 import type { GameMode, HoleResult, Match } from './match/Match';
 import { hashString } from './rng';
@@ -169,8 +170,14 @@ export function applyRun(
     aces = 0,
     underParHoles = 0,
     bank = 0,
-    penalties = 0;
+    penalties = 0,
+    tricks = 0,
+    trickPay = 0;
   for (const h of run.holes) {
+    if (h.trick) {
+      tricks++;
+      trickPay += trickCoins(h.trick);
+    }
     if (!h.pickedUp && h.strokes < h.par) {
       underParStrokes += h.par - h.strokes;
       underParHoles++;
@@ -188,6 +195,7 @@ export function applyRun(
   coins('Holes finished', run.holes.length * COINS.holeFinished);
   coins('Under-par holes', underParHoles * COINS.underPar);
   coins('Holes-in-one', aces * COINS.holeInOne);
+  coins(`${tricks} trick shot${tricks === 1 ? '' : 's'}`, trickPay);
 
   // --- collectibles (shared: everyone present gets them)
   const counts = { coin: 0, gem: 0, golden: 0, crate: 0, case: 0 };

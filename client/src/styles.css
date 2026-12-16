@@ -3515,7 +3515,7 @@ input[type='checkbox'] {
 }
 
 /* Hole-in-one replay */
-.hud.in-replay > *:not(.labels) {
+.hud.in-replay > *:not(.labels):not(.trick-meter) {
   opacity: 0;
   pointer-events: none !important;
   transition: opacity 0.3s;

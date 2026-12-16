@@ -121,6 +121,7 @@ export const MatchEventSchema = z.discriminatedUnion('type', [
     strokes: z.number().int(),
     par: z.number().int(),
     shots: z.number().int().optional(),
+    trick: z.number().optional(),
   }),
   e('collected', { item: z.string(), kind: Kind, by: z.string() }),
   e('rescueOffered', { entrant: z.string() }),
@@ -142,6 +143,7 @@ const MatchStatsSchema = z.object({
   pars: z.number(),
   longest: z.number(),
   rescues: z.number(),
+  trick: z.number().optional(),
 });
 
 export const ScoreStateSchema = z.object({

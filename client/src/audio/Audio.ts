@@ -203,6 +203,21 @@ export class AudioEngine {
     this.tone(140, 0.25, 'sine', 0.5, { delay: 0.22, slide: 0.7 });
   }
 
+  /** One more trick in the combo: a pluck that climbs the scale with every link (step 0, 1, 2...). */
+  trick(step: number): void {
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const f = 523 * Math.pow(2, scale[Math.min(step, scale.length - 1)] / 12);
+    this.tone(f, 0.16, 'triangle', 0.24);
+    this.tone(f * 2, 0.1, 'sine', 0.1, { delay: 0.03 });
+  }
+
+  /** A trick combo dropping in the cup: a rising run, longer and brighter for bigger tiers. */
+  trickCash(tier: number): void {
+    const run = [1, 1.26, 1.5, 2, 2.52, 3, 4].slice(0, 3 + tier);
+    run.forEach((n, i) => this.tone(660 * n, 0.22, 'square', 0.07, { delay: i * 0.065 }));
+    if (tier >= 2) this.noise(0.5, 0.2, 'highpass', 4000, { delay: run.length * 0.065 });
+  }
+
   pickup(kind: 'coin' | 'gem' | 'golden' | 'crate'): void {
     const now = performance.now();
     this.pickupStreak = now - this.lastPickup < 1500 ? this.pickupStreak + 1 : 0;

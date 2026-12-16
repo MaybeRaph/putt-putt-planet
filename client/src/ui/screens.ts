@@ -3007,6 +3007,12 @@ export class Screens {
     const unlocks = h('div', { class: 'res-unlocks' });
     const row = (label: string, ...value: (Node | string | null)[]) =>
       h('div', { class: 'hr-row' }, h('span', {}, label), h('div', {}, ...value));
+    /** A row with too much in it to share a line. */
+    const wideRow = (label: string, ...value: (Node | string | null)[]) => {
+      const el = row(label, ...value);
+      el.classList.add('wide');
+      return el;
+    };
     const strokes = score.entrants.map((e) => {
       const card = score.card[e] ?? [];
       const tot = card.reduce<number>((a, b) => a + (b ?? 0), 0);
@@ -3077,27 +3083,32 @@ export class Screens {
               { class: 'rs-rewards card2' },
               grant
                 ? [
-                    grant.dust !== undefined
-                      ? h(
-                          'div',
-                          { class: 'hr-dust' },
-                          icon('dust', 22),
-                          h('b', {}, `+${grant.dust}`),
-                          'stardust banked in the Clubhouse',
-                        )
-                      : null,
-                    grant.cases?.length
-                      ? h(
-                          'button',
-                          { class: 'btn hr-cases', onclick: () => this.cases(() => this.mainMenu()) },
-                          icon('case', 20),
-                          `${grant.cases
-                            .filter(isCaseId)
-                            .map((id) => CASES[id].name)
-                            .join(', ')} found! Open it in Cases`,
-                          icon('right', 18),
-                        )
-                      : null,
+                    // Stardust and any case found share a line.
+                    h(
+                      'div',
+                      { class: 'hr-top' },
+                      grant.dust !== undefined
+                        ? h(
+                            'div',
+                            { class: 'hr-dust' },
+                            icon('dust', 22),
+                            h('b', {}, `+${grant.dust}`),
+                            'stardust banked in the Clubhouse',
+                          )
+                        : null,
+                      grant.cases?.length
+                        ? h(
+                            'button',
+                            { class: 'btn hr-cases', onclick: () => this.cases(() => this.mainMenu()) },
+                            icon('case', 20),
+                            `${grant.cases
+                              .filter(isCaseId)
+                              .map((id) => CASES[id].name)
+                              .join(', ')} found! Open it in Cases`,
+                            icon('right', 18),
+                          )
+                        : null,
+                    ),
                     h(
                       'div',
                       { class: 'rs-level' },
@@ -3128,7 +3139,7 @@ export class Screens {
                 ? row('Prestige', h('b', {}, `${hs.prestige} (${laps} laps won)`))
                 : null,
               row('Stardust found', icon('dust', 16), h('b', {}, String(hs.dust))),
-              row(
+              wideRow(
                 'Shop coins',
                 icon('coin', 16),
                 h(
@@ -3138,7 +3149,7 @@ export class Screens {
                 ),
               ),
               bought.length
-                ? row(
+                ? wideRow(
                     'Shop',
                     ...bought.map((x) => {
                       const p = POWERUPS[x.item as PowerupId];
@@ -3150,7 +3161,7 @@ export class Screens {
                     }),
                   )
                 : null,
-              row(
+              wideRow(
                 'Trinkets',
                 ...(hs.trinkets.length
                   ? [
@@ -3204,12 +3215,28 @@ export class Screens {
         await wait(350);
       }
     }
-    for (const x of grant.xpItems)
-      lines.append(h('div', { class: 'line' }, h('span', {}, x.label), h('b', {}, `+${x.xp} XP`)));
-    for (const c of grant.coinItems)
-      lines.append(
-        h('div', { class: 'line coin' }, h('span', {}, c.label), h('b', {}, `+${c.coins}`, icon('coin', 16))),
-      );
+    // XP and coins sit side by side, so a long run's rewards still fit on one screen.
+    lines.append(
+      h(
+        'div',
+        { class: 'rs-col' },
+        ...grant.xpItems.map((x) =>
+          h('div', { class: 'line' }, h('span', {}, x.label), h('b', {}, `+${x.xp} XP`)),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'rs-col' },
+        ...grant.coinItems.map((c) =>
+          h(
+            'div',
+            { class: 'line coin' },
+            h('span', {}, c.label),
+            h('b', {}, `+${c.coins}`, icon('coin', 14)),
+          ),
+        ),
+      ),
+    );
     void tweenNumber(coinNum, 0, grant.coinsTotal, 900);
     // Fill XP bar through every level gained.
     let level = grant.startLevel;

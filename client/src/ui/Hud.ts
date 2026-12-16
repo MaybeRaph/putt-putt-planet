@@ -5,6 +5,7 @@ import type { SessionPlayer } from '../core/Session';
 import { powerColor, type Palette } from '../rendering/AimView';
 import { HopperHud } from './HopperHud';
 import { pingClass, pingLabel } from './ping';
+import { TrickMeter } from './trickMeter';
 
 const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 /** Hole tips are written for mouse/keyboard; reword them on touch screens. */
@@ -43,6 +44,7 @@ export class Hud {
   private readonly board: HTMLElement;
   private readonly counters: Record<'coin' | 'gem' | 'golden' | 'crate', HTMLElement>;
   private readonly msg: HTMLElement;
+  readonly tricks: TrickMeter;
   private readonly meter: HTMLElement;
   private readonly meterFill: HTMLElement;
   private readonly meterPct: HTMLElement;
@@ -80,6 +82,7 @@ export class Hud {
     this.pips = h('div', { class: 'pips' });
     this.board = h('div', { class: 'board' });
     this.msg = h('div', { class: 'big-msg' });
+    this.tricks = new TrickMeter();
     this.meterFill = h('div', { class: 'meter-fill' });
     this.meterPct = h('div', { class: 'meter-pct' });
     this.meter = h(
@@ -185,6 +188,7 @@ export class Hud {
       this.turnBanner,
       this.spectateBar,
       this.msg,
+      this.tricks.root,
       this.tip,
       this.meter,
       this.summary,

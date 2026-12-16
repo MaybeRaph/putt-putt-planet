@@ -18,6 +18,8 @@ import {
   type RewardId,
   type ScoreState,
   type Vec3,
+  Combo,
+  trickTier,
 } from '@ppp/shared';
 import type { Game } from './Game';
 import type { Session } from './Session';
@@ -35,6 +37,7 @@ import { Particles } from '../rendering/Particles';
 import { Controls, type HostAction } from '../input/Controls';
 import { Hud, touchify } from '../ui/Hud';
 import { ShotRecorder, ReplayPlayer } from '../rendering/Replay';
+import { TRICK_WORDS } from '../ui/trickMeter';
 import { PHOTO_FILTERS, composePhoto, photoBar, savePhoto, type PhotoOptions } from '../ui/PhotoMode';
 import { pingReadout } from '../ui/ping';
 import type { GreenSession } from '../net/GreenSession';
@@ -90,6 +93,8 @@ export class PlayScene {
   private replayEl: HTMLElement | null = null;
   private replayTimer = 0;
   private replayPending = false;
+  /** Each entrant's current putt, for trick shots. */
+  private combos = new Map<string, { combo: Combo; from: THREE.Vector3 | null; sunk: boolean }>();
   private myLastPhase = 'rest';
   /** v1.12 photo mode (null when off). */
   private photo: { el: HTMLElement; state: PhotoOptions & { hideBalls: boolean } } | null = null;
@@ -240,6 +245,8 @@ export class PlayScene {
   private loadHole(): void {
     const idx = this.session.holeIndex;
     if (idx < 0 || idx === this.loadedHole) return;
+    this.combos.clear();
+    this.hud.tricks.clear();
     this.endReplay();
     this.recorder.stop();
     this.loadedHole = idx;
@@ -594,10 +601,72 @@ export class PlayScene {
     return this.session.players().find((p) => p.id === entrantOrPlayer)?.name ?? 'Someone';
   }
 
+  /** Follow each ball's trick combo from the same events the match scores it from. */
+  private trackTricks(ev: MatchEvent): void {
+    if (this.practice || this.isRestStop() || !('entrant' in ev)) return;
+    const mine = ev.entrant === this.session.myEntrant();
+    if (ev.type === 'shot') {
+      const from = this.balls.get(ev.entrant)?.pos.clone() ?? null;
+      this.combos.set(ev.entrant, { combo: new Combo(), from, sunk: false });
+      if (mine) this.hud.tricks.clear();
+      return;
+    }
+    const shot = this.combos.get(ev.entrant);
+    if (!shot) return;
+    switch (ev.type) {
+      case 'wall':
+      case 'bumper':
+      case 'land':
+      case 'boost':
+      case 'teleport':
+      case 'lipout': {
+        const trick = shot.combo.add(ev);
+        if (trick && mine) this.hud.tricks.add(trick, shot.combo);
+        break;
+      }
+      case 'sunk':
+        shot.sunk = true;
+        break;
+      case 'water':
+      case 'oob':
+      case 'rest':
+      case 'stuck':
+        this.combos.delete(ev.entrant);
+        if (mine) this.hud.tricks.drop();
+        break;
+      case 'entrantDone': {
+        this.combos.delete(ev.entrant);
+        // Picked up, given as a gimme or nothing fancy: no payday.
+        if (!shot.sunk || ev.trick === 0) {
+          if (mine) this.hud.tricks.drop();
+          break;
+        }
+        const cup = this.session.course.holes[this.session.holeIndex].cup;
+        const limit = this.session.score().hopper?.strokeLimit ?? ev.par + RULES.strokeLimitOverPar;
+        const extra = shot.combo.finish(
+          shot.from ? Math.hypot(shot.from.x - cup[0], shot.from.z - cup[2]) : 0,
+          ev.strokes === 1 && ev.shots === 1,
+          ev.strokes >= limit,
+        );
+        const score = ev.trick ?? shot.combo.score;
+        if (score <= 0) break;
+        if (mine) this.hud.tricks.cash(extra, shot.combo, score, ev.trick !== undefined);
+        else if (trickTier(score) > 0)
+          this.hud.feed(
+            `${this.nameOf(ev.entrant)}: ${TRICK_WORDS[trickTier(score)]} trick shot, ${score} points`,
+          );
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
   private onMatchEvent(ev: MatchEvent): void {
     const mine = 'entrant' in ev && ev.entrant === this.session.myEntrant();
     const bv = 'entrant' in ev ? this.balls.get(ev.entrant) : undefined;
     const rm = this.game.settings.reducedMotion;
+    this.trackTricks(ev);
     switch (ev.type) {
       case 'holeStart':
         this.loadHole();
@@ -863,7 +932,11 @@ export class PlayScene {
     );
     const me = this.myBallView();
     const parked =
-      !!rest && !hs.choice && !!me && this.myLastPhase === 'rest' && atRestShop([me.pos.x, me.pos.y, me.pos.z]);
+      !!rest &&
+      !hs.choice &&
+      !!me &&
+      this.myLastPhase === 'rest' &&
+      atRestShop([me.pos.x, me.pos.y, me.pos.z]);
     if (parked === this.atStall) return;
     this.atStall = parked;
     // Opens once on arriving (closing it keeps it closed) and shuts when you putt away.

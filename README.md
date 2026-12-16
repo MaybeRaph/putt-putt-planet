@@ -49,6 +49,7 @@ All keys are remappable in **Settings**, which also has volume sliders, graphics
 
 **Lighting** (v1.8.2): every world is lit at golden hour: a low warm sun with long shadows, cool blue-violet shade, warm haze towards the horizon, backlit grass and leaves that glow when the sun is behind them, a pink band and rosy clouds on the far side of the sky, and a cinematic colour grade (warm highlights, cool shadows). Medium and up add volumetric light shafts through the trees (about 1 ms on Medium and 2 ms on High on an Apple M2). Space keeps its starlight. Frame times with it all, same machine: Low ~2 ms, Medium ~9 ms, High ~19 ms, Ultra ~40 ms.
 
+- **Trick shots:** hard bounces off walls, bumpers, jumps, boost pads and warps build a combo while your ball rolls, and mixing them multiplies it. It only counts if the ball drops (long bombs, holes-in-one and rattled-in putts add more), and pays up to 30 bonus coins with the run's rewards. The best one of the game earns the *Showboat* award.
 - **Par & strokes:** water and out-of-bounds cost +1 and reset you to your last spot; the stroke limit is par + 6.
 - **Stars per course:** finish it · team score at or under par · find every gem and the golden ball.
 - **Collectibles:** coins respawn every run; gems, golden balls and crates are remembered per profile. Pickups are shared: anything a teammate grabs counts for everyone.

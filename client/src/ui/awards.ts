@@ -47,6 +47,14 @@ export const AWARDS: AwardDef[] = [
     min: 1,
   },
   {
+    id: 'showboat',
+    icon: '🤸',
+    title: 'Showboat',
+    label: (v) => `${v}-point trick shot`,
+    value: (s) => s.trick ?? 0,
+    min: 1,
+  },
+  {
     id: 'bank',
     icon: '🎱',
     title: 'Bank Robber',

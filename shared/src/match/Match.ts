@@ -1,6 +1,7 @@
 import { DT, PHYSICS, RULES } from '../config';
 import type { CollectibleKind, Hole, Vec3 } from '../schema';
 import { progressAlong } from '../math';
+import { Combo } from '../tricks';
 import { Simulation, type BallState, type SimEvent } from '../sim/Simulation';
 import type { HopperState } from '../hopper/defs';
 
@@ -47,6 +48,8 @@ export interface HoleResult {
   pickedUp: boolean;
   /** Wall/bumper contacts on the stroke that sank the ball (for "Bank Shot"). */
   bankContacts: number;
+  /** Trick-shot points of the putt that dropped (absent from older hosts). */
+  trick?: number;
 }
 
 /** v1.12 per-entrant stats over the whole match, for the end-of-game awards. */
@@ -64,6 +67,8 @@ export interface MatchStats {
   /** Longest putt sunk, metres from where it was struck to the cup. */
   longest: number;
   rescues: number;
+  /** Best single trick shot holed this match, in points (absent from older hosts). */
+  trick?: number;
 }
 
 export const emptyStats = (): MatchStats => ({
@@ -78,6 +83,7 @@ export const emptyStats = (): MatchStats => ({
   pars: 0,
   longest: 0,
   rescues: 0,
+  trick: 0,
 });
 
 export interface CollectedItem {
@@ -94,7 +100,8 @@ export type MatchEvent =
   | { type: 'penalty'; entrant: string; reason: 'water' | 'oob' }
   | { type: 'strokeLimit'; entrant: string }
   /** `shots`: putts actually struck on the hole (a true hole-in-one is one shot, one stroke). */
-  | { type: 'entrantDone'; entrant: string; strokes: number; par: number; shots?: number }
+  /** `trick`: trick-shot points of the putt that dropped (0 for none; absent from older hosts). */
+  | { type: 'entrantDone'; entrant: string; strokes: number; par: number; shots?: number; trick?: number }
   | { type: 'collected'; item: string; kind: CollectibleKind; by: string }
   | { type: 'rescueOffered'; entrant: string }
   | { type: 'holeComplete'; hole: number }
@@ -148,6 +155,8 @@ export class Match {
   /** Putts struck this hole per entrant (penalties and gimmes not included). */
   protected shotsThisHole: Record<string, number> = {};
   private shotFrom: Record<string, Vec3> = {};
+  /** The trick combo of each entrant's current putt. */
+  private combos: Record<string, Combo> = {};
   readonly stats: Record<string, MatchStats> = {};
 
   constructor(cfg: MatchConfig) {
@@ -190,6 +199,7 @@ export class Match {
     this.done = {};
     this.rescue.clear();
     this.bankContacts = {};
+    this.combos = {};
     this.penalties = {};
     this.shotsThisHole = {};
     for (const e of this.entrants) {
@@ -245,6 +255,7 @@ export class Match {
     this.shotsBy[playerId] = (this.shotsBy[playerId] ?? 0) + 1;
     this.lastShooter[e] = playerId;
     this.bankContacts[e] = 0;
+    this.combos[e]?.reset();
     this.rescue.delete(e);
     return true;
   }
@@ -307,6 +318,7 @@ export class Match {
     for (const ev of this.sim.events.splice(0)) {
       const e = ev.ball;
       this.events.push({ ...ev, entrant: e });
+      (this.combos[e] ??= new Combo()).add(ev);
       switch (ev.type) {
         case 'wall':
         case 'bumper':
@@ -398,14 +410,24 @@ export class Match {
       this.events.push({ type: 'sunk', ball: e, entrant: e });
       this.events.push({ type: 'holed', ball: e, entrant: e });
     }
-    const strokes = pickedUp
-      ? this.strokeLimit()
-      : Math.max(1, this.holedStrokes(e, this.strokes[e]));
+    const strokes = pickedUp ? this.strokeLimit() : Math.max(1, this.holedStrokes(e, this.strokes[e]));
     this.strokes[e] = strokes;
     this.card[e][this.holeIndex] = strokes;
     const shots = this.shotsThisHole[e] ?? 0;
     // A real ace: one putt struck and it dropped (not a bank-shot refund down to 1, not a gimme).
     const ace = !pickedUp && !gimme && strokes === 1 && shots === 1;
+    let trick = 0;
+    const from = this.shotFrom[e];
+    if (!pickedUp && !gimme && from) {
+      const combo = (this.combos[e] ??= new Combo());
+      const cup = this.hole.cup;
+      combo.finish(
+        Math.hypot(from[0] - cup[0], from[2] - cup[2]),
+        ace,
+        this.strokes[e] >= this.strokeLimit(),
+      );
+      trick = combo.score;
+    }
     this.results[e][this.holeIndex] = {
       strokes,
       par: this.hole.par,
@@ -413,13 +435,14 @@ export class Match {
       penalties: this.penalties[e],
       pickedUp,
       bankContacts: pickedUp ? 0 : this.bankContacts[e],
+      trick,
     };
     const st = this.stats[e];
     if (st && !pickedUp) {
       if (ace) st.aces++;
       if (strokes < this.hole.par) st.birdies++;
       else if (strokes === this.hole.par) st.pars++;
-      const from = this.shotFrom[e];
+      st.trick = Math.max(st.trick ?? 0, trick);
       if (from && !gimme) {
         const cup = this.hole.cup;
         st.longest = Math.max(
@@ -428,7 +451,7 @@ export class Match {
         );
       }
     }
-    this.events.push({ type: 'entrantDone', entrant: e, strokes, par: this.hole.par, shots });
+    this.events.push({ type: 'entrantDone', entrant: e, strokes, par: this.hole.par, shots, trick });
   }
 
   protected checkHoleEnd(): void {

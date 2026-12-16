@@ -7,6 +7,7 @@ export * from './sim/predict';
 export * from './sim/obstacles';
 export * from './sim/pipes';
 export * from './match/Match';
+export * from './tricks';
 export * from './courses/index';
 export * from './cosmetics';
 export * from './profile';
