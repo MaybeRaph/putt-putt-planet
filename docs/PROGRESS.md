@@ -441,6 +441,11 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.19.2 — putters
+
+- All 19 putter skins use a blade, mallet or fang model exported by scripts/putters.py. Stepped necks connect the shafts to the heads. The locker uses studio reflections.
+- Follow-through stays at the strike point. Physics, ownership and multiplayer content version are unchanged.
+
 ## v1.19.1 — trick shots, compact results (released)
 
 - **Trick shots:** `shared/src/tricks.ts` (`Combo`) scores wall and bumper banks, jumps, boosts,
