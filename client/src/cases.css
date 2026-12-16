@@ -843,3 +843,82 @@ body.case-jackpot .overlay {
     transform: none !important;
   }
 }
+
+/* v1.19: the case in 3D (see ui/case3d.ts). */
+.case-intro.case-intro-3d {
+  height: 300px;
+  border-radius: 18px;
+  overflow: hidden;
+  /* A dark stage with a spotlight in the case's colour, so the model and its light stand out. */
+  background:
+    radial-gradient(
+      ellipse 55% 70% at 50% 58%,
+      color-mix(in srgb, var(--c1) 45%, #ffffff 10%),
+      transparent 70%
+    ),
+    radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--c1) 35%, #120b24), #120b24 75%);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
+}
+.case3d {
+  /* Pinned to the box: a canvas otherwise keeps the shape of its drawing buffer. */
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 600px) {
+  .case-intro.case-intro-3d {
+    height: 230px;
+  }
+}
+
+/* v1.19: the menus' case pictures, photos of the 3D case (see caseStill in ui/case3d.ts). */
+.case-pic {
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+}
+.case-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 4px rgba(42, 31, 92, 0.25));
+  pointer-events: none;
+  user-select: none;
+}
+.case-pic.big {
+  width: 230px;
+  height: 182px;
+  animation: caseFloat 3s ease-in-out infinite;
+}
+/* A case waiting to be opened glows in its rarity's colour. */
+.cs2-case.has .case-pic img,
+.case-card.has .case-pic img {
+  animation: casePicGlow 1.6s ease-in-out infinite;
+}
+@keyframes casePicGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 4px 4px rgba(42, 31, 92, 0.25)) drop-shadow(0 0 8px var(--rc));
+  }
+  50% {
+    filter: drop-shadow(0 4px 4px rgba(42, 31, 92, 0.25)) drop-shadow(0 0 2px var(--rc));
+  }
+}
+@media (max-width: 600px) {
+  .case-pic.big {
+    width: 180px;
+    height: 142px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-pic.big,
+  .cs2-case.has .case-pic img,
+  .case-card.has .case-pic img {
+    animation: none;
+  }
+}

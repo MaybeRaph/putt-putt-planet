@@ -7,6 +7,8 @@ import './styles.css';
 import './cases.css';
 import './hudWorld.css';
 import './shell.css';
+import './prestige.css';
+import './hopperCards.css';
 import { Game } from './core/Game';
 
 const game = new Game(document.getElementById('app')!);

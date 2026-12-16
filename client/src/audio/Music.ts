@@ -119,6 +119,252 @@ const BANDS: Record<Kit, Band> = {
   },
 };
 
+/**
+ * A written song (v1.19) in place of the made-up tune, for worlds that have one. Bars are in
+ * eighth notes; a melody note is [semitones above the song's middle C, eighths], `null` a rest.
+ * Chords are [bass MIDI note, pad voicing as semitones above middle C].
+ */
+interface Song {
+  bpm: number;
+  /** MIDI note of the song's middle C. */
+  root: number;
+  /** Sections in play order; each is a list of bars. */
+  form: string[];
+  sections: Record<string, { chords: [number, number[]][]; tune: [number | null, number][][] }>;
+}
+
+// Meadow chords: C, G, Am, F, Em, Dm (bass note, voicing).
+const C: [number, number[]] = [36, [0, 4, 7]];
+const G: [number, number[]] = [43, [-1, 2, 7]];
+const Am: [number, number[]] = [45, [0, 4, 9]];
+const F: [number, number[]] = [41, [0, 5, 9]];
+const Em: [number, number[]] = [40, [-1, 4, 7]];
+const Dm: [number, number[]] = [38, [2, 5, 9]];
+
+const SONGS: Partial<Record<Kit, Song>> = {
+  /** "First Tee": a sunny folk tune. Verse, verse again with a new ending, a lifted middle, verse. */
+  meadow: {
+    bpm: 100,
+    root: 72,
+    form: ['A', 'A2', 'B', 'A3'],
+    sections: {
+      A: {
+        chords: [C, G, Am, F, C, G, F, C],
+        tune: [
+          [
+            [4, 2],
+            [7, 2],
+            [12, 3],
+            [11, 1],
+          ],
+          [
+            [14, 2],
+            [11, 2],
+            [7, 4],
+          ],
+          [
+            [9, 2],
+            [12, 2],
+            [16, 3],
+            [14, 1],
+          ],
+          [
+            [12, 6],
+            [null, 2],
+          ],
+          [
+            [4, 2],
+            [7, 2],
+            [12, 2],
+            [16, 2],
+          ],
+          [
+            [14, 3],
+            [12, 1],
+            [11, 2],
+            [14, 2],
+          ],
+          [
+            [12, 2],
+            [9, 2],
+            [11, 2],
+            [7, 2],
+          ],
+          [
+            [12, 6],
+            [null, 2],
+          ],
+        ],
+      },
+      A2: {
+        chords: [C, G, Am, F, C, G, F, C],
+        tune: [
+          [
+            [4, 2],
+            [7, 2],
+            [12, 3],
+            [11, 1],
+          ],
+          [
+            [14, 2],
+            [11, 2],
+            [7, 4],
+          ],
+          [
+            [9, 2],
+            [12, 2],
+            [16, 3],
+            [14, 1],
+          ],
+          [
+            [12, 6],
+            [null, 2],
+          ],
+          [
+            [16, 2],
+            [19, 2],
+            [16, 2],
+            [12, 2],
+          ],
+          [
+            [14, 4],
+            [11, 2],
+            [14, 2],
+          ],
+          [
+            [17, 2],
+            [16, 2],
+            [14, 2],
+            [11, 2],
+          ],
+          [[12, 8]],
+        ],
+      },
+      B: {
+        chords: [F, G, Em, Am, F, G, Dm, G],
+        tune: [
+          [
+            [17, 4],
+            [16, 2],
+            [14, 2],
+          ],
+          [
+            [14, 4],
+            [11, 4],
+          ],
+          [
+            [16, 4],
+            [14, 2],
+            [11, 2],
+          ],
+          [
+            [12, 6],
+            [null, 2],
+          ],
+          [
+            [9, 2],
+            [12, 2],
+            [17, 4],
+          ],
+          [
+            [19, 4],
+            [17, 2],
+            [14, 2],
+          ],
+          [
+            [17, 2],
+            [14, 2],
+            [12, 2],
+            [9, 2],
+          ],
+          [
+            [11, 4],
+            [14, 2],
+            [7, 2],
+          ],
+        ],
+      },
+      A3: {
+        chords: [C, G, Am, F, C, G, F, C],
+        tune: [
+          [
+            [4, 2],
+            [7, 2],
+            [12, 3],
+            [11, 1],
+          ],
+          [
+            [14, 2],
+            [11, 2],
+            [7, 4],
+          ],
+          [
+            [9, 2],
+            [12, 2],
+            [16, 3],
+            [14, 1],
+          ],
+          [
+            [12, 6],
+            [null, 2],
+          ],
+          [
+            [4, 2],
+            [7, 2],
+            [12, 2],
+            [16, 2],
+          ],
+          [
+            [14, 3],
+            [12, 1],
+            [11, 2],
+            [14, 2],
+          ],
+          [
+            [12, 2],
+            [9, 2],
+            [11, 2],
+            [7, 2],
+          ],
+          [[12, 8]],
+        ],
+      },
+    },
+  },
+};
+
+/** A song laid out bar by bar: chord, and the tune's notes by 16th step. */
+interface SongBar {
+  bass: number;
+  voicing: number[];
+  next: number;
+  notes: Map<number, [number, number]>;
+  /** Last bar of its section (the drums play a fill). */
+  end: boolean;
+}
+
+function layOut(song: Song): SongBar[] {
+  const bars: SongBar[] = [];
+  for (const name of song.form) {
+    const sec = song.sections[name];
+    sec.chords.forEach(([bass, voicing], i) => {
+      const notes = new Map<number, [number, number]>();
+      let at = 0;
+      for (const [p, len] of sec.tune[i]) {
+        if (p !== null) notes.set(at * 2, [p, len * 2]);
+        at += len;
+      }
+      bars.push({ bass, voicing, next: bass, notes, end: i === sec.chords.length - 1 });
+    });
+  }
+  bars.forEach((b, i) => (b.next = bars[(i + 1) % bars.length].bass));
+  return bars;
+}
+
+const SONG_BARS: Partial<Record<Kit, SongBar[]>> = Object.fromEntries(
+  Object.entries(SONGS).map(([k, s]) => [k, layOut(s)]),
+);
+
 /** Wind (or the hum of space) behind the music: low-pass cut-off and loudness. */
 const AIR: Record<Kit, [number, number]> = {
   meadow: [450, 0.05],
@@ -223,7 +469,7 @@ export class Music {
 
   private schedule(): void {
     if (!this.theme) return;
-    const spb = 60 / this.theme.music.bpm / 4; // 16th note
+    const spb = 60 / (SONGS[this.theme.decorKit]?.bpm ?? this.theme.music.bpm) / 4; // 16th note
     // (A hidden tab's timer sleeps: carry on from now instead of playing everything missed.)
     if (this.nextTime < this.ctx.currentTime - 0.5) this.nextTime = this.ctx.currentTime + 0.05;
     while (this.nextTime < this.ctx.currentTime + 0.12) {
@@ -309,7 +555,9 @@ export class Music {
   }
 
   private playStep(step: number, t: number, spb: number): void {
-    const band = BANDS[this.theme!.decorKit];
+    const kit = this.theme!.decorKit;
+    if (SONGS[kit]) return this.playSong(SONGS[kit], SONG_BARS[kit]!, step, t, spb);
+    const band = BANDS[kit];
     const bar = Math.floor(step / 16);
     const s = step % 16;
     const chord = band.chords[bar % band.chords.length];
@@ -379,6 +627,69 @@ export class Music {
       band.leadGain * (strong ? 1 : 0.8),
       this.layerGains[3],
     );
+  }
+
+  /** One 16th step of a written song: pad, bass, picked guitar, drums and the tune. */
+  private playSong(song: Song, bars: SongBar[], step: number, t: number, spb: number): void {
+    const band = BANDS[this.theme!.decorKit];
+    const n = Math.floor(step / 16);
+    const bar = bars[n % bars.length];
+    const pass = Math.floor(n / bars.length);
+    const s = step % 16;
+    const night = this.theme!.mood === 'night';
+    const c = song.root - 12;
+    if (s === 0)
+      for (const v of bar.voicing) this.inst.play(band.pad, c + v, t, spb * 16, 0.03, this.layerGains[0]);
+
+    // Bass: root on one, fifth on three, and a step walking into the next chord.
+    const bass = (m: number, len: number, gain: number): void => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g).connect(this.layerGains[0]);
+      o.start(t);
+      o.stop(t + len + 0.05);
+    };
+    if (s === 0) bass(bar.bass, spb * 7, 0.18);
+    if (s === 8) bass(bar.bass + 7, spb * 5, 0.12);
+    if (s === 14 && bar.next !== bar.bass) bass(bar.next + (bar.next > bar.bass ? -2 : 2), spb * 2, 0.09);
+
+    // Guitar, finger-picked: thumb on the low notes, fingers on the chord above.
+    const [lo, mid, hi] = bar.voicing.map((v) => c + v);
+    const pick: Record<number, number> = {
+      0: lo - 12,
+      2: hi,
+      4: mid,
+      6: mid + 12,
+      8: lo - 5,
+      10: hi,
+      11: mid,
+      12: lo - 12,
+      14: hi,
+    };
+    if (pick[s] !== undefined) {
+      const soft = (s % 4 === 0 ? 0.85 : 0.6) * (0.9 + this.rand() * 0.18) * (night ? 0.75 : 1);
+      this.inst.play(band.arp, pick[s], t, spb * 2, band.arpGain * soft, this.layerGains[1]);
+    }
+
+    // Shaker on the eighths, kick on one and three, rim on two and four, a fill at each section's end.
+    const fill = bar.end;
+    if (s % 2 === 0) this.drum('shaker', t);
+    if (s === 0 || s === 8 || (fill && (s === 12 || s === 14))) this.drum('kick', t);
+    if (s === 4 || s === 12 || (fill && (s === 13 || s === 15))) this.drum('rim', t);
+
+    // The tune: flute the first time round, then the flute with a mallet an octave above.
+    const note = bar.notes.get(s);
+    if (!note) return;
+    const [p, len] = note;
+    const dur = spb * len * 0.96;
+    const strong = s % 8 === 0;
+    this.inst.play(band.lead, song.root + p, t, dur, band.leadGain * (strong ? 1 : 0.82), this.layerGains[3]);
+    if (pass % 2 === 1) this.inst.play('mallet', song.root + p + 12, t, dur, 0.035, this.layerGains[3]);
   }
 
   // ------------------------------------------------------------------------------------------

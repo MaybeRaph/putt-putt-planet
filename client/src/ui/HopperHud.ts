@@ -3,6 +3,7 @@ import {
   OMENS,
   POWERUPS,
   POWERUP_IDS,
+  PRESTIGE,
   REWARDS,
   SKELETON,
   TRINKETS,
@@ -17,6 +18,7 @@ import {
 } from '@ppp/shared';
 import { h, clear, pulse } from './dom';
 import { icon } from './icons';
+import { holeShot } from '../rendering/holeShot';
 import type { SessionPlayer } from '../core/Session';
 
 export const WORLD_LABEL: Record<string, string> = {
@@ -82,7 +84,12 @@ export function optionCard(o: ChoiceOption, hs?: HopperState): (HTMLElement | nu
           h(
             'div',
             { class: 'oc-desc' },
-            `Another ${SKELETON.length} stages, far harder: tough holes from the start, faster and extra hazards, smaller cups, an omen on every hole and costlier bogeys. More cases, coins and rare trinkets.`,
+            `Another ${SKELETON.length} stages, far harder than the last lap. Bonus +${PRESTIGE.bonusDust * next} stardust and +${PRESTIGE.bonusCoins * next} coins now, and everything pays ${Math.round(PRESTIGE.dustPerLoop * next * 100)}% more stardust. More cases and rare trinkets.`,
+          ),
+          h(
+            'div',
+            { class: 'oc-omen bad' },
+            `🔥 The planets take ${PRESTIGE.sacrifice(next)} random trinkets and 1 max heart`,
           ),
           h('div', { class: 'oc-omen bad' }, '☠️ Lose and the run ends (your stardust is still banked)'),
         ]
@@ -97,15 +104,18 @@ export function optionCard(o: ChoiceOption, hs?: HopperState): (HTMLElement | nu
     const t = TRINKETS[o.trinket];
     const lv = o.level ?? 1;
     return [
-      lv > 1 ? h('div', { class: 'oc-levelup' }, `⬆️ Level up → Lv${lv}`) : null,
-      h('div', { class: 'oc-icon' }, t.icon),
+      h(
+        'div',
+        { class: 'tc-ribbon' },
+        t.curse ? 'Cursed' : lv > 1 ? `Level up · Lv${lv}` : t.rare ? 'Rare' : 'Trinket',
+      ),
+      h('div', { class: 'tc-medal' }, h('span', { class: 'oc-icon' }, t.icon)),
       h(
         'div',
         { class: 'oc-name' },
         t.name,
-        lv > 1 ? ` Lv${lv}` : null,
-        t.curse ? h('small', { class: 'curse-tag' }, ' CURSED') : null,
-        t.rare && lv === 1 ? h('small', { class: 'rare-tag' }, ' RARE') : null,
+        // (Kept for the cursed card's look and for screen readers; the ribbon says it too.)
+        t.curse ? h('small', { class: 'curse-tag sr' }, ' CURSED') : null,
       ),
       h('div', { class: 'oc-desc' }, t.levels[lv - 1]),
       t.curse
@@ -120,20 +130,61 @@ export function optionCard(o: ChoiceOption, hs?: HopperState): (HTMLElement | nu
   }
   const rw = o.reward ? REWARDS[o.reward] : null;
   const om = o.omen ? OMENS[o.omen] : null;
+  const world = o.spec?.world ?? 'meadow';
+  const sky = WORLD_SKY[world] ?? WORLD_SKY.meadow;
   return [
-    h('div', { class: 'oc-icon' }, rw?.icon ?? '⛳'),
-    h('div', { class: 'oc-name' }, rw?.name ?? 'Plain route'),
-    h('div', { class: 'oc-desc' }, rw?.desc ?? ''),
+    // A postcard of the hole behind this door: its world's sky, its planet, and a map of it.
     h(
       'div',
-      { class: `oc-omen ${om ? 'bad' : 'clear'}` },
-      om ? `${om.icon} ${om.name}: ${om.desc}` : '☀️ Clear skies',
+      {
+        class: 'rc-scene',
+        style: `--sky1:${sky[0]};--sky2:${sky[1]};--orb1:${sky[2]};--orb2:${sky[3]}`,
+      },
+      h('span', { class: 'rc-planet' }),
+      o.spec && hs ? holeShot(hs.seed, hs.stage + 1, o.spec) : null,
+      h('span', { class: 'rc-world' }, WORLD_LABEL[world] ?? world),
+      o.par ? h('span', { class: 'rc-par' }, `Par ${o.par}`) : null,
+      om ? h('span', { class: 'rc-stamp', title: `${om.name}: ${om.desc}` }, om.icon) : null,
     ),
-    o.name ? h('div', { class: 'oc-hole' }, `${o.name} · Par ${o.par}`) : null,
+    h(
+      'div',
+      { class: 'rc-body' },
+      o.name ? h('div', { class: 'rc-name' }, o.name) : null,
+      h(
+        'div',
+        { class: 'rc-prize' },
+        h('span', { class: 'rc-prize-icon' }, rw?.icon ?? '⛳'),
+        h('span', {}, h('b', {}, rw?.name ?? 'Plain route'), h('small', {}, rw?.desc ?? '')),
+      ),
+      h(
+        'div',
+        { class: `oc-omen ${om ? 'bad' : 'clear'}` },
+        om ? `${om.icon} ${om.name}: ${om.desc}` : '☀️ Clear skies',
+      ),
+    ),
   ];
 }
 
+/** Each world's postcard sky (top, bottom) and planet colours (light, dark). */
+const WORLD_SKY: Record<string, [string, string, string, string]> = {
+  meadow: ['#4aa8ff', '#d9f1ff', '#8fe07a', '#3d9a3a'],
+  candy: ['#ff8fd0', '#ffe6f4', '#ffd0ea', '#ff5fa2'],
+  frozen: ['#6fb2ff', '#e3f1fb', '#ffffff', '#7fb6e6'],
+  clockwork: ['#d98c5f', '#fbe0c3', '#f2c27a', '#b5651d'],
+  space: ['#05051a', '#3a2a7e', '#b39bff', '#4b2bb0'],
+  sakura: ['#6f8fe0', '#ffe3ea', '#ffc2d6', '#e57aa0'],
+  lagoon: ['#2f8fe8', '#dff6ff', '#7fe3d8', '#1f9a8a'],
+  temple: ['#4f8fe0', '#ffeed8', '#ffe3a3', '#c9963c'],
+};
+
 /** "Combo with 🧲!" hints on a trinket card that would complete a pair the team half has. */
+/** The trinket card's look: cursed, rare, a level-up, or plain. */
+function trinketLook(o: ChoiceOption): string {
+  if (!o.trinket) return '';
+  const t = TRINKETS[o.trinket];
+  return t.curse ? 'tc tc-curse' : (o.level ?? 1) > 1 ? 'tc tc-up' : t.rare ? 'tc tc-rare' : 'tc';
+}
+
 function comboHints(t: TrinketId, hs?: HopperState): HTMLElement[] {
   if (!hs) return [];
   return Object.values(COMBOS)
@@ -412,7 +463,7 @@ export class HopperHud {
       return h(
         'button',
         {
-          class: `hop-card k-${c.kind} ${mine === i ? 'picked' : ''} ${o.omen ? 'omened' : ''}`,
+          class: `hop-card k-${c.kind} ${mine === i ? 'picked' : ''} ${o.omen ? 'omened' : ''} ${trinketLook(o)}`,
           onclick: () => this.cb.vote(i),
         },
         ...optionCard(o, hs),

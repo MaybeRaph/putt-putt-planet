@@ -17,7 +17,13 @@ export function turnUpHeat(hole: HoleInput, r: () => number, loop: number, world
   if (spots.length < count) spots.push(...hazardSpots(hole, obstacles, r, 0.65, spots));
   spots.length = Math.min(count, spots.length);
   const look =
-    world === 'candy' ? 'jawbreaker' : world === 'frozen' ? 'snowball' : world === 'meadow' ? 'boulder' : 'steel';
+    world === 'candy'
+      ? 'jawbreaker'
+      : world === 'frozen'
+        ? 'snowball'
+        : world === 'meadow'
+          ? 'boulder'
+          : 'steel';
   spots.forEach((s, i) => {
     const [x, y, z] = s.p;
     const nx = -Math.sin(s.ang),
@@ -85,14 +91,24 @@ interface Spot {
  * Flat, railed stretches of the hole's line with room for a hazard, in a random order. `room`
  * scales how clear of the tee, the cup and other things they must be; `taken` are spots used.
  */
-function hazardSpots(hole: HoleInput, obstacles: Obstacle[], r: () => number, room: number, taken: Spot[]): Spot[] {
+function hazardSpots(
+  hole: HoleInput,
+  obstacles: Obstacle[],
+  r: () => number,
+  room: number,
+  taken: Spot[],
+): Spot[] {
   const solids = (hole.solids ?? []) as Solid[];
   const path = (hole.path ?? []) as Vec3[];
   const tee = hole.tee as Vec3,
     cup = hole.cup as Vec3;
   const far = (p: Vec3, q: Vec3, d: number) => Math.hypot(p[0] - q[0], p[2] - q[2]) > d;
   const busy: Vec3[] = obstacles.flatMap((o) =>
-    o.type === 'teleporter' ? [o.a, o.b] : o.type === 'mover' || o.type === 'roller' ? [o.from, o.to] : [o.pos],
+    o.type === 'teleporter'
+      ? [o.a, o.b]
+      : o.type === 'mover' || o.type === 'roller'
+        ? [o.from, o.to]
+        : [o.pos],
   );
   const zones = (hole.zones ?? []) as Zone[];
   const inZone = (p: Vec3) =>
@@ -101,7 +117,9 @@ function hazardSpots(hole: HoleInput, obstacles: Obstacle[], r: () => number, ro
         dz = p[2] - z.center[2];
       const c = Math.cos(z.rotY ?? 0),
         s = Math.sin(z.rotY ?? 0);
-      return Math.abs(dx * c - dz * s) < z.size[0] / 2 + 0.6 && Math.abs(dx * s + dz * c) < z.size[2] / 2 + 0.6;
+      return (
+        Math.abs(dx * c - dz * s) < z.size[0] / 2 + 0.6 && Math.abs(dx * s + dz * c) < z.size[2] / 2 + 0.6
+      );
     });
 
   const found: Spot[] = [];
@@ -114,7 +132,12 @@ function hazardSpots(hole: HoleInput, obstacles: Obstacle[], r: () => number, ro
       dz = (b[2] - a[2]) / len;
     for (let s = 0; s < len; s += 0.6) {
       const p: Vec3 = [a[0] + dx * s, a[1], a[2] + dz * s];
-      if (!far(p, tee, 3.4 * room) || !far(p, cup, 2.4 * room) || inZone(p) || busy.some((q) => !far(p, q, 1.9 * room)))
+      if (
+        !far(p, tee, 3.4 * room) ||
+        !far(p, cup, 2.4 * room) ||
+        inZone(p) ||
+        busy.some((q) => !far(p, q, 1.9 * room))
+      )
         continue;
       const left = toRail(solids, p, -dz, dx),
         right = toRail(solids, p, dz, -dx);
@@ -122,8 +145,10 @@ function hazardSpots(hole: HoleInput, obstacles: Obstacle[], r: () => number, ro
       if (!(width >= 1.6 && width <= 6.6)) continue;
       // Level floor right across, and a little way before and after.
       let level = true;
-      for (let k = -right + 0.3; level && k <= left - 0.3; k += 0.3) level = onFloor(solids, p[0] - dz * k, p[2] + dx * k, p[1]);
-      for (const k of [-1, -0.5, 0.5, 1]) level &&= onFloor(solids, p[0] + dx * k * room, p[2] + dz * k * room, p[1]);
+      for (let k = -right + 0.3; level && k <= left - 0.3; k += 0.3)
+        level = onFloor(solids, p[0] - dz * k, p[2] + dx * k, p[1]);
+      for (const k of [-1, -0.5, 0.5, 1])
+        level &&= onFloor(solids, p[0] + dx * k * room, p[2] + dz * k * room, p[1]);
       if (level) found.push({ p, ang: Math.atan2(dz, dx), width, left, right });
     }
   }
@@ -147,7 +172,8 @@ function toRail(solids: Solid[], p: Vec3, nx: number, nz: number): number {
       oz = s.center[2] - p[2];
     if (s.shape !== 'box') {
       const t = ox * nx + oz * nz;
-      if (t > 0 && Math.abs(ox * nz - oz * nx) < s.size[0] / 2 + 0.5) best = Math.min(best, t - s.size[0] / 2);
+      if (t > 0 && Math.abs(ox * nz - oz * nx) < s.size[0] / 2 + 0.5)
+        best = Math.min(best, t - s.size[0] / 2);
       continue;
     }
     // The rail's centreline runs along the box's own x axis.
@@ -175,7 +201,10 @@ function onFloor(solids: Solid[], x: number, z: number, y: number): boolean {
         const q = [left[i], left[i + 1], right[i + 1], right[i]];
         let inside = false;
         for (let k = 0, j = 3; k < 4; j = k++)
-          if (q[k][2] > z !== q[j][2] > z && x < ((q[j][0] - q[k][0]) * (z - q[k][2])) / (q[j][2] - q[k][2]) + q[k][0])
+          if (
+            q[k][2] > z !== q[j][2] > z &&
+            x < ((q[j][0] - q[k][0]) * (z - q[k][2])) / (q[j][2] - q[k][2]) + q[k][0]
+          )
             inside = !inside;
         if (inside && q.every((c) => Math.abs(c[1] - y) < 0.08)) return true;
       }

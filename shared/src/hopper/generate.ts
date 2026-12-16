@@ -98,7 +98,7 @@ const BOSS_NAMES: Record<string, string> = {
   clockwork: 'The Grand Escapement',
   space: 'Event Horizon',
   sakura: 'The Thousand Gates',
-  lagoon: 'The Kraken\'s Teacup',
+  lagoon: "The Kraken's Teacup",
   temple: 'The Cloud Throne',
 };
 
@@ -132,7 +132,11 @@ export function stageHole(
   force?: string,
 ): Hole {
   const piece =
-    spec.kind === 'rest' || force === 'none' ? null : isSetPiece(force) ? force : setPieceFor(seed, index, spec);
+    spec.kind === 'rest' || force === 'none'
+      ? null
+      : isSetPiece(force)
+        ? force
+        : setPieceFor(seed, index, spec);
   const input =
     spec.kind === 'rest'
       ? restHole(seed, index, spec)
@@ -316,7 +320,11 @@ export function offLineSpot(
   const tee = input.tee as Vec3;
   const cup = input.cup as Vec3;
   const floors = solids.filter(
-    (s) => s.role === 'floor' && s.shape === 'box' && Math.abs(s.rot?.[0] ?? 0) < 0.01 && Math.abs(s.rot?.[2] ?? 0) < 0.01,
+    (s) =>
+      s.role === 'floor' &&
+      s.shape === 'box' &&
+      Math.abs(s.rot?.[0] ?? 0) < 0.01 &&
+      Math.abs(s.rot?.[2] ?? 0) < 0.01,
   );
   const blocks = solids.filter((s) => s.role !== 'floor');
   const zones = (input.zones ?? []) as Zone[];
@@ -353,7 +361,11 @@ export function offLineSpot(
     const [a, b] = [path[i], path[i + 1]];
     const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.5));
     for (let k = 0; k <= n; k++)
-      route.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n]);
+      route.push([
+        a[0] + ((b[0] - a[0]) * k) / n,
+        a[1] + ((b[1] - a[1]) * k) / n,
+        a[2] + ((b[2] - a[2]) * k) / n,
+      ]);
   }
   const onRoute = floors.filter((f) => {
     const top = f.center[1] + f.size[1] / 2;
@@ -423,12 +435,17 @@ export function offLineSpot(
           if (Math.hypot(x - tee[0], z - tee[2]) < 3 || Math.hypot(x - cup[0], z - cup[2]) < 2.5) continue;
           if (cols.some((c) => Math.hypot(c.pos[0] - x, c.pos[2] - z) < 1.2)) continue;
           if (moving.some((p) => Math.hypot(p[0] - x, p[2] - z) < 1.5)) continue;
-          if (zones.some((zn) => inside({ center: zn.center, size: zn.size, rot: [0, zn.rotY ?? 0, 0] }, x, z, 0.4)))
+          if (
+            zones.some((zn) =>
+              inside({ center: zn.center, size: zn.size, rot: [0, zn.rotY ?? 0, 0] }, x, z, 0.4),
+            )
+          )
             continue;
           // Clear of rails and blocks at ball height.
           if (blocked(x, z, top, 0.4)) continue;
           // Not under another floor (an overpass hides it).
-          if (floors.some((o) => o !== f && o.center[1] + o.size[1] / 2 > top + 0.05 && inside(o, x, z, 0))) continue;
+          if (floors.some((o) => o !== f && o.center[1] + o.size[1] / 2 > top + 0.05 && inside(o, x, z, 0)))
+            continue;
           const d = offLine(x, z);
           if (d < minD || d > maxD) continue;
           if (!reachable(x, z, top)) continue;
@@ -904,7 +921,8 @@ function planFork(
   const wider = range(r, 0.5, 1.6);
   const hs = lanes.map((k) => base + (SAFE_LANES.includes(k) ? wider : 0)) as [number, number];
   const sweep = Math.min(7, Math.max(4.5, 1.25 * Math.max(...hs)));
-  const straight = range(r, 8.5, 10.5 + depth / 5) + (lanes.includes('jump') || lanes.includes('hill') ? 1.5 : 0);
+  const straight =
+    range(r, 8.5, 10.5 + depth / 5) + (lanes.includes('jump') || lanes.includes('hill') ? 1.5 : 0);
   const m = Math.round(straight + 2 * sweep);
   return { m, sweep, hs, rin: first ? 2.6 : 3.2, rout: last ? 3.6 : 3.2, lanes };
 }
@@ -1067,7 +1085,10 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       if (fork) len = Math.ceil(fork.rin + fork.m + fork.rout);
       else if (spiral) len = Math.ceil(spiral.lead + 3.5 + W / 2 + (last ? 2.5 : 0) + range(r, 0, 1.5));
       else if (special && special !== 'fork' && special !== 'spiral')
-        len = Math.max(len, Math.ceil(SPECIAL_LEN[special] + (last && special !== 'island' ? 2 : 0) + range(r, 0, 1.5)));
+        len = Math.max(
+          len,
+          Math.ceil(SPECIAL_LEN[special] + (last && special !== 'island' ? 2 : 0) + range(r, 0, 1.5)),
+        );
       const up = arch === 'summit' ? 0.8 : 0.55;
       const sgn = i === 0 ? -1 : r() < up ? 1 : -1;
       const dy =
@@ -1085,11 +1106,11 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
                   ? -range(r, 0.7, 1.1)
                   : special === 'funnel'
                     ? -range(r, 1.85, 2.15)
-                  : special === 'leap'
-                    ? spring
-                      ? range(r, 0.8, 1.1)
-                      : range(r, 0.3, 0.45)
-                    : 0;
+                    : special === 'leap'
+                      ? spring
+                        ? range(r, 0.8, 1.1)
+                        : range(r, 0.3, 0.45)
+                      : 0;
       const diag = i > 0 && !fork && r() < st.diag;
       const quarter = diag ? Math.PI / 4 : Math.PI / 2;
       const turns = i === 0 || fork ? [0] : r() < 0.5 ? [quarter, -quarter, 0] : [-quarter, quarter, 0];
@@ -1097,14 +1118,14 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         special === 'funnel'
           ? funnelR(W) + WALL_T
           : special === 'island'
-          ? islandW / 2 + 2.8
-          : special === 'lake'
-          ? lakeW / 2
-          : special === 'plaza'
-            ? plazaW / 2
-            : special === 'split'
-              ? splitW / 2
-              : W / 2 + Math.abs(amp);
+            ? islandW / 2 + 2.8
+            : special === 'lake'
+              ? lakeW / 2
+              : special === 'plaza'
+                ? plazaW / 2
+                : special === 'split'
+                  ? splitW / 2
+                  : W / 2 + Math.abs(amp);
       for (const turn of turns) {
         const d = dir + turn;
         const ux = Math.cos(d),
@@ -1318,7 +1339,9 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         push(at(ld + run + flat, y0 + hgt), 'landing');
         pushRamp(ld + run + flat, ld + 2 * run + flat, y0 + hgt, y0);
         push(E, 'flat');
-        collectibles.push(item(holeId, 'coin', ...(at(ld + run + flat / 2, y0 + hgt) as [number, number, number])));
+        collectibles.push(
+          item(holeId, 'coin', ...(at(ld + run + flat / 2, y0 + hgt) as [number, number, number])),
+        );
         difficulty += SPECIAL_DIFF[sp];
         tips.push(
           sp === 'hump'
@@ -1343,7 +1366,11 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         zones.push(zone('water', gm[0], gm[2], gap + 0.3, W + 3, y0, rot));
         for (const sd of [1, -1]) {
           const q: Vec3 = [gm[0] + nx * sd * (W / 2 + 2.4), y0, gm[2] + nz * sd * (W / 2 + 2.4)];
-          extraWater(zone('water', q[0], q[2], gap + range(r, 0.4, 1.2), 2.8, y0, { rotY: -L.ang + range(r, -0.4, 0.4) }));
+          extraWater(
+            zone('water', q[0], q[2], gap + range(r, 0.4, 1.2), 2.8, y0, {
+              rotY: -L.ang + range(r, -0.4, 0.4),
+            }),
+          );
         }
         if (world === 'space' || gap > 2)
           zones.push(
@@ -1403,7 +1430,11 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         });
         decorList.push(decor(ISLET[world] ?? 'rock', C[0], top, C[2], Math.min(1.2, dia * 0.45), r() * 6));
         for (let phi = Math.PI / 2; phi < turnsRad - 0.1; phi += Math.PI / 2) {
-          const c = atL(lead + P.R * Math.sin(phi), P.side * P.R * (1 - Math.cos(phi)), y0 - (D * phi) / turnsRad);
+          const c = atL(
+            lead + P.R * Math.sin(phi),
+            P.side * P.R * (1 - Math.cos(phi)),
+            y0 - (D * phi) / turnsRad,
+          );
           collectibles.push(item(holeId, 'coin', c[0], c[1], c[2]));
         }
         difficulty += SPECIAL_DIFF.spiral + (P.turns > 1 ? 0.3 : 0);
@@ -1422,7 +1453,8 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const A = gentle(L.amp ?? 0.8, run, W);
         const n = Math.max(10, Math.ceil(run / 0.65));
         // An S that leaves and rejoins the leg's line tangentially (no kink at either end).
-        const swing = (u: number) => (A * (Math.sin(Math.PI * 2 * u) - 0.5 * Math.sin(Math.PI * 4 * u))) / 1.3;
+        const swing = (u: number) =>
+          (A * (Math.sin(Math.PI * 2 * u) - 0.5 * Math.sin(Math.PI * 4 * u))) / 1.3;
         const fall = (u: number) => y0 - (D * (1 - Math.cos(Math.PI * u))) / 2;
         push(at(lead, y0), 'landing');
         for (let k = 1; k <= n; k++) {
@@ -1445,7 +1477,8 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const run = Lp - 2 * lead - tail;
         const A = gentle(L.amp ?? 0.8, run, W);
         const n = Math.max(12, Math.ceil(run / 0.55));
-        const swing = (u: number) => (A * (Math.sin(Math.PI * 2 * u) - 0.5 * Math.sin(Math.PI * 4 * u))) / 1.3;
+        const swing = (u: number) =>
+          (A * (Math.sin(Math.PI * 2 * u) - 0.5 * Math.sin(Math.PI * 4 * u))) / 1.3;
         push(at(lead, y0), 'flat');
         for (let k = 1; k <= n; k++) {
           const u = k / n;
@@ -1536,7 +1569,8 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       case 'leap': {
         /** The landing ledge's face is solid from its slab down to the run-in's level (see riser). */
         const ledgeFace = (d: number) => {
-          if (E[1] - y0 > 0.02) extraSolids.push(riser(at(d - 0.003, y0), at(d + 0.3, y0), W, E[1] - FLOOR_T, y0 - FLOOR_T));
+          if (E[1] - y0 > 0.02)
+            extraSolids.push(riser(at(d - 0.003, y0), at(d + 0.3, y0), W, E[1] - FLOOR_T, y0 - FLOOR_T));
         };
         if (L.spring) {
           // A spring pad pops the ball up onto a ledge a metre higher across the water. Too soft
@@ -1584,10 +1618,16 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const gm: Vec3 = [(K1[0] + G[0]) / 2, y0, (K1[2] + G[2]) / 2];
         zones.push(zone('water', gm[0], gm[2], gap + 0.3, W + 3, y0, rot));
         if (world === 'space')
-          zones.push(zone('lowGravity', gm[0], gm[2], gap + 2, W + 1, y0, { strength: 0.6, h: 3, rotY: -L.ang }));
+          zones.push(
+            zone('lowGravity', gm[0], gm[2], gap + 2, W + 1, y0, { strength: 0.6, h: 3, rotY: -L.ang }),
+          );
         if (depth < 6 || r() < 0.5)
           zones.push(
-            zone('boost', K0[0] - ux * 1, K0[2] - uz * 1, 1.2, W * 0.8, y0, { dir: L.ang, strength: 9, ...rot }),
+            zone('boost', K0[0] - ux * 1, K0[2] - uz * 1, 1.2, W * 0.8, y0, {
+              dir: L.ang,
+              strength: 9,
+              ...rot,
+            }),
           );
         collectibles.push(
           ...coinLine(
@@ -1614,7 +1654,11 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const aP = aF + 3.6;
         const stop = aP + R + 0.35;
         push(at(aF, y0), 'landing');
-        push(at(stop + 0.6, y0), 'loop', [atL(aP - 1.4, -sg * q), atL(aP - 0.2, -sg * q), atL(aP + 0.3, sg * q)]);
+        push(at(stop + 0.6, y0), 'loop', [
+          atL(aP - 1.4, -sg * q),
+          atL(aP - 0.2, -sg * q),
+          atL(aP + 0.3, sg * q),
+        ]);
         push(E, Lp - stop - 0.6 > 5 ? 'flat' : 'landing');
         extraSolids.push(
           wall(atL(aF + 0.4, sg * (W / 2)), atL(aP - 0.9, 0)),
@@ -1837,7 +1881,9 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         push(at(s1, y0), 'gap', [atL(s0 - 0.5, lats[0]), atL(s1 + 0.5, lats[0])]);
         push(E, 'island');
         for (const l of lats) {
-          extraSolids.push(beam(atL(s0 - 0.02, l), atL(s1 + 0.02, l), bw, FLOOR_T, 'floor', 'grass', 0, bridgeColor));
+          extraSolids.push(
+            beam(atL(s0 - 0.02, l), atL(s1 + 0.02, l), bw, FLOOR_T, 'floor', 'grass', 0, bridgeColor),
+          );
           collectibles.push(item(holeId, 'coin', ...(atL(s0 + g / 2, l) as [number, number, number])));
         }
         // The pond: the channel in front, the moat down both sides and round the far end.
@@ -1854,13 +1900,24 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         for (const sd of [1, -1])
           if (r() < 0.7) {
             const c = atL(s0 + g * 0.3 + range(r, -0.6, 0.6), sd * (islandW / 2 + range(r, 2.2, 3.0)));
-            extraWater(zone('water', c[0], c[2], range(r, 2.2, 3.4), range(r, 1.8, 2.8), y0, { rotY: -L.ang + range(r, -0.5, 0.5) }));
+            extraWater(
+              zone('water', c[0], c[2], range(r, 2.2, 3.4), range(r, 1.8, 2.8), y0, {
+                rotY: -L.ang + range(r, -0.5, 0.5),
+              }),
+            );
           }
         if (r() < 0.55) {
           const gp = atL(s1 + Li * 0.55, side * -0.5 * (islandW / 2 - 0.5));
           collectibles.push(item(holeId, 'gem', gp[0], gp[1], gp[2]));
         }
-        decorList.push(decor(ISLET[world] ?? 'rock', ...(atL(Lp + 1.2, islandW / 2 + 1.6, y0 - 0.3) as [number, number, number]), 0.7, r() * 6));
+        decorList.push(
+          decor(
+            ISLET[world] ?? 'rock',
+            ...(atL(Lp + 1.2, islandW / 2 + 1.6, y0 - 0.3) as [number, number, number]),
+            0.7,
+            r() * 6,
+          ),
+        );
         difficulty += SPECIAL_DIFF.island + (mode === 'center' ? -0.2 : 0);
         tips.push(
           mode === 'twin'
@@ -1959,7 +2016,12 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       decorList.push(decor(ISLET[world] ?? 'rock', ic[0], y0 - 0.35, ic[2], 0.9, r() * 6));
       if (a1 - a0 > 9)
         decorList.push(
-          decor(ISLET[world] ?? 'rock', ...(atL(a0 + 1.5, (hA - hB) / 2 + 0.6, y0 - 0.4) as [number, number, number]), 0.55, r() * 6),
+          decor(
+            ISLET[world] ?? 'rock',
+            ...(atL(a0 + 1.5, (hA - hB) / 2 + 0.6, y0 - 0.4) as [number, number, number]),
+            0.55,
+            r() * 6,
+          ),
         );
 
       const lanePaths: Vec3[][] = [];
@@ -1980,7 +2042,12 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const shared = sharedFirst ? list.slice(0, ti + 1) : list.slice(ti);
         const apart = sharedFirst ? list.slice(ti) : list.slice(0, ti + 1);
         if (shared.length > 1)
-          extraSolids.push(strip(shared.map((a) => edge(0, a, true)), shared.map((a) => edge(1, a, true))));
+          extraSolids.push(
+            strip(
+              shared.map((a) => edge(0, a, true)),
+              shared.map((a) => edge(1, a, true)),
+            ),
+          );
         if (apart.length > 1)
           for (const k of [0, 1]) {
             const lft = apart.map((a) => (k === 0 ? edge(0, a, true) : edge(1, a, false)));
@@ -2264,7 +2331,8 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     } else if (tg === 'slide') wallHs[i] = 0.5;
     else if (tg === 'split') widths[i] = splitW;
     if (tg === 'island') widths[i] = islandW;
-    else if (tg === 'camber') wallHs[i] = WALL_H + Math.max(Math.abs(tiltOf.get(pts[i]) ?? 0), Math.abs(tiltOf.get(pts[i + 1]) ?? 0));
+    else if (tg === 'camber')
+      wallHs[i] = WALL_H + Math.max(Math.abs(tiltOf.get(pts[i]) ?? 0), Math.abs(tiltOf.get(pts[i + 1]) ?? 0));
     if (tg === 'plaza') widths[i] = plazaW;
     else if (tg === 'lake') {
       widths[i] = lakeW;
@@ -2282,12 +2350,21 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     const a = pts[k];
     const len = Math.hypot(cupAt[0] - a[0], cupAt[2] - a[2]);
     const back = 2.2;
-    if ((tags[k] === 'flat' || tags[k] === 'landing') && Math.abs(cupAt[1] - a[1]) < 0.01 && len >= back + 1) {
+    if (
+      (tags[k] === 'flat' || tags[k] === 'landing') &&
+      Math.abs(cupAt[1] - a[1]) < 0.01 &&
+      len >= back + 1
+    ) {
       const ux = (cupAt[0] - a[0]) / len,
         uz = (cupAt[2] - a[2]) / len;
       const G = W + 1.6 - 1.1 * t;
       const lip = t > 0.6 && r() < t - 0.45 ? 0 : 0.46 - 0.26 * t;
-      const at = (d: number, w: number, y = 0) => ({ x: cupAt[0] + ux * d, z: cupAt[2] + uz * d, y: cupAt[1] + y, w });
+      const at = (d: number, w: number, y = 0) => ({
+        x: cupAt[0] + ux * d,
+        z: cupAt[2] + uz * d,
+        y: cupAt[1] + y,
+        w,
+      });
       const green = lane([at(-back, W), at(-1.1, G), at(0.7, G), at(2, G * 0.8, lip)]);
       green.openStart = true;
       // Only where it keeps clear of the rest of the course.
@@ -2349,7 +2426,7 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
   const segAng = (k: number) => Math.atan2(pts[k + 1][2] - pts[k][2], pts[k + 1][0] - pts[k][0]);
   /** Curves that can be banked: their floor, and the segments it covers. */
   const bends: { floor: Solid; i: number; j: number }[] = [];
-  for (let i = 0; i < tags.length; ) {
+  for (let i = 0; i < tags.length;) {
     if (!SMOOTH.includes(tags[i])) {
       i++;
       continue;
@@ -2374,7 +2451,7 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
   }
 
   // Sloping greens: one tilted strip per run of camber segments (edges at their own heights).
-  for (let i = 0; i < tags.length; ) {
+  for (let i = 0; i < tags.length;) {
     if (tags[i] !== 'camber') {
       i++;
       continue;
@@ -2384,7 +2461,10 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     const left: Vec3[] = [],
       right: Vec3[] = [];
     for (let k = i; k <= j + 1; k++) {
-      const a = Math.atan2(pts[Math.min(k, j + 1)][2] - pts[Math.max(k - 1, i)][2], pts[Math.min(k, j + 1)][0] - pts[Math.max(k - 1, i)][0]);
+      const a = Math.atan2(
+        pts[Math.min(k, j + 1)][2] - pts[Math.max(k - 1, i)][2],
+        pts[Math.min(k, j + 1)][0] - pts[Math.max(k - 1, i)][0],
+      );
       const ang = k === i ? segAng(i) : k === j + 1 ? segAng(j) : a;
       const nx = -Math.sin(ang),
         nz = Math.cos(ang);
@@ -2402,7 +2482,7 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
   const tunnels: { points: Vec3[]; width: number }[] = [];
   const tunnelSegs = new Set<number>();
   const runs: [number, number][] = [];
-  for (let i = 0; i < tags.length; ) {
+  for (let i = 0; i < tags.length;) {
     let j = i;
     if (tags[i] === 'arc' || tags[i] === 'slide') {
       while (j + 1 < tags.length && tags[j + 1] === tags[i]) j++;
@@ -2553,7 +2633,8 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       // A hammer or a rolling ball knocks whatever it meets sideways: never beside an open edge.
       const swats = (f: Feature | null) => f === 'pendulum' || f === 'roller';
       const open = openLeft.includes(i) || openRight.includes(i);
-      if ((swats(kind) && (open || prevKind === 'pools')) || (kind === 'pools' && swats(prevKind))) kind = 'bumps';
+      if ((swats(kind) && (open || prevKind === 'pools')) || (kind === 'pools' && swats(prevKind)))
+        kind = 'bumps';
       if (!kind) break;
       prevKind = kind;
       const id = `${i}-${k}`;
@@ -2795,16 +2876,16 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       : L.special === 'funnel'
         ? 2 * funnelR(W) + 0.6
         : L.spiral
-        ? 2 * (2 * L.spiral.R + W)
-        : L.amp
-          ? W + 2 * Math.abs(L.amp)
-          : L.special === 'plaza'
-        ? plazaW
-        : L.special === 'split'
-          ? splitW
-          : L.special === 'lake'
-            ? lakeW
-            : W;
+          ? 2 * (2 * L.spiral.R + W)
+          : L.amp
+            ? W + 2 * Math.abs(L.amp)
+            : L.special === 'plaza'
+              ? plazaW
+              : L.special === 'split'
+                ? splitW
+                : L.special === 'lake'
+                  ? lakeW
+                  : W;
     sideDecor.add(decorList.length);
     decorList.push(
       decor(
@@ -2897,7 +2978,11 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       const pts2 = sd.left && sd.right ? [...sd.left, ...sd.right] : null;
       if (pts2) {
         if (pts2.some((p) => Math.hypot(p[0] - x, p[2] - z) < margin + 0.6)) return true;
-      } else if (Math.hypot(sd.center[0] - x, sd.center[2] - z) < Math.max(sd.size[0], sd.size[2]) / 2 + margin) return true;
+      } else if (
+        Math.hypot(sd.center[0] - x, sd.center[2] - z) <
+        Math.max(sd.size[0], sd.size[2]) / 2 + margin
+      )
+        return true;
     }
     return false;
   };
@@ -2931,7 +3016,10 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       if (segDist([x, 0, z], a, b) > halfAt(k) + margin) continue;
       const abx = b[0] - a[0],
         abz = b[2] - a[2];
-      const t = Math.max(0, Math.min(1, ((x - a[0]) * abx + (z - a[2]) * abz) / (abx * abx + abz * abz || 1e-9)));
+      const t = Math.max(
+        0,
+        Math.min(1, ((x - a[0]) * abx + (z - a[2]) * abz) / (abx * abx + abz * abz || 1e-9)),
+      );
       const y = a[1] + (b[1] - a[1]) * t;
       if (y <= below) best = Math.max(best, y);
     }
@@ -2958,7 +3046,10 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
       for (const v of [-0.5, -0.25, 0, 0.25, 0.5]) {
         const lx = u * z.size[0],
           lz = v * z.size[2];
-        floor = Math.max(floor, floorTopAt(z.center[0] + lx * c + lz * sn, z.center[2] - lx * sn + lz * c, 0.35, top - 0.2));
+        floor = Math.max(
+          floor,
+          floorTopAt(z.center[0] + lx * c + lz * sn, z.center[2] - lx * sn + lz * c, 0.35, top - 0.2),
+        );
       }
     const bottom = z.center[1] - z.size[1] / 2;
     if (floor + 0.45 <= bottom) continue;
@@ -2993,9 +3084,17 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         const a = r() * Math.PI * 2;
         const o = j === 0 ? 0 : R * range(r, 0.35, 0.7);
         parts.push(
-          zone('water', cx + Math.cos(a) * o, cz + Math.sin(a) * o, R * range(r, 1.3, 2.0), R * range(r, 0.9, 1.3), minY, {
-            rotY: r() * Math.PI,
-          }),
+          zone(
+            'water',
+            cx + Math.cos(a) * o,
+            cz + Math.sin(a) * o,
+            R * range(r, 1.3, 2.0),
+            R * range(r, 0.9, 1.3),
+            minY,
+            {
+              rotY: r() * Math.PI,
+            },
+          ),
         );
       }
       if (parts.some((z) => rectSamples(z).some(([x, zz]) => covered(x, zz, 0.6)))) continue;
@@ -3012,7 +3111,9 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
         dz = z - zn.center[2];
       const c = Math.cos(zn.rotY),
         sn = Math.sin(zn.rotY);
-      return Math.abs(dx * c - dz * sn) < zn.size[0] / 2 + m && Math.abs(dx * sn + dz * c) < zn.size[2] / 2 + m;
+      return (
+        Math.abs(dx * c - dz * sn) < zn.size[0] / 2 + m && Math.abs(dx * sn + dz * c) < zn.size[2] / 2 + m
+      );
     });
   for (let k = decorList.length - 1; k >= 0; k--)
     if (sideDecor.has(k) && wet(decorList[k].pos[0], decorList[k].pos[2], 1.0)) decorList.splice(k, 1);
@@ -3033,11 +3134,13 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
   lastHoleParBase = base;
   let down = 0;
   for (let i = 0; i < pts.length - 1; i++)
-    if (pts[i + 1][1] < pts[i][1] - 0.01) down += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2]);
+    if (pts[i + 1][1] < pts[i][1] - 0.01)
+      down += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2]);
   lastHoleParFeatures = { length, down, sharp, curves, difficulty, legs: legs.length };
   // What a near-perfect player (the solver) needs, fitted on ~180 generated holes (rms 0.8):
   // length matters little (fast slides and long putts eat it up); tight corners and hazards do.
-  const solverEst = 1.07 + 0.025 * (length - down) + 0.03 * down + 0.12 * sharp - 0.05 * curves + 0.167 * difficulty;
+  const solverEst =
+    1.07 + 0.025 * (length - down) + 0.03 * down + 0.12 * sharp - 0.05 * curves + 0.167 * difficulty;
   // Par tightens as the run goes on (the raw estimate got more generous on long late holes),
   // and stays between 0.5 and 1.8 strokes above the solver so no hole is a giveaway or a trap.
   // Bosses get a stingier par still: every stroke over costs hearts.
@@ -3058,7 +3161,18 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     id: holeId,
     name,
     par,
-    fairway: { width: W, openLeft, openRight, noFloor, widths, wallHs, noSkirt, smooth, banks, openEnd: !!finish },
+    fairway: {
+      width: W,
+      openLeft,
+      openRight,
+      noFloor,
+      widths,
+      wallHs,
+      noSkirt,
+      smooth,
+      banks,
+      openEnd: !!finish,
+    },
     // The fairway stops where the finishing green starts; the cup stays where it was.
     points: finish ? [...pts.slice(0, -1), finish.from] : pts,
     cup: cupAt,
@@ -3157,7 +3271,17 @@ function restHole(seed: number, index: number, spec: StageSpec) {
     tee: [0, 0, 0],
     cup: REST_CUP,
     solids,
-    obstacles: [{ type: 'landmark', id: 'shop', kind: 'stall', pos: REST_SHOP, rotY: 0, size: [0.45, 1.9, 2], phase: 0 }],
+    obstacles: [
+      {
+        type: 'landmark',
+        id: 'shop',
+        kind: 'stall',
+        pos: REST_SHOP,
+        rotY: 0,
+        size: [0.45, 1.9, 2],
+        phase: 0,
+      },
+    ],
     collectibles,
     decor: decorList,
     tip: 'Rest stop — no hearts at stake. Putt into the stall to shop, then into the crate you want!',

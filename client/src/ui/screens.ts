@@ -34,7 +34,9 @@ import {
   POWERUPS,
   activeCombos,
   type PowerupId,
+  prestigeReached,
 } from '@ppp/shared';
+import { bannerClass, bannerCrest, bannerTitle } from './prestigeBanner';
 import { WORLD_LABEL, comboChip, heartsEl, trinketChip } from './HopperHud';
 import { awardsEl } from './awards';
 import { deliverFile } from './deliverFile';
@@ -198,7 +200,12 @@ export class Screens {
         ...hero.tags,
         h(
           'button',
-          { class: 'hero-plate', title: 'Your profile', onclick: () => this.profileScreen() },
+          {
+            class: `hero-plate ${bannerClass(prestigeReached(p.hopper))}`,
+            title: bannerTitle(prestigeReached(p.hopper)) || 'Your profile',
+            onclick: () => this.profileScreen(),
+          },
+          bannerCrest(prestigeReached(p.hopper)),
           h('b', {}, p.name),
           h('span', {}, `Level ${p.level}`),
           h('i', {}, '🏅 Profile'),
@@ -1021,7 +1028,10 @@ export class Screens {
         const ready = host || p.ready;
         return h(
           'div',
-          { class: `lb-p ${p.connected ? '' : 'dc'} ${p.id === me ? 'me' : ''} ${ready ? 'ready' : ''}` },
+          {
+            class: `lb-p ${p.connected ? '' : 'dc'} ${p.id === me ? 'me' : ''} ${ready ? 'ready' : ''} ${bannerClass(p.prestige)}`,
+            title: bannerTitle(p.prestige) || null,
+          },
           h(
             'div',
             { class: 'lb-ball' },
@@ -1031,7 +1041,7 @@ export class Screens {
           h(
             'div',
             { class: 'lb-name' },
-            h('b', {}, p.name),
+            h('span', { class: 'lb-title' }, h('b', {}, p.name), bannerCrest(p.prestige)),
             h('small', {}, `Lv ${p.level}${hat && hat.id !== 'hat.none' ? ` · ${hat.name}` : ''}`),
           ),
           h(

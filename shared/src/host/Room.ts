@@ -10,6 +10,7 @@ import type { Course } from '../schema';
 import type { BallState } from '../sim/Simulation';
 import { randomToken } from './util';
 import { HopperMatch } from '../hopper/HopperMatch';
+import { prestigeReached } from '../hopper/defs';
 import { hopperCourse } from '../hopper/generate';
 import { applyHopperRun } from '../hopper/rewards';
 import type { Conn, Lobby } from './Lobby';
@@ -42,6 +43,7 @@ export interface Member {
   token: string;
   ping: number;
   level: number;
+  prestige: number;
   loadout: Loadout;
   lastShotAt: number;
   chatTimes: number[];
@@ -109,6 +111,7 @@ export class Room {
       token: randomToken(),
       ping: 0,
       level: p.level,
+      prestige: prestigeReached(p.hopper),
       loadout: sanitizeLoadout(p.loadout, new Set(p.owned)),
       lastShotAt: 0,
       chatTimes: [],
@@ -260,7 +263,8 @@ export class Room {
         );
         const names = notReady.map((x) => x.name).join(', ');
         // The host may skip the wait (force start): useful when a guest can't or won't ready up.
-        if (notReady.length && !msg.force) return this.error(m, 'not_ready', `Waiting for ${names} to ready up`);
+        if (notReady.length && !msg.force)
+          return this.error(m, 'not_ready', `Waiting for ${names} to ready up`);
         if (notReady.length) this.broadcastSys(`${m.name} started without waiting for ${names}`);
         this.startMatch();
         break;
@@ -333,6 +337,7 @@ export class Room {
     if (!m) return;
     m.name = p.name;
     m.level = p.level;
+    m.prestige = prestigeReached(p.hopper);
     this.broadcastRoom();
   }
 
@@ -536,6 +541,7 @@ export class Room {
         if (m.conn) this.lobby.sendBoard(m.conn);
       }
       m.level = profile.level;
+      m.prestige = prestigeReached(profile.hopper);
       m.ready = false;
     }
     match.dispose();
@@ -568,6 +574,7 @@ export class Room {
         connected: m.disconnectedAt === null,
         ping: Math.round(m.ping),
         level: m.level,
+        prestige: m.prestige,
         loadout: m.loadout,
       })),
     };

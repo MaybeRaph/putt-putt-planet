@@ -19,6 +19,7 @@ import {
   type S2CMsg,
   type ScoreState,
 } from '@ppp/shared';
+import { runHoleShots } from '../rendering/holeShot';
 import { LINK_DEAD_MS, LINK_QUIET_MS, NetClient } from '../net/NetClient';
 import { LocalHost } from '../net/LocalHost';
 import { answerInvite } from '../net/p2p';
@@ -177,6 +178,8 @@ export class Game {
         console.error(`[frame] ${(e as Error).stack ?? key}`);
       }
     }
+    // Route-card pictures are drawn in a corner of the canvas, then this frame covers them.
+    runHoleShots(this.renderer);
     this.renderer.render(dt);
     if (this.frames++ === 2)
       console.info(`[boot] rendering (${this.renderer.gl.info.render.calls} draw calls last pass)`);
@@ -373,7 +376,7 @@ export class Game {
       'Different game versions',
       theirs < CONTENT_VERSION
         ? "The host's game is older than yours. Ask them to update to the latest version, then join again."
-        : 'Your game is older than the host\'s. Update to the latest version to play together.',
+        : "Your game is older than the host's. Update to the latest version to play together.",
     );
   }
 

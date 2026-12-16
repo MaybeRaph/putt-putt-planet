@@ -56,6 +56,7 @@ export function applyHopperRun(
     runs: p.hopper.runs + 1,
     wins: p.hopper.wins + laps,
     bestStage: Math.max(p.hopper.bestStage, cleared),
+    bestPrestige: Math.max(p.hopper.bestPrestige ?? 0, match.hs.prestige),
     discovered: [...new Set([...p.hopper.discovered, ...match.hs.trinkets])],
   };
   grant.dust = dust;

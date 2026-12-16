@@ -441,6 +441,28 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.19.0 — 3D cases, route dioramas, prestige ramp (released)
+
+- **Cases in 3D:** `ui/case3d.ts` (`CaseStage`, its own WebGL context for the intro only): a
+  code-built hard-shell case in each case's colours (ribbed shell, chrome corner guards, brushed
+  seam, latches, hinges, handle, rivets, feet, enamel badge) drops in, strains with light at the
+  seam, snaps its latches and throws its lid open in a burst of light, then the v1.18.1 reel runs
+  unchanged. Reduced motion keeps the old flow. The cases menu shows stills of the same model
+  (`caseStill`, taken once per case).
+- **Route cards:** each hole is a miniature resin-block diorama (`rendering/diorama/`, taken by
+  `rendering/holeShot.ts` on the game's canvas over two frames): an island whose fairway follows
+  the hole's line, a peak with a waterfall, flock, trees, surf, fish and treasure in the resin,
+  each world in its own colours. `ui/holeMap.ts` draws a 2D map if a picture fails. Trinket
+  picks are collectible cards (ribbon, medallion, rare shine, level-up, cursed).
+- **Prestige:** every lap harder than the last (`PRESTIGE` in `hopper/defs.ts`: smaller cups,
+  faster machinery, more hazards, stroke cuts, heavier heart costs, smaller heals, harder bosses,
+  -1 max heart). Prestiging takes 1 + ceil(p/2) random non-curse trinkets but pays bonus
+  stardust and coins, and stardust is +25% per lap. Fewer trinket routes at forks
+  (`TRINKET_ROUTE_WEIGHT` 0.45). Banners 1–10 (`ui/prestigeBanner.ts`) on the menu name plate
+  and lobby rows. `CONTENT_VERSION` 5: older versions can't share a room.
+- **Music:** Meadow has a written song ("First Tee"); plucked strings were up to 39 cents sharp
+  and are now in tune, and the flute no longer scoops.
+
 ## v1.18.1 — case show, full power, fog curse (released)
 
 - **Cases:** a full show (`ui/caseFx.ts` particle layer, rewrite of `rollReel` and `reveal` in

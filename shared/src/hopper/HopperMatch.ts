@@ -78,6 +78,8 @@ const RARE_WEIGHT = 0.25;
 /** Draft weight of a cursed trinket (at most one per draft). */
 const CURSE_WEIGHT = 0.35;
 const REST_REWARDS: RewardId[] = ['heal', 'dust', 'trinket', 'vitality', 'gamble'];
+/** How often a fork offers a trinket route, against stardust at 1 (0.9 before v1.19). */
+export const TRINKET_ROUTE_WEIGHT = 0.45;
 /**
  * Small teams (1–2 players) play by harder heart rules (v1.9; a fully upgraded solo player won
  * 9 runs out of 9): under par heals at most 1 heart (a hole-in-one still 2), from the second
@@ -213,7 +215,9 @@ export class HopperMatch extends Match {
 
   /** Stardust gained (the Glass Cannon doubles it). */
   private addDust(n: number): void {
-    this.hs.dust += this.has('glass') ? n * 2 : n;
+    // Prestige loops pay more for everything.
+    const lap = Math.round(n * (1 + PRESTIGE.dustPerLoop * this.loop));
+    this.hs.dust += this.has('glass') ? lap * 2 : lap;
   }
 
   /** Shaping list for a stage spec: one copy per level of each hole-shaping trinket. */
@@ -282,7 +286,12 @@ export class HopperMatch extends Match {
         : this.spec.kind === 'boss'
           ? BOSS_STROKE_ALLOWANCE
           : 4;
-    const cut = this.spec.omen === 'fuse' ? 0 : PRESTIGE.limitCut(this.loop);
+    const cut =
+      this.spec.omen === 'fuse'
+        ? 0
+        : this.spec.kind === 'boss'
+          ? PRESTIGE.bossLimitCut(this.loop)
+          : PRESTIGE.limitCut(this.loop);
     const overtime = [0, 3, 5, 7][this.lv('overtime')];
     const moth = [0, 0, 2, 4][this.lv('moth')];
     const extra = this.spec.boosts?.includes('strokes') ? 3 : 0;
@@ -297,10 +306,10 @@ export class HopperMatch extends Match {
     this.hs.lastDelta = null;
     const spec = this.spec;
     if (spec.kind === 'rest') {
-      const n = 1 + this.lv('hourglass');
-      this.heal(n);
+      const n = this.recover(1 + this.lv('hourglass'));
       this.note(`🌿 Rest stop — the team catches its breath (+${n} ❤️)`, 'good');
-      if (this.hs.coins > 0) this.note(`🛒 Putt into the shop stall: ${this.hs.coins} coins to spend`, 'info');
+      if (this.hs.coins > 0)
+        this.note(`🛒 Putt into the shop stall: ${this.hs.coins} coins to spend`, 'info');
     } else if (spec.kind === 'boss') this.note(`☠️ Boss hole: ${this.hole.name}`, 'epic');
     this.changed();
   }
@@ -366,6 +375,13 @@ export class HopperMatch extends Match {
 
   private heal(n: number): void {
     this.hs.hearts = Math.min(this.hs.maxHearts, this.hs.hearts + n);
+  }
+
+  /** A heal that prestige loops cut down (rest stops, picnics, snacks, bosses, streaks). Returns the hearts it gives. */
+  private recover(n: number): number {
+    const got = Math.max(0, n - PRESTIGE.healCut(this.loop));
+    this.heal(got);
+    return got;
   }
 
   /** Gain a trinket, or level it up if the team already has it. */
@@ -440,7 +456,7 @@ export class HopperMatch extends Match {
       this.hs.coins -= def.price;
       this.hs.coinsSpent += def.price;
       this.hs.shopLog.push({ item: def.id, coins: def.price });
-      if (def.id === 'snack') this.heal(2);
+      if (def.id === 'snack') this.recover(2);
       else if (def.id === 'dice') this.hs.rerolls++;
       else this.hs.boosts.push(def.id);
       this.note(`🛒 ${def.icon} ${def.name} bought${by}`, 'good');
@@ -471,9 +487,8 @@ export class HopperMatch extends Match {
   private grant(reward: RewardId): void {
     switch (reward) {
       case 'heal': {
-        const n = picnicHeal(this.players.length);
-        this.heal(n);
-        this.note(`❤️ +${n} heart${n > 1 ? 's' : ''}`, 'good');
+        const n = this.recover(picnicHeal(this.players.length));
+        this.note(`❤️ +${n} heart${n === 1 ? '' : 's'}`, 'good');
         break;
       }
       case 'dust':
@@ -515,7 +530,10 @@ export class HopperMatch extends Match {
       const small = this.players.length <= SMALL_TEAM;
       const boss = spec.kind === 'boss';
       // A small, fully kitted team needs to beat a boss's par to stay level.
-      const bossPar = boss && small && this.clubhousePower() >= STRONG_CLUBHOUSE ? 1 : 0;
+      // Prestige: from the second lap every team does, and more from the fourth.
+      const bossPar = boss
+        ? Math.max(small && this.clubhousePower() >= STRONG_CLUBHOUSE ? 1 : 0, PRESTIGE.bossPar(this.loop))
+        : 0;
       let cleared = false;
       let counted = false;
       let allGood = true;
@@ -534,7 +552,7 @@ export class HopperMatch extends Match {
         if (!res.pickedUp && res.strokes < res.par) underPar++;
         if (!res.pickedUp && res.bankContacts > 0) bankHoled = true;
         let d = res.pickedUp
-          ? -[3, 2, 2, 1][this.lv('overtime')]
+          ? -[3, 2, 2, 1][this.lv('overtime')] - PRESTIGE.pickUpHearts(this.loop)
           : res.holeInOne
             ? 2
             : Math.max(-3, Math.min(small || this.loop > 0 ? 1 : 2, res.par - bossPar - res.strokes));
@@ -542,7 +560,8 @@ export class HopperMatch extends Match {
         // Greedy Gremlin: an over-par hole costs one more heart.
         if (this.has('greed') && !res.pickedUp && res.strokes > res.par) d = Math.max(-4, d - 1);
         // Prestige: every hole over par costs more.
-        if (this.loop > 0 && !res.pickedUp && res.strokes > res.par) d = Math.max(-4, d - PRESTIGE.overParHearts);
+        if (this.loop > 0 && !res.pickedUp && res.strokes > res.par)
+          d = Math.max(-PRESTIGE.maxHoleLoss, d - PRESTIGE.overParHearts(this.loop));
         if (d > 0) d += this.lv('feeder');
         by[e] = d;
         net += d;
@@ -564,16 +583,15 @@ export class HopperMatch extends Match {
         this.note(`🛁 Bird Bath: +${4 * underPar} stardust`, 'good');
       }
       if (counted && bankHoled && this.combo('trickshot')) {
-        this.heal(1);
-        this.note('🎱 Trick Shot: +1 ❤️', 'good');
+        const n = this.recover(1);
+        if (n) this.note(`🎱 Trick Shot: +${n} ❤️`, 'good');
       }
       // Hot Streak: two holes in a row with the whole team at par or better.
       this.streak = counted && allGood ? this.streak + 1 : 0;
       const hot = this.lv('streak');
       if (hot && this.streak >= 2) {
         this.streak = 0;
-        const n = hot >= 3 ? 2 : 1;
-        this.heal(n);
+        const n = this.recover(hot >= 3 ? 2 : 1);
         if (hot >= 2) this.addDust(5);
         this.note(`🔥 Hot Streak! +${n} ❤️${hot >= 2 ? ', +5 stardust' : ''}`, 'good');
       }
@@ -585,8 +603,7 @@ export class HopperMatch extends Match {
       } else if (boss) {
         const dust = 15 + PRESTIGE.bossDustPerLoop * this.loop + 10 * this.lv('crown');
         this.addDust(dust);
-        const heal = (small ? 0 : 1) + this.lv('crown');
-        this.heal(heal);
+        const heal = this.recover((small ? 0 : 1) + this.lv('crown'));
         this.note(`☠️ Boss cleared! +${dust} stardust${heal ? `, +${heal} ❤️` : ''}`, 'epic');
       }
       if (!this.pendingEnd && this.hs.hearts <= 0) {
@@ -710,12 +727,14 @@ export class HopperMatch extends Match {
     this.optionSpecs = [];
     const used = new Set<RewardId>();
     for (let k = 0; k < n; k++) {
-      // Weighted rewards: hurting teams see more picnics; trinkets are the risky prize.
+      // Weighted rewards: hurting teams see more picnics; trinkets are the risky prize. (v1.19:
+      // half as common as before, and rarer still straight after the team took one.)
       const hurt = 1 - this.hs.hearts / this.hs.maxHearts;
+      const justHadOne = this.spec?.reward === 'trinket';
       const weights: [RewardId, number][] = [
         ['heal', 0.6 + hurt * 2],
         ['dust', 1],
-        ['trinket', 0.9],
+        ['trinket', TRINKET_ROUTE_WEIGHT * (justHadOne ? 0.4 : 1)],
         ['vitality', 0.25],
         ['gamble', 0.2],
       ];
@@ -736,7 +755,7 @@ export class HopperMatch extends Match {
       const spec = this.makeSpec(i, omen, reward, this.rerollsUsed * 10 + k);
       this.optionSpecs.push(spec);
       const hole = stageHole(this.seed, i, spec);
-      out.push({ reward, omen, par: hole.par, name: hole.name });
+      out.push({ reward, omen, par: hole.par, name: hole.name, spec: structuredClone(spec) });
     }
     return out;
   }
@@ -887,8 +906,7 @@ export class HopperMatch extends Match {
     if (c.kind === 'trinket' && opt.trinket) this.addTrinket(opt.trinket);
     if (c.kind === 'prestige') {
       if (opt.action === 'prestige') {
-        this.hs.prestige++;
-        this.note(`🌟 Prestige ${this.hs.prestige}! The planets turn brutal, and richer`, 'epic');
+        this.goRoundAgain();
         this.queue.push('route');
       } else this.pendingEnd = 'won';
     }
@@ -897,6 +915,33 @@ export class HopperMatch extends Match {
     if (this.nextSpec) this.nextSpec.shaping = this.shaping();
     this.changed();
     this.advance();
+  }
+
+  /**
+   * Prestige: the planets take a max heart and a few trinkets (picked at random, whole, never
+   * curses) and pay a bonus of stardust and shop coins; the new lap pays more for everything.
+   */
+  private goRoundAgain(): void {
+    this.hs.prestige++;
+    const n = this.hs.prestige;
+    this.setMax(this.hs.maxHearts - PRESTIGE.heartTax);
+    const r = rng(hashString(`sacrifice:${this.seed}:${n}`));
+    const pool = this.hs.trinkets.filter((t) => !isCurse(t));
+    const lost: TrinketId[] = [];
+    for (let k = 0; k < PRESTIGE.sacrifice(n) && pool.length; k++)
+      lost.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+    for (const t of lost) this.removeTrinket(t);
+    const dust = PRESTIGE.bonusDust * n;
+    const coins = PRESTIGE.bonusCoins * n;
+    this.hs.dust += dust;
+    this.hs.coins += coins;
+    this.note(`🌟 Prestige ${n}! The planets turn brutal, and richer (−${PRESTIGE.heartTax} max ❤️)`, 'epic');
+    this.note(`✨ Prestige bonus: +${dust} stardust, +${coins} coins, and every lap pays more`, 'good');
+    if (lost.length)
+      this.note(
+        `🔥 The planets took ${lost.map((t) => `${TRINKETS[t].icon} ${TRINKETS[t].name}`).join(', ')}`,
+        'bad',
+      );
   }
 
   override score(): ScoreState {

@@ -70,7 +70,11 @@ const BASE_TRINKETS: Record<Exclude<TrinketId, CurseId>, TrinketDef> = {
     'Cups are 50% wider.',
     'Cups are 65% wider.',
   ]),
-  glove: T('glove', '🥊', 'Power Glove', ['Shots hit 18% harder.', 'Shots hit 26% harder.', 'Shots hit 34% harder.']),
+  glove: T('glove', '🥊', 'Power Glove', [
+    'Shots hit 18% harder.',
+    'Shots hit 26% harder.',
+    'Shots hit 34% harder.',
+  ]),
   moth: T('moth', '🦋', 'Mulligan Moth', [
     'Water and out-of-bounds cost no penalty stroke.',
     'No hazard penalties, and +2 stroke limit.',
@@ -327,23 +331,38 @@ export function sellPrice(t: TrinketId, level: number): number {
  * v1.12 prestige: after the last boss the team may go round again, harder and richer. From v1.17
  * each lap is a real step up: full-depth holes from the first stage, faster and extra hazards
  * (see heat.ts), smaller cups, an omen on every golf hole and stricter scoring.
+ *
+ * v1.19: every lap is clearly harder than the one before, with no ceiling by lap 2 (players were
+ * clearing four laps on stacked trinkets). Each lap also takes a max heart, heals shrink, and from
+ * the second lap a boss must be beaten under par to stay level.
  */
 export const PRESTIGE = {
   /** Extra difficulty steps per prestige loop (capped at the hardest generated holes). */
   depthPerLoop: 10,
   /** Cup shrinks by this much per loop, down to MIN_CUP. */
   cupPerLoop: 0.12,
-  minCup: 0.7,
+  minCup: 0.5,
   /** All machinery runs this much faster per loop, up to maxSpeedUp. */
   speedPerLoop: 0.25,
-  maxSpeedUp: 0.6,
+  maxSpeedUp: 1,
   /** Extra moving hazards on a golf hole on the first loop (one more each loop, up to the max). */
   hazards: 2,
-  maxHazards: 3,
-  /** Strokes taken off the pick-up limit: one, and two from the third loop on. */
-  limitCut: (loop: number): number => (loop >= 3 ? 2 : loop >= 1 ? 1 : 0),
-  /** A hole over par costs this many hearts more; under par heals at most 1 (a hole-in-one 2). */
-  overParHearts: 1,
+  maxHazards: 6,
+  /** Strokes taken off the pick-up limit: one per loop, up to three (bosses at most two). */
+  limitCut: (loop: number): number => Math.min(3, loop),
+  bossLimitCut: (loop: number): number => Math.min(2, loop),
+  /** A hole over par costs this many hearts more (one, two from the third loop); under par heals at most 1. */
+  overParHearts: (loop: number): number => (loop <= 0 ? 0 : loop >= 3 ? 2 : 1),
+  /** Most hearts one player's hole can cost on a prestige loop. */
+  maxHoleLoss: 5,
+  /** Picking up costs this many hearts more (from the second loop). */
+  pickUpHearts: (loop: number): number => (loop >= 2 ? 1 : 0),
+  /** Heals (rest stops, picnics, snacks, bosses, streaks) give this many hearts less. */
+  healCut: (loop: number): number => (loop >= 4 ? 2 : loop >= 2 ? 1 : 0),
+  /** Strokes a boss's par counts harder for every team (a par on a boss costs a heart). */
+  bossPar: (loop: number): number => (loop >= 4 ? 2 : loop >= 2 ? 1 : 0),
+  /** Max hearts lost each time the team goes round again. */
+  heartTax: 1,
   /** Case chance multiplier per loop (1 + this × loop), capped at MAX_CASE_CHANCE. */
   casePerLoop: 0.5,
   maxCaseChance: 0.3,
@@ -353,7 +372,17 @@ export const PRESTIGE = {
   coinPerLoop: 1,
   /** Extra stardust for a boss per loop. */
   bossDustPerLoop: 10,
+  /** All stardust earned on a loop is worth this much more per loop (+25% on lap 1, +50% on lap 2...). */
+  dustPerLoop: 0.25,
+  /** Going round again pays this much stardust, and this many shop coins, times the new prestige. */
+  bonusDust: 30,
+  bonusCoins: 5,
+  /** Trinkets the planets take when the team goes round again (whole trinkets, never curses). */
+  sacrifice: (prestige: number): number => 1 + Math.ceil(prestige / 2),
 } as const;
+
+/** Prestige banners go up to this prestige (higher prestiges keep the top banner). */
+export const MAX_BANNER = 10;
 
 /** Level of a trinket in a list where each copy is one level (stage shaping lists). */
 export function countLevel(list: readonly string[], t: TrinketId): number {
@@ -467,6 +496,8 @@ export const ChoiceOptionSchema = z.object({
   name: z.string().max(40).optional(),
   /** v1.12 end of a loop: go round again (prestige) or cash out. */
   action: z.enum(['prestige', 'cashout']).optional(),
+  /** v1.19 route previews: the stage behind this door, so players can draw its map. */
+  spec: StageSpecSchema.optional(),
 });
 export type ChoiceOption = z.infer<typeof ChoiceOptionSchema>;
 
@@ -524,6 +555,8 @@ export const HopperProfileSchema = z.object({
   runs: z.number().int().nonnegative(),
   wins: z.number().int().nonnegative(),
   bestStage: z.number().int().nonnegative(),
+  /** v1.19: highest prestige a run has reached (what the name banner shows). */
+  bestPrestige: z.number().int().nonnegative().optional(),
 });
 export type HopperProfile = z.infer<typeof HopperProfileSchema>;
 
@@ -537,6 +570,15 @@ export const defaultHopperProfile = (): HopperProfile => ({
   wins: 0,
   bestStage: 0,
 });
+
+/**
+ * Highest prestige reached. Saves from before v1.19 only know the furthest stage, which tells
+ * the lap the run got to (a run that went round three times reached stage 57 or more).
+ */
+export function prestigeReached(h: HopperProfile | undefined): number {
+  if (!h) return 0;
+  return Math.max(h.bestPrestige ?? 0, Math.floor(h.bestStage / SKELETON.length));
+}
 
 export function dustBalance(h: HopperProfile): number {
   return h.dustEarned - h.dustSpent;

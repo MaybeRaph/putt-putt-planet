@@ -24,6 +24,7 @@ import { LockerPreview } from './LockerPreview';
 import { icon } from './icons';
 import { promptBar, stagger } from './shell';
 import { caseFx } from './caseFx';
+import { CASE_TIMES, CaseStage, caseStill, caseStillNow } from './case3d';
 
 /**
  * v1.11 Cases: the cases you have found on Planet Hopper holes, keys bought with stardust,
@@ -32,8 +33,24 @@ import { caseFx } from './caseFx';
 
 const rarityOf = (c: Cosmetic) => c.rarity ?? 'common';
 
-/** A case drawn as a little briefcase in its planet's colours. */
+/**
+ * A case for the menus: a picture of the same 3D case the opening uses (case3d.ts), taken once.
+ * Until it is ready, the old drawn briefcase stands in.
+ */
 export function caseArt(id: CaseId, size: 'small' | 'big' = 'small'): HTMLElement {
+  const pic = (url: string) =>
+    h('div', { class: `case-pic ${size}` }, h('img', { src: url, alt: CASES[id].name, draggable: 'false' }));
+  const now = caseStillNow(id);
+  if (now) return pic(now);
+  const drawn = drawnCase(id, size);
+  caseStill(id)
+    .then((url) => drawn.replaceWith(pic(url)))
+    .catch(() => undefined);
+  return drawn;
+}
+
+/** A case drawn as a little briefcase in its planet's colours. */
+function drawnCase(id: CaseId, size: 'small' | 'big'): HTMLElement {
   const d = CASES[id];
   return h(
     'div',
@@ -407,8 +424,12 @@ function rollReel(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
   const marker = h('i', { class: 'reel-marker' });
   const viewport = h('div', { class: 'reel-viewport' }, strip, marker);
   const skipBtn = h('button', { class: 'btn small' }, 'Skip ⏩');
-  const art = caseArt(id, 'big');
-  const intro = h('div', { class: 'case-intro' }, h('div', { class: 'case-intro-glow' }), art);
+  // The case itself in 3D: it drops in, strains, snaps its latches and throws its lid open.
+  const stage = reduced
+    ? null
+    : new CaseStage(id, { click: () => audio.caseTick(1.6), open: () => startReel() });
+  const art = stage?.canvas ?? drawnCase(id, 'big');
+  const intro = h('div', { class: 'case-intro case-intro-3d' }, art);
   const box = h(
     'div',
     { class: 'modal case-open', style: `--c1:${d.color};--c2:${d.color2};--under:${d.color}` },
@@ -504,6 +525,7 @@ function rollReel(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
         speed: 1400,
       });
       shake(g, 10, 450);
+      stage?.dispose();
       intro.replaceWith(viewport);
       viewport.classList.add('reel-in');
     }
@@ -515,6 +537,7 @@ function rollReel(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
     finished = true;
     if (!started) {
       started = true;
+      stage?.dispose();
       intro.replaceWith(viewport);
     }
     if (!target) aim();
@@ -555,25 +578,26 @@ function rollReel(g: Game, id: CaseId, r: CaseOpening, done: () => void): void {
     started = true;
     requestAnimationFrame(step);
   } else {
-    // 1. The case: rattling harder and harder, then it bursts.
-    const CHARGE = 1500;
-    audio.caseCharge(CHARGE / 1000);
-    intro.classList.add('charging');
-    intro.style.setProperty('--charge-ms', `${CHARGE}ms`);
+    // 1. The case (3D, see case3d.ts): it drops in and strains, sparks fly off it, and when its
+    // lid flies open the reel takes over.
+    const T = CASE_TIMES;
+    setTimeout(() => {
+      if (!started && !finished) audio.caseCharge(T.lid - T.charge);
+    }, T.charge * 1000);
     let sparks = 0;
     const sparkle = setInterval(() => {
       if (started || finished) return clearInterval(sparkle);
-      const [cx, cy] = centreOf(art);
       sparks++;
-      fx.burst(cx, cy, {
-        count: 4 + sparks,
+      if (sparks * 110 < T.charge * 1000) return;
+      const [cx, cy] = centreOf(art);
+      fx.burst(cx, cy + 10, {
+        count: 2 + Math.floor(sparks / 2),
         colors: [d.color, '#ffffff', '#ffd23f'],
         kinds: ['spark'],
-        speed: 300 + sparks * 40,
+        speed: 260 + sparks * 30,
         life: 0.6,
       });
     }, 110);
-    setTimeout(startReel, CHARGE);
   }
 }
 

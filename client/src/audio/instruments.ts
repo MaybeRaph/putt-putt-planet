@@ -12,7 +12,8 @@ const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 const STEP = 4;
 
 export class Instruments {
-  private readonly strings = new Map<string, AudioBuffer>();
+  /** Rendered strings, with the pitch each one really rings at. */
+  private readonly strings = new Map<string, { buf: AudioBuffer; f: number }>();
 
   constructor(
     private readonly ctx: BaseAudioContext,
@@ -102,13 +103,19 @@ export class Instruments {
     g.connect(out);
     const o = this.ctx.createOscillator();
     o.type = 'triangle';
-    o.frequency.setValueAtTime(f * 0.965, t);
-    o.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+    // A small, quick scoop into the note (a big slow one made short notes sound flat).
+    o.frequency.setValueAtTime(f * 0.988, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.04);
     const lfo = this.ctx.createOscillator();
     const depth = this.ctx.createGain();
     lfo.frequency.value = 4.8;
+    // Vibrato only on held notes, and only once the note has settled: on quick notes it was a wobble.
+    const settle = 0.28;
     depth.gain.setValueAtTime(0, t);
-    depth.gain.linearRampToValueAtTime(f * 0.009, t + dur);
+    if (dur > settle + 0.15) {
+      depth.gain.setValueAtTime(0, t + settle);
+      depth.gain.linearRampToValueAtTime(f * 0.006, t + dur);
+    }
     lfo.connect(depth).connect(o.frequency);
     o.connect(g);
     const breath = this.ctx.createBufferSource();
@@ -148,18 +155,19 @@ export class Instruments {
   private string(kind: 'koto' | 'guitar', midi: number, t: number, gain: number, out: AudioNode): void {
     const base = Math.round(midi / STEP) * STEP;
     const key = `${kind}${base}`;
-    let buf = this.strings.get(key);
-    if (!buf) this.strings.set(key, (buf = this.renderString(kind, mtof(base))));
+    let str = this.strings.get(key);
+    if (!str) this.strings.set(key, (str = this.renderString(kind, mtof(base))));
     const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = Math.pow(2, (midi - base) / 12);
+    src.buffer = str.buf;
+    // (The delay line rings a little off the asked-for pitch; playing it back corrects that exactly.)
+    src.playbackRate.value = mtof(midi) / str.f;
     const g = this.ctx.createGain();
     g.gain.value = gain * 3;
     src.connect(g).connect(out);
     src.start(t);
   }
 
-  private renderString(kind: 'koto' | 'guitar', f: number): AudioBuffer {
+  private renderString(kind: 'koto' | 'guitar', f: number): { buf: AudioBuffer; f: number } {
     const sr = this.ctx.sampleRate;
     const bright = kind === 'koto';
     const len = Math.floor(sr * (bright ? 2.2 : 1.5));
@@ -187,7 +195,11 @@ export class Instruments {
       p = (p + 1) % n;
     }
     for (let i = 0; i < len; i++) d[i] *= (0.9 / peak) * Math.min(1, (len - i) / (sr * 0.1));
-    return buf;
+    // The loop is a whole number of samples, and the damping filter adds its own small delay
+    // (each pass mixes in the next sample along: half a sample shorter for the guitar's average,
+    // 0.28 for the koto's), so it rings at sr / (n - that), sharp.
+    // Up high that was tens of cents off, a different amount on every note.
+    return { buf, f: sr / (n - (bright ? 0.28 : 0.5)) };
   }
 }
 

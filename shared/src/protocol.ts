@@ -74,6 +74,8 @@ export const RoomPlayerSchema = z.object({
   connected: z.boolean(),
   ping: num,
   level: z.number().int(),
+  /** v1.19: highest Planet Hopper prestige (the name banner). Older hosts leave it out. */
+  prestige: z.number().int().min(0).max(999).optional(),
   loadout: LoadoutSchema,
 });
 export type RoomPlayer = z.infer<typeof RoomPlayerSchema>;

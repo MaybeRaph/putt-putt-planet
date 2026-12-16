@@ -1,6 +1,21 @@
 import type { Collectible, Decor, HoleInput, Obstacle, Solid, Vec3, Zone } from '../schema';
 import { hashString, pick, range, rng } from '../rng';
-import { block, coinLine, decor, item, makeHole, pillar, ringWall, riser, slab, strip, wall, zone, FLOOR_T, WALL_T } from '../courses/builder';
+import {
+  block,
+  coinLine,
+  decor,
+  item,
+  makeHole,
+  pillar,
+  ringWall,
+  riser,
+  slab,
+  strip,
+  wall,
+  zone,
+  FLOOR_T,
+  WALL_T,
+} from '../courses/builder';
 import { chord, disc, greens, lane, route, type Shape, type Station } from '../courses/shapes';
 import { MAX_DEPTH, type StageSpec } from './defs';
 
@@ -59,12 +74,54 @@ export const BASALT: Record<string, string> = {
 };
 
 const NAMES: Record<SetPieceId, Record<string, string>> = {
-  volcano: { meadow: 'Mole Mountain', candy: 'Cocoa Volcano', frozen: 'Frost Peak', clockwork: 'The Smokestack', space: 'Crater Summit', sakura: 'Little Fuji' },
-  pipes: { meadow: 'Log Flumes', candy: 'Straw Drop', frozen: 'Ice Chutes', clockwork: 'Pipe Works', space: 'Warp Tubes', sakura: 'Bamboo Flumes' },
-  castle: { meadow: 'The Keep', candy: 'Candy Castle', frozen: 'Ice Palace', clockwork: 'Foundry Gate', space: 'Star Fort', sakura: 'The Shogun’s Gate' },
-  cascade: { meadow: 'Stepping Falls', candy: 'Layer Cake', frozen: 'Frozen Steps', clockwork: 'Gear Terraces', space: 'Moon Terraces', sakura: 'Koi Falls' },
-  flyover: { meadow: 'The Footbridge', candy: 'Licorice Flyover', frozen: 'Snow Bridge', clockwork: 'The Overpass', space: 'Sky Bridge', sakura: 'The Drum Bridge' },
-  lighthouse: { meadow: 'The Lighthouse', candy: 'Gumball Tower', frozen: 'Polar Light', clockwork: 'Clock Tower', space: 'The Beacon', sakura: 'The Great Lantern' },
+  volcano: {
+    meadow: 'Mole Mountain',
+    candy: 'Cocoa Volcano',
+    frozen: 'Frost Peak',
+    clockwork: 'The Smokestack',
+    space: 'Crater Summit',
+    sakura: 'Little Fuji',
+  },
+  pipes: {
+    meadow: 'Log Flumes',
+    candy: 'Straw Drop',
+    frozen: 'Ice Chutes',
+    clockwork: 'Pipe Works',
+    space: 'Warp Tubes',
+    sakura: 'Bamboo Flumes',
+  },
+  castle: {
+    meadow: 'The Keep',
+    candy: 'Candy Castle',
+    frozen: 'Ice Palace',
+    clockwork: 'Foundry Gate',
+    space: 'Star Fort',
+    sakura: 'The Shogun’s Gate',
+  },
+  cascade: {
+    meadow: 'Stepping Falls',
+    candy: 'Layer Cake',
+    frozen: 'Frozen Steps',
+    clockwork: 'Gear Terraces',
+    space: 'Moon Terraces',
+    sakura: 'Koi Falls',
+  },
+  flyover: {
+    meadow: 'The Footbridge',
+    candy: 'Licorice Flyover',
+    frozen: 'Snow Bridge',
+    clockwork: 'The Overpass',
+    space: 'Sky Bridge',
+    sakura: 'The Drum Bridge',
+  },
+  lighthouse: {
+    meadow: 'The Lighthouse',
+    candy: 'Gumball Tower',
+    frozen: 'Polar Light',
+    clockwork: 'Clock Tower',
+    space: 'The Beacon',
+    sakura: 'The Great Lantern',
+  },
 };
 
 /** What rolls about on each planet (steel where nothing is named). */
@@ -179,7 +236,15 @@ function volcano(c: Ctx): Built {
     { ...strip(top.left, top.right, 'grass', false), color: rock },
   ];
   const obstacles: Obstacle[] = [
-    { type: 'landmark', id: 'volcano', kind: 'volcano', pos: [cx, 0, 0], rotY: 0, size: [Ro * 2, h, Ri * 2], phase: 0 },
+    {
+      type: 'landmark',
+      id: 'volcano',
+      kind: 'volcano',
+      pos: [cx, 0, 0],
+      rotY: 0,
+      size: [Ro * 2, h, Ri * 2],
+      phase: 0,
+    },
     {
       type: 'teleporter',
       id: 'cave',
@@ -350,7 +415,15 @@ function castle(c: Ctx): Built {
   ]);
   const cup: Vec3 = [14, 0, s * 0.7];
   const obstacles: Obstacle[] = [
-    { type: 'landmark', id: 'keep', kind: 'castle', pos: [X, 0, 0], rotY: 0, size: [1.5, 2.5, 3.5], phase: 0 },
+    {
+      type: 'landmark',
+      id: 'keep',
+      kind: 'castle',
+      pos: [X, 0, 0],
+      rotY: 0,
+      size: [1.5, 2.5, 3.5],
+      phase: 0,
+    },
     {
       type: 'mover',
       id: 'door',
@@ -422,7 +495,10 @@ function cascade(c: Ctx): Built {
   const solids: Solid[] = [];
   tiers.forEach((tier, i) => {
     solids.push(slab(tier.x0, -Z, tier.x1, Z, tier.y));
-    solids.push(wall([tier.x0, tier.y, -Z - o], [tier.x1, tier.y, -Z - o], 0.55), wall([tier.x0, tier.y, Z + o], [tier.x1, tier.y, Z + o], 0.55));
+    solids.push(
+      wall([tier.x0, tier.y, -Z - o], [tier.x1, tier.y, -Z - o], 0.55),
+      wall([tier.x0, tier.y, Z + o], [tier.x1, tier.y, Z + o], 0.55),
+    );
     if (i === 0) solids.push(wall([tier.x0 - o, tier.y, -Z], [tier.x0 - o, tier.y, Z]));
     if (i === tiers.length - 1) {
       solids.push(wall([tier.x1 + o, tier.y, -Z], [tier.x1 + o, tier.y, Z], 0.55));
@@ -440,9 +516,25 @@ function cascade(c: Ctx): Built {
   });
   const cup: Vec3 = [12.6, 0, -s * 0.9];
   const obstacles: Obstacle[] = [
-    { type: 'landmark', id: 'falls', kind: 'falls', pos: [4.6, 0, -s * Z], rotY: 0, size: [H, 4.8, -s], phase: 0 },
+    {
+      type: 'landmark',
+      id: 'falls',
+      kind: 'falls',
+      pos: [4.6, 0, -s * Z],
+      rotY: 0,
+      size: [H, 4.8, -s],
+      phase: 0,
+    },
     { type: 'bumper', id: 'b1', pos: [6.3, H / 2, s * 1.6], radius: 0.4, height: 0.4, strength: 1, phase: 0 },
-    { type: 'bumper', id: 'b2', pos: [7.6, H / 2, -s * 0.6], radius: 0.35, height: 0.4, strength: 1, phase: 0 },
+    {
+      type: 'bumper',
+      id: 'b2',
+      pos: [7.6, H / 2, -s * 0.6],
+      radius: 0.35,
+      height: 0.4,
+      strength: 1,
+      phase: 0,
+    },
   ];
   if (c.t > 0.4)
     obstacles.push({
@@ -462,14 +554,7 @@ function cascade(c: Ctx): Built {
     keep: Array.from({ length: 14 }, (_, i): [number, number, number] => [i - 0.8, -s * (Z + 0.78), 0.8]),
     tee: [0, H, 0],
     cup,
-    path: [
-      [0, H, 0],
-      [4.4, H, 0],
-      [5, H / 2, 0],
-      [9.2, H / 2, s * 1.4],
-      [9.8, 0, s * 1.4],
-      cup,
-    ],
+    path: [[0, H, 0], [4.4, H, 0], [5, H / 2, 0], [9.2, H / 2, s * 1.4], [9.8, 0, s * 1.4], cup],
     solids,
     zones,
     obstacles,
@@ -490,13 +575,19 @@ function openSpan(solids: Solid[], over: (p: Vec3) => boolean): Solid[] {
   return solids.flatMap((s) => {
     if (s.shape !== 'ribbon' || !s.left || !s.right) return [s];
     const { left, right } = s;
-    const open = left.map((l, i) => over([(l[0] + right[i][0]) / 2, (l[1] + right[i][1]) / 2, (l[2] + right[i][2]) / 2]));
+    const open = left.map((l, i) =>
+      over([(l[0] + right[i][0]) / 2, (l[1] + right[i][1]) / 2, (l[2] + right[i][2]) / 2]),
+    );
     const out: Solid[] = [];
     let from = 0;
     for (let i = 1; i <= left.length; i++)
       if (i === left.length || open[i] !== open[from]) {
         const to = Math.min(left.length, i + 1);
-        if (to - from > 1) out.push({ ...strip(left.slice(from, to), right.slice(from, to), s.surface, !open[from]), color: s.color });
+        if (to - from > 1)
+          out.push({
+            ...strip(left.slice(from, to), right.slice(from, to), s.surface, !open[from]),
+            color: s.color,
+          });
         from = i;
       }
     return out.length ? out : [s];
@@ -529,7 +620,15 @@ function flyover(c: Ctx): Built {
   const green = disc(12, -s * 5.8, 2.1, 0, 12 - chord(2.1, w));
   const cup: Vec3 = [12.4, 0, -s * 5.8];
   const obstacles: Obstacle[] = [
-    { type: 'landmark', id: 'piers', kind: 'piers', pos: [3.1, 1.35, 0], rotY: 0, size: [w, 1.35, 3.2], phase: 0 },
+    {
+      type: 'landmark',
+      id: 'piers',
+      kind: 'piers',
+      pos: [3.1, 1.35, 0],
+      rotY: 0,
+      size: [w, 1.35, 3.2],
+      phase: 0,
+    },
   ];
   if (c.t > 0.25)
     obstacles.push({
@@ -547,7 +646,10 @@ function flyover(c: Ctx): Built {
     tee: [0, 0, 0],
     cup,
     path: route(track, cup),
-    solids: openSpan(greens([track, green], { wallH: 0.44 }), (p) => p[1] > 0.9 && p[0] < 4.4 && Math.abs(p[2]) < w / 2 + 1),
+    solids: openSpan(
+      greens([track, green], { wallH: 0.44 }),
+      (p) => p[1] > 0.9 && p[0] < 4.4 && Math.abs(p[2]) < w / 2 + 1,
+    ),
     obstacles,
     collectibles: [
       ...coinLine(c.id, [4.4, 0, 0], [6, 0, 0], 2),
@@ -569,7 +671,15 @@ function lighthouse(c: Ctx): Built {
   const cup: Vec3 = [cx + (R + r) / 2, 0, 0];
   const stone = STONE[c.world];
   const obstacles: Obstacle[] = [
-    { type: 'landmark', id: 'tower', kind: 'lighthouse', pos: [cx, 0, 0], rotY: 0, size: [r * 2, 4.6, r * 2], phase: 0 },
+    {
+      type: 'landmark',
+      id: 'tower',
+      kind: 'lighthouse',
+      pos: [cx, 0, 0],
+      rotY: 0,
+      size: [r * 2, 4.6, r * 2],
+      phase: 0,
+    },
     {
       type: 'spinner',
       id: 'beam',
@@ -590,10 +700,24 @@ function lighthouse(c: Ctx): Built {
   const mid = (R + r) / 2;
   const zones: Zone[] = [
     { kind: 'sand', center: [cx - 0.2, 0.45, s * mid], size: [1.6, 1, 1.3], rotY: 0, dir: 0, strength: 1 },
-    { kind: 'boost', center: [cx - 1.4, 0.45, -s * (mid - 0.25)], size: [1.1, 1, 1], rotY: s * 0.55, dir: -s * 0.55, strength: 7.5 },
+    {
+      kind: 'boost',
+      center: [cx - 1.4, 0.45, -s * (mid - 0.25)],
+      size: [1.1, 1, 1],
+      rotY: s * 0.55,
+      dir: -s * 0.55,
+      strength: 7.5,
+    },
   ];
   if (c.t > 0.5)
-    zones.push({ kind: 'sand', center: [cx + mid - 0.2, 0.45, -s * 1.15], size: [1.2, 1, 0.9], rotY: 0, dir: 0, strength: 1 });
+    zones.push({
+      kind: 'sand',
+      center: [cx + mid - 0.2, 0.45, -s * 1.15],
+      size: [1.2, 1, 0.9],
+      rotY: 0,
+      dir: 0,
+      strength: 1,
+    });
   const inRing = (x: number, z: number) => Math.hypot(x - cx, z) < R - 0.05;
   return {
     par: c.t > 0.6 ? 4 : 3,
@@ -626,7 +750,8 @@ export function onSolid(sd: Solid, x: number, z: number, pad: number): boolean {
       for (let k = 0, j = 3; k < 4; j = k++) {
         const a = quad[k],
           b = quad[j];
-        if (a[2] > z !== b[2] > z && x < ((b[0] - a[0]) * (z - a[2])) / (b[2] - a[2]) + a[0]) inside = !inside;
+        if (a[2] > z !== b[2] > z && x < ((b[0] - a[0]) * (z - a[2])) / (b[2] - a[2]) + a[0])
+          inside = !inside;
         const vx = b[0] - a[0],
           vz = b[2] - a[2];
         const t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[2]) * vz) / (vx * vx + vz * vz || 1)));
@@ -650,10 +775,21 @@ export function onSolid(sd: Solid, x: number, z: number, pad: number): boolean {
  * rails, the big scenery and the camera's usual spot behind the tee.
  */
 function ponds(b: Built, r: () => number): Zone[] {
-  const low = Math.min(...b.solids.filter((s) => s.role === 'floor').map((s) => (s.shape === 'ribbon' && s.left ? Math.min(...s.left.map((p) => p[1])) : s.center[1] + s.size[1] / 2)));
+  const low = Math.min(
+    ...b.solids
+      .filter((s) => s.role === 'floor')
+      .map((s) =>
+        s.shape === 'ribbon' && s.left ? Math.min(...s.left.map((p) => p[1])) : s.center[1] + s.size[1] / 2,
+      ),
+  );
   const xs = b.path.map((p) => p[0]),
     zs = b.path.map((p) => p[2]);
-  const [x0, x1, z0, z1] = [Math.min(...xs) - 4, Math.max(...xs) + 6, Math.min(...zs) - 6, Math.max(...zs) + 6];
+  const [x0, x1, z0, z1] = [
+    Math.min(...xs) - 4,
+    Math.max(...xs) + 6,
+    Math.min(...zs) - 6,
+    Math.max(...zs) + 6,
+  ];
   const clear = (x: number, z: number) =>
     !b.solids.some((s) => onSolid(s, x, z, 0.5)) &&
     !(b.keep ?? []).some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr) &&
@@ -711,7 +847,13 @@ export function setPieceFor(seed: number, index: number, spec: StageSpec): SetPi
 }
 
 /** Build one set-piece hole. */
-export function setPieceHole(seed: number, index: number, spec: StageSpec, piece: SetPieceId, bossName?: string): HoleInput {
+export function setPieceHole(
+  seed: number,
+  index: number,
+  spec: StageSpec,
+  piece: SetPieceId,
+  bossName?: string,
+): HoleInput {
   const r = rng(hashString(`hop-set:${seed}:${index}:${spec.variant}`));
   const boss = spec.kind === 'boss';
   const t = Math.min(1, spec.depth / MAX_DEPTH + (boss ? 0.12 : 0));
@@ -730,12 +872,16 @@ export function setPieceHole(seed: number, index: number, spec: StageSpec, piece
   const props: Decor[] = [];
   for (let i = 0; i < 10; i++) {
     const side = i % 2 ? z0 - range(r, 0, 1.5) : z1 + range(r, 0, 1.5);
-    props.push(decor(pick(r, PROPS[world]), x0 + ((x1 - x0) * (i + r())) / 10, 0, side, range(r, 0.8, 1.3), r() * 6));
+    props.push(
+      decor(pick(r, PROPS[world]), x0 + ((x1 - x0) * (i + r())) / 10, 0, side, range(r, 0.8, 1.3), r() * 6),
+    );
   }
 
   const water = ponds(b, r);
   const wet = (x: number, z: number) =>
-    water.some((w) => Math.hypot(x - w.center[0], z - w.center[2]) < Math.max(w.size[0], w.size[2]) / 2 + 0.6);
+    water.some(
+      (w) => Math.hypot(x - w.center[0], z - w.center[2]) < Math.max(w.size[0], w.size[2]) / 2 + 0.6,
+    );
 
   return makeHole({
     id,

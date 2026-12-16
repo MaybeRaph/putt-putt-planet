@@ -1,0 +1,233 @@
+/*
+ * Prestige banners (v1.19): a metal or gem frame around a name plate and a numbered crest on its
+ * corner, one look per prestige from Bronze (1) to Celestial (10). See ui/prestigeBanner.ts.
+ *
+ * Each tier sets:
+ *   --pb-frame  the frame (a gradient painted in the border)
+ *   --pb-crest  the crest's face
+ *   --pb-ink    the crest's numeral
+ *   --pb-glow   a glow round the plate (higher tiers)
+ */
+.pb-1 {
+  --pb-frame: linear-gradient(135deg, #7a4a22, #d9925a 30%, #8c5426 55%, #e7a86d 80%, #6e3f1b);
+  --pb-crest: linear-gradient(160deg, #f0b67c, #a8642c 60%, #7a4a22);
+  --pb-ink: #fff4e6;
+  --pb-glow: none;
+}
+.pb-2 {
+  --pb-frame: linear-gradient(135deg, #7d8794, #eef2f7 30%, #9aa5b2 55%, #ffffff 78%, #6f7987);
+  --pb-crest: linear-gradient(160deg, #ffffff, #b8c2ce 60%, #7d8794);
+  --pb-ink: #2a3442;
+  --pb-glow: none;
+}
+.pb-3 {
+  --pb-frame: linear-gradient(135deg, #9a6a00, #ffe27a 30%, #d39b12 55%, #fff3b8 78%, #8c5d00);
+  --pb-crest: linear-gradient(160deg, #fff1a6, #f2b51f 55%, #a26f00);
+  --pb-ink: #5a3a00;
+  --pb-glow: 0 0 0 transparent;
+}
+.pb-4 {
+  --pb-frame: linear-gradient(135deg, #0e6b4a, #6ff0b8 30%, #17a571 55%, #c7ffe6 78%, #0b5a3e);
+  --pb-crest: linear-gradient(160deg, #a8ffd9, #22b67e 55%, #0e6b4a);
+  --pb-ink: #ffffff;
+  --pb-glow: 0 0 14px rgba(46, 214, 146, 0.45);
+}
+.pb-5 {
+  --pb-frame: linear-gradient(135deg, #123e9c, #7fb2ff 30%, #2160e0 55%, #d4e6ff 78%, #0f3486);
+  --pb-crest: linear-gradient(160deg, #a9cbff, #2f6ff0 55%, #123e9c);
+  --pb-ink: #ffffff;
+  --pb-glow: 0 0 16px rgba(64, 128, 255, 0.5);
+}
+.pb-6 {
+  --pb-frame: linear-gradient(135deg, #4b1a86, #d1a2ff 30%, #8040d6 55%, #f0dcff 78%, #3d1470);
+  --pb-crest: linear-gradient(160deg, #e2c2ff, #8c4be0 55%, #4b1a86);
+  --pb-ink: #ffffff;
+  --pb-glow: 0 0 18px rgba(160, 90, 255, 0.55);
+}
+.pb-7 {
+  --pb-frame: linear-gradient(135deg, #7d0b22, #ff8aa0 30%, #d81b43 55%, #ffd2dc 78%, #6a0a1d);
+  --pb-crest: linear-gradient(160deg, #ffb3c2, #e0244c 55%, #7d0b22);
+  --pb-ink: #ffffff;
+  --pb-glow: 0 0 20px rgba(240, 40, 80, 0.55);
+}
+.pb-8 {
+  --pb-frame: linear-gradient(
+    90deg,
+    #ff5d7a,
+    #ffb347,
+    #fff36b,
+    #6bff9e,
+    #5ec8ff,
+    #a77bff,
+    #ff5d7a,
+    #ffb347,
+    #fff36b
+  );
+  --pb-crest: linear-gradient(135deg, #ff7a93, #ffcc66, #7dffb0, #74d2ff, #b892ff);
+  --pb-ink: #2a1f5c;
+  --pb-glow: 0 0 22px rgba(255, 255, 255, 0.6);
+}
+.pb-9 {
+  --pb-frame:
+    radial-gradient(circle at 12% 30%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 63% 70%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 88% 20%, #cfe2ff 0 1px, transparent 2px),
+    linear-gradient(90deg, #0b0a2e, #3a1d7a, #0f3b8c, #6a1d8f, #0b0a2e, #3a1d7a, #0f3b8c);
+  --pb-crest: radial-gradient(circle at 30% 30%, #8a7dff, #2a1670 55%, #090624);
+  --pb-ink: #ffffff;
+  --pb-glow: 0 0 24px rgba(120, 90, 255, 0.7);
+}
+.pb-10 {
+  --pb-frame: linear-gradient(
+    90deg,
+    #b8860b,
+    #fff6c9,
+    #ffd34d,
+    #ffffff,
+    #ffcf3a,
+    #fff6c9,
+    #b8860b,
+    #fff6c9,
+    #ffd34d
+  );
+  --pb-crest: radial-gradient(circle at 35% 30%, #ffffff, #ffe27a 40%, #e0a100 75%, #9a6a00);
+  --pb-ink: #5a3a00;
+  --pb-glow: 0 0 26px rgba(255, 214, 90, 0.85), 0 0 60px rgba(255, 240, 180, 0.4);
+}
+
+/* The frame: the plate's own fill inside, the banner painted in its border. */
+.pb {
+  --pb-fill: linear-gradient(var(--paper), var(--paper));
+  border-color: transparent !important;
+  border-width: 4px !important;
+  background:
+    var(--pb-fill) padding-box,
+    var(--pb-frame) border-box !important;
+  background-size:
+    auto,
+    100% 100% !important;
+}
+.lb-p.me.pb {
+  --pb-fill: linear-gradient(180deg, #fffdf6, #fff1c4);
+}
+.pb:is(.pb-4, .pb-5, .pb-6, .pb-7, .pb-8, .pb-9, .pb-10) {
+  box-shadow:
+    var(--pb-glow),
+    0 4px 0 var(--ink) !important;
+}
+.hero-plate.pb:is(.pb-4, .pb-5, .pb-6, .pb-7, .pb-8, .pb-9, .pb-10) {
+  box-shadow: var(--pb-glow), var(--shadow) !important;
+}
+/* The top three tiers shimmer. */
+.pb:is(.pb-8, .pb-9, .pb-10) {
+  background-size:
+    auto,
+    300% 100% !important;
+  animation: pbShimmer 6s linear infinite;
+}
+@keyframes pbShimmer {
+  from {
+    background-position:
+      0 0,
+      0% 50%;
+  }
+  to {
+    background-position:
+      0 0,
+      100% 50%;
+  }
+}
+
+/* The crest: a little shield with the prestige numeral. */
+.pb-crest {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 26px;
+  height: 28px;
+  padding: 0 5px 3px;
+  background: var(--pb-crest);
+  color: var(--pb-ink);
+  border: 2px solid var(--ink);
+  border-radius: 7px 7px 50% 50% / 7px 7px 45% 45%;
+  font-family: var(--display);
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 2px 0 var(--ink),
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  vertical-align: middle;
+}
+.pb-crest .pb-num {
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.pb-crest:is(.pb-2, .pb-3, .pb-8, .pb-10) .pb-num {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.pb-crest:is(.pb-8, .pb-9, .pb-10) {
+  background-size: 200% 200%;
+  animation: pbCrest 4s ease-in-out infinite alternate;
+}
+@keyframes pbCrest {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
+  }
+}
+/* Celestial: little wings of light either side of the crest. */
+.pb-crest.pb-10::before,
+.pb-crest.pb-10::after {
+  content: '✦';
+  position: absolute;
+  top: 50%;
+  translate: 0 -55%;
+  font-size: 13px;
+  color: #ffe27a;
+  text-shadow:
+    0 0 6px #fff3b0,
+    0 1px 0 var(--ink);
+}
+.pb-crest.pb-10::before {
+  right: calc(100% + 2px);
+}
+.pb-crest.pb-10::after {
+  left: calc(100% + 2px);
+}
+
+/* Where crests sit. */
+.hero-plate.pb {
+  padding-right: 18px;
+}
+.hero-plate .pb-crest {
+  align-self: center;
+  margin-left: -2px;
+}
+.lb-name .lb-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lb-name .lb-title b {
+  min-width: 0;
+}
+.lb-name .pb-crest {
+  min-width: 22px;
+  height: 22px;
+  font-size: 11px;
+  border-width: 2px;
+}
+.lb-name .pb-crest.pb-10 {
+  margin: 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb,
+  .pb-crest {
+    animation: none !important;
+  }
+}

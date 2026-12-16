@@ -1,0 +1,357 @@
+/*
+ * Planet Hopper choice cards (v1.19).
+ * Routes are postcards: the next hole's world sky and planet with a drawn map of the hole on it,
+ * then its name, prize and omen. Trinkets are collectible cards: a ribbon (trinket, rare, level
+ * up, cursed), a medallion with the trinket in it, its text and level pips.
+ */
+
+/* ---------- Route postcards ---------- */
+.hop-card.k-route {
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+  overflow: hidden;
+  text-align: left;
+}
+.rc-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 330 / 136;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 112%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(180deg, var(--sky1), var(--sky2));
+  border-bottom: var(--line) solid var(--ink);
+}
+/* A few faint stars, which only show on dark skies. */
+.rc-scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 12% 22%, #fff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 34% 9%, #fff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 58% 28%, #fff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 81% 64%, #fff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 23% 71%, #fff 0 1px, transparent 1.5px);
+  mix-blend-mode: soft-light;
+  opacity: 0.7;
+}
+.rc-planet {
+  position: absolute;
+  z-index: 2;
+  right: -22px;
+  top: -24px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, var(--orb1), var(--orb2) 72%);
+  border: 2px solid var(--ink);
+  box-shadow:
+    inset -10px -12px 0 rgba(0, 0, 0, 0.16),
+    0 0 24px rgba(255, 255, 255, 0.35);
+}
+.rc-planet::after {
+  content: '';
+  position: absolute;
+  left: -22px;
+  right: -22px;
+  top: 50%;
+  height: 20px;
+  translate: 0 -50%;
+  rotate: -18deg;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.75);
+  border-top-color: transparent;
+}
+.rc-scene canvas {
+  position: relative;
+  z-index: 1;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 0 rgba(42, 31, 92, 0.25));
+  transition: scale 0.25s var(--spring);
+}
+.hop-card.k-route:hover .rc-scene canvas {
+  scale: 1.06;
+}
+.rc-world,
+.rc-par {
+  position: absolute;
+  z-index: 2;
+  font-family: var(--display);
+  font-size: 13px;
+  line-height: 1;
+  padding: 4px 9px 5px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.rc-world {
+  left: 8px;
+  top: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.rc-par {
+  left: 8px;
+  bottom: 8px;
+  background: var(--sun);
+  color: var(--ink);
+}
+/* The omen, stamped on the corner like a postmark. */
+.rc-stamp {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: 21px;
+  border-radius: 50%;
+  background: #efe8ff;
+  border: 2px dashed #5a32c8;
+  outline: 2px solid #efe8ff;
+  rotate: -12deg;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.rc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+.rc-name {
+  font-family: var(--display);
+  font-size: 18px;
+  line-height: 1.1;
+}
+.rc-prize {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.rc-prize-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  font-size: 22px;
+  border-radius: 12px;
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  rotate: -4deg;
+}
+.rc-prize b {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.1;
+}
+.rc-prize small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  line-height: 1.2;
+}
+.rc-body .oc-omen {
+  margin-top: 0;
+  text-align: center;
+}
+.hop-card.k-route .oc-votes {
+  padding: 0 12px 10px;
+  margin-top: 0;
+}
+
+/* ---------- Trinket cards ---------- */
+.hop-card.tc {
+  --tc-band: linear-gradient(180deg, #4fc9bd, #2fa59a);
+  --tc-ray: rgba(79, 201, 189, 0.32);
+  --tc-ring: #4fc9bd;
+  padding: 0 12px 14px;
+  overflow: hidden;
+  gap: 6px;
+  background: radial-gradient(circle at 50% 34%, #ffffff 0, var(--paper) 62%);
+}
+.tc-ribbon {
+  align-self: stretch;
+  margin: 0 -12px 4px;
+  padding: 5px 8px 6px;
+  background: var(--tc-band);
+  color: #fff;
+  font-family: var(--display);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: var(--line) solid var(--ink);
+  text-shadow: 0 1px 0 rgba(42, 31, 92, 0.55);
+}
+.tc-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  margin: 2px 0 4px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #ffffff 0 50%, transparent 51%),
+    repeating-conic-gradient(var(--tc-ray) 0 11deg, transparent 11deg 22deg), #fff;
+  border: var(--line) solid var(--ink);
+  box-shadow:
+    0 0 0 4px var(--tc-ring),
+    0 5px 0 4px var(--ink);
+  transition: rotate 0.3s var(--spring);
+}
+.tc-medal .oc-icon {
+  font-size: 44px;
+  line-height: 1;
+}
+.hop-card.tc:hover .tc-medal {
+  rotate: 8deg;
+}
+.hop-card.tc .oc-name {
+  line-height: 1.1;
+}
+.curse-tag.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Rare: gold, with a shine that sweeps across now and then. */
+.hop-card.tc-rare {
+  --tc-band: linear-gradient(180deg, #ffd96b, #f0a500);
+  --tc-ray: rgba(255, 196, 40, 0.42);
+  --tc-ring: #ffd23f;
+  background: radial-gradient(circle at 50% 34%, #fffdf0 0, #fff3c4 70%), var(--paper);
+  box-shadow:
+    0 0 0 3px #ffd23f,
+    0 6px 0 var(--ink),
+    0 0 26px rgba(255, 200, 40, 0.55);
+}
+.hop-card.tc-rare::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  rotate: 18deg;
+  animation: tcShine 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+.hop-card.tc {
+  position: relative;
+}
+@keyframes tcShine {
+  0%,
+  55% {
+    left: -60%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+
+/* Level up: green, the next pip lit. */
+.hop-card.tc-up {
+  --tc-band: linear-gradient(180deg, #7be36b, #3fb54a);
+  --tc-ray: rgba(90, 210, 90, 0.34);
+  --tc-ring: #7be36b;
+}
+
+/* Cursed: dark, with a purple glow, the trinket trembling in its medallion. */
+.hop-card.tc-curse {
+  --tc-band: linear-gradient(180deg, #8a3fd6, #4b1a86);
+  --tc-ray: rgba(170, 80, 255, 0.4);
+  --tc-ring: #a45cff;
+  color: #f3e8ff;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(190, 90, 255, 0.4), transparent 62%),
+    linear-gradient(180deg, #3a1660, #24103f) !important;
+  border-color: var(--ink) !important;
+  box-shadow:
+    0 6px 0 var(--ink),
+    0 0 26px rgba(170, 60, 255, 0.6) !important;
+}
+.hop-card.tc-curse .oc-desc {
+  color: #dcc6ff;
+}
+.hop-card.tc-curse .tc-medal {
+  background:
+    radial-gradient(circle, #2a1046 0 50%, transparent 51%),
+    repeating-conic-gradient(var(--tc-ray) 0 11deg, transparent 11deg 22deg), #1a0b30;
+}
+.hop-card.tc-curse .tc-medal .oc-icon {
+  animation: tcTremble 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px rgba(190, 90, 255, 0.95));
+}
+@keyframes tcTremble {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  20% {
+    rotate: -6deg;
+  }
+  40% {
+    rotate: 5deg;
+  }
+  60% {
+    rotate: -3deg;
+  }
+}
+.hop-card.tc.picked {
+  box-shadow:
+    0 0 0 4px var(--sun),
+    0 6px 0 var(--ink) !important;
+}
+
+@media (max-width: 760px) {
+  .tc-medal {
+    width: 64px;
+    height: 64px;
+  }
+  .tc-medal .oc-icon {
+    font-size: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hop-card.tc-rare::after,
+  .hop-card.tc-curse .tc-medal .oc-icon {
+    animation: none;
+  }
+}
+
+/* v1.19: the route's real hole, pictured in 3D (a drawn map if it can't be). */
+.rc-scene .rc-shot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  opacity: 0;
+  filter: none;
+  transition:
+    opacity 0.35s ease,
+    scale 0.25s var(--spring);
+}
+.rc-scene .rc-shot.ready {
+  opacity: 1;
+}
+.rc-scene .rc-shot.map {
+  object-fit: contain;
+}
+.hop-card.k-route:hover .rc-scene .rc-shot {
+  scale: 1.05;
+}
