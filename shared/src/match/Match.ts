@@ -221,6 +221,37 @@ export class Match {
     }
   }
 
+  /**
+   * Someone joins a match that is already under way (with the room's invite code). They tee off on
+   * the hole in play, or on the next one if this hole is already over; the holes before count as
+   * not played for them. In relay they join the team's rotation.
+   */
+  addPlayer(p: { id: string; name: string }): void {
+    if (this.players.some((x) => x.id === p.id)) return;
+    this.players.push({ ...p, connected: true });
+    this.shotsBy[p.id] = 0;
+    if (this.cfg.mode === 'relay') {
+      if (this.turn === null) this.advanceTurn();
+      return;
+    }
+    const e = p.id;
+    this.entrants.push(e);
+    this.card[e] = this.cfg.holes.map(() => null);
+    this.results[e] = [];
+    this.stats[e] = emptyStats();
+    this.shotsThisHole[e] = 0;
+    this.strokes[e] = 0;
+    this.penalties[e] = 0;
+    this.bankContacts[e] = 0;
+    if (this.phase === 'playing' && this.sim) {
+      this.sim.addBall(e);
+      this.done[e] = false;
+    } else {
+      // Between holes: they start with everyone else on the next one.
+      this.done[e] = true;
+    }
+  }
+
   private nextConnectedIndex(from: number): number {
     const n = this.players.length;
     for (let k = 1; k <= n; k++) {

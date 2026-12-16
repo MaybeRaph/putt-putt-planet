@@ -2,7 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CONTENT_VERSION, Lobby, defaultProfile, initPhysics, parseS2C, type Conn, type S2CMsg } from '@ppp/shared';
+import {
+  CONTENT_VERSION,
+  Lobby,
+  defaultProfile,
+  initPhysics,
+  parseS2C,
+  type Conn,
+  type S2CMsg,
+} from '@ppp/shared';
 import { DailyBoard, ProfileStore } from '../src/store';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppp-test-'));
@@ -129,7 +137,9 @@ describe('Lobby + Room', () => {
 
   it('holds up to 6 players and turns the 7th away', () => {
     const conns = Array.from({ length: 7 }, () => fakeConn());
-    conns.forEach((c, i) => c.send({ t: 'hello', profile: defaultProfile(`g_six${i}`, `P${i}`), content: CONTENT_VERSION }));
+    conns.forEach((c, i) =>
+      c.send({ t: 'hello', profile: defaultProfile(`g_six${i}`, `P${i}`), content: CONTENT_VERSION }),
+    );
     conns[0].send({ t: 'createRoom' });
     const code = conns[0].last('joined')!.code;
     for (let i = 1; i < 7; i++) conns[i].send({ t: 'joinRoom', code });
@@ -138,3 +148,41 @@ describe('Lobby + Room', () => {
   });
 });
 
+describe('Joining a game that has started', () => {
+  const ids = (s: { entrants: string[] }) => s.entrants;
+  for (const mode of ['hopper', 'parallel'] as const)
+    it(`lets a new player into a ${mode} game with the invite code`, async () => {
+      const a = fakeConn(),
+        b = fakeConn(),
+        c = fakeConn();
+      a.send({ t: 'hello', profile: defaultProfile(`j_${mode}_a`, 'Ann'), content: CONTENT_VERSION });
+      b.send({ t: 'hello', profile: defaultProfile(`j_${mode}_b`, 'Ben'), content: CONTENT_VERSION });
+      c.send({ t: 'hello', profile: defaultProfile(`j_${mode}_c`, 'Cat'), content: CONTENT_VERSION });
+      a.send({ t: 'createRoom' });
+      const code = a.last('joined')!.code;
+      b.send({ t: 'joinRoom', code });
+      a.send({ t: 'configure', courseId: 'meadow', mode, chaos: false });
+      b.send({ t: 'ready', ready: true });
+      a.send({ t: 'start' });
+      expect(a.last('matchStart')?.players.length).toBe(2);
+
+      c.send({ t: 'joinRoom', code });
+      expect(c.last('error')).toBeUndefined();
+      expect(c.last('joined')?.code).toBe(code);
+      const start = c.last('matchStart')!;
+      expect(start.players.map((p) => p.name)).toEqual(['Ann', 'Ben', 'Cat']);
+      expect(ids(a.last('score')!.score)).toContain(`j_${mode}_c`);
+      expect(a.inbox.some((m) => m.t === 'chat' && /Cat joined/.test(JSON.stringify(m)))).toBe(true);
+
+      // The newcomer plays the hole in play: their ball is on the tee and takes shots.
+      c.send({ t: 'shot', seq: 1, dir: [1, 0], power: 0.3 });
+      await until(() =>
+        a.inbox.some(
+          (m) => m.t === 'ev' && m.events.some((e) => e.type === 'shot' && e.entrant === `j_${mode}_c`),
+        ),
+      );
+      a.send({ t: 'leave' });
+      b.send({ t: 'leave' });
+      c.send({ t: 'leave' });
+    });
+});

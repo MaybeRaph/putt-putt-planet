@@ -100,7 +100,9 @@ export class Room {
     if (this.members.has(conn.id!))
       return this.resume(this.members.get(conn.id!)!.token, conn) ?? 'Could not rejoin';
     if (this.kicked.has(conn.id!)) return 'The host removed you from this game';
-    if (this.phase !== 'lobby') return 'That game has already started';
+    // A run that is under way takes new players too, unless it is just finishing.
+    if (this.phase !== 'lobby' && (!this.match || this.match.phase === 'courseEnd'))
+      return 'That game is just finishing. Try again in a moment';
     if (this.members.size >= RULES.maxPlayers) return 'Room is full';
     const p = conn.profile!;
     const m: Member = {
@@ -122,6 +124,16 @@ export class Room {
     conn.room = this;
     this.lobby.tokens.set(m.token, { code: this.code, playerId: m.id });
     this.send(m, { t: 'joined', code: this.code, token: m.token });
+    if (this.phase === 'playing' && this.match) {
+      this.match.addPlayer({ id: m.id, name: m.name });
+      m.ready = true;
+      this.broadcastRoom();
+      this.sendMatchStart(m);
+      this.broadcast({ t: 'score', score: this.match.score() });
+      this.sendSnapshot(m);
+      this.broadcastSys(`${m.name} joined the game`);
+      return m;
+    }
     this.broadcastRoom();
     this.syncGreen();
     return m;
