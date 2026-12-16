@@ -441,6 +441,16 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.19.1 — trick shots, compact results (released)
+
+- **Trick shots:** `shared/src/tricks.ts` (`Combo`) scores wall and bumper banks, jumps, boosts,
+  warps and lip-ins on a putt; mixing kinds multiplies. Paid only if the ball drops (long putts,
+  aces and last-stroke saves add more), up to 30 coins with the run's rewards; *Showboat* award.
+  Slim in-play meter in `client/src/ui/trickMeter.ts`. Wire fields are optional, so
+  `CONTENT_VERSION` stays 5 and 1.19.0 players can share a room.
+- **Results:** XP and coin lines in two columns with tighter rows (a 9-hole run's screen went
+  from 1555 px to 924 px tall at 1440x900).
+
 ## v1.19.0 — 3D cases, route dioramas, prestige ramp (released)
 
 - **Cases in 3D:** `ui/case3d.ts` (`CaseStage`, its own WebGL context for the intro only): a
