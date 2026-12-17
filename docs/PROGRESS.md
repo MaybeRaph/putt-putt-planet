@@ -441,6 +441,15 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.20.0 — putter models and pause-menu invites (released)
+
+- Eleven putters get dedicated Blender models from scripts/putters.py: Driftwood, Hockey Stick, Candy Cane,
+  Retro Rocket, Lawn Flamingo, Croquet Mallet, Lollipop, Ice Pick, Big Wrench, Bamboo Cane and Star Saber.
+- Star Saber has six blade colours, picked in the locker and saved as `saberColor` in the loadout
+  (sanitised: only with the saber equipped; unknown values fall back to Red; old profiles unchanged).
+- Pause menu → Invite: the room code with Copy buttons (online/LAN), or the direct-game invite panel for
+  the host. Hidden in the daily, when the room is full, and for direct-game guests.
+
 ## v1.19.3 — join a game that has started (released)
 
 - `Room.join` no longer turns players away once a game is playing (the daily excepted): `Match.addPlayer`
