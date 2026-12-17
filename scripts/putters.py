@@ -2,6 +2,7 @@
 Blender +Y is the back of the head. Export indexed meshes in Three Y-up."""
 import bpy
 import json
+from math import sin, cos, pi, atan2, hypot
 from pathlib import Path
 from mathutils import Vector
 
@@ -59,13 +60,15 @@ def export():
     for key in slots:
         verts, indices, lookup = [], [], {}
         for ob in parts:
-            if ob.active_material != slots[key]:
+            if slots[key].name not in ob.data.materials:
                 continue
             obj = ob.evaluated_get(graph)
             mesh = obj.data
             matrix = obj.matrix_world
             normals = mesh.corner_normals
             for tri in mesh.loop_triangles:
+                if mesh.materials[tri.material_index].name != slots[key].name:
+                    continue
                 for i in tri.loops:
                     x,y,z = matrix @ mesh.vertices[mesh.loops[i].vertex_index].co
                     a,b,c = matrix.to_3x3() @ normals[i].vector
@@ -74,6 +77,7 @@ def export():
                         lookup[v] = len(lookup)
                         verts.extend(v)
                     indices.append(lookup[v])
+        assert verts and indices, (model,key)
         data[key] = [verts, indices]
     return data
 
@@ -126,6 +130,153 @@ for j,model in enumerate(('blade','mallet','fang')):
     for ob in parts:
         ob.location.x += (j-1)*.62
 
-target = root/'client/src/rendering/putters.json'
+
+def mesh_object(name, vertices, faces):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    ob = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    return ob
+
+
+def slab(key, outline, front, depth, edge):
+    # Counterclockwise profile seen from the ball, extruded away from it.
+    n = len(outline)
+    verts = [(x,y,z) for y in (front,front+depth) for x,z in outline]
+    faces = [list(range(n)),list(reversed(range(n,2*n)))]
+    for i in range(n):
+        j = (i+1)%n
+        faces.append((i,i+n,j+n,j))
+    mesh_object(model,verts,faces)
+    return finish(key,edge)
+
+
+def palette(**colors):
+    slots.clear()
+    for key,hexcolor in colors.items():
+        mat = bpy.data.materials.new(model+'.'+key)
+        mat.diffuse_color = tuple((v/255)**2.2 for v in bytes.fromhex(hexcolor))+(1,)
+        mat.roughness = .21 if model=='cane' else .56
+        slots[key] = mat
+
+
+def save_special(offset):
+    models[model] = export()
+    for ob in parts:
+        ob.location.x += offset
+        ob.location.y += 1.0
+
+
+def handle(key, origin, width, depth, length, lean, bevel=.004):
+    x,y,z = origin
+    ob = block(key,x-sin(lean)*length/2,y,z+cos(lean)*length/2,width,depth,length,bevel)
+    ob.rotation_euler.y = -lean
+    return ob
+
+
+# A salt-bleached board. Split ends and missing corners are in the silhouette.
+model,parts = 'wood',[]
+palette(body='c6ae8f',trim='654430',rubber='33221b',sight='ecd4ac',steel='84543b')
+board = [(-.098,.035),(-.084,.009),(-.031,.007),(-.026,.112),(-.018,.008),
+         (.057,.004),(.065,.019),(.089,.022),(.094,.14),(.088,.15),(.096,.173),
+         (.092,.673),(.099,.695),(.094,1.091),(.072,1.113),(.038,1.117),
+         (.033,1.052),(.028,1.119),(-.063,1.124),(-.091,1.099),(-.097,.87),
+         (-.086,.857),(-.095,.814)]
+def plank(points):
+    return [(x-.18*z,z) for x,z in points]
+slab('body',plank(board),0,.054,.005)
+# Fine raised fibres, knots and tapered splits on both sides.
+from random import Random
+rng=Random(12)
+for y in [-.00055,.0538]:
+    for i in range(46):
+        x=rng.uniform(-.079,.079)
+        z=rng.uniform(.04,1.02)
+        h=min(rng.uniform(.023,.27),1.085-z)
+        w=rng.uniform(.00045,.002)
+        slab(rng.choice(['trim','sight']),plank([(x,z),(x+w,z+h*.44),
+             (x-.003,z+h),(x-w,z+h*.54)]),y,.0008,0)
+    for x,z,r in [(.016,.173,.016),(-.046,.57,.009),(.022,.89,.012)]:
+        for k in range(3):
+            ring=[(x+r*cos(a)*(1-k*.29),z+r*sin(a)*(1.78-k*.54)) for a in [i*pi/10 for i in range(20)]]
+            slab(['trim','body','rubber'][k],plank(ring),y+(-1 if y<0 else 1)*k*.00045,.0008,0)
+        slab('trim',plank([(x,z),(x+.005,z+.055),(x-.002,z+.138),(x+.001,z+.058)]),y,.0008,0)
+    for x,z in [(-.051,.09),(.044,.405),(-.032,1.038)]:
+        rod('steel',(x-.18*z,y-.001,z),(x-.18*z,y+.002,z),.006,edge=.0006)
+save_special(-.64)
+
+# Continuous heel and toe on a slim composite hockey stick.
+model,parts = 'hockey',[]
+palette(body='202228',trim='d61b2e',sight='f6f4e9',rubber='11141b')
+slab('body',[(-.258,.285),(-.17,.076),(-.148,.04),(-.117,.021),(-.072,.011),
+             (.033,.005),(.149,.009),(.185,.018),(.2,.033),(.206,.058),
+             (.2,.082),(.186,.095),(.166,.098),(.064,.083),(-.02,.079),
+             (-.072,.086),(-.109,.102),(-.14,.128),(-.165,.17),(-.216,.301)],0,.032,.006)
+angle=.396
+def stick(x,h):
+    return (-.184+cos(angle)*x-sin(angle)*h,.161+sin(angle)*x+cos(angle)*h)
+def section(h,w,d,length,key):
+    x,z=stick(0,h)
+    handle(key,(x,.016,z),w,d,length,angle)
+section(.005,.044,.032,.997,'body')
+section(.898,.046,.034,.111,'rubber')
+section(.996,.049,.038,.018,'rubber')
+for y in [-.0008,.0318]:
+    for h in [.14,.64]:
+        for key,pts in [('trim',[(-.016,0),(.016,.124),(.016,.275),(-.016,.138)]),
+                        ('sight',[(-.016,.038),(.016,.155),(.016,.238),(-.016,.124)])]:
+            slab(key,[stick(x,h+t) for x,t in pts],y+(.0004 if y>0 else -.0004)*(key=='sight'),.001,0)
+    for n in range(5):
+        h=.44+.023*n
+        slab('trim',[stick(x,h+t) for x,t in [(-.014,0),(.014,.013),(.014,.027),(-.014,.014)]],y,.001,0)
+save_special(.16)
+
+# Sweep a glossy striped tube along a straight shaft and a semicircular hook.
+model,parts = 'cane',[]
+palette(body='fff5db',trim='c5002e',sight='ee3543')
+R=.122
+r=.044
+path=[]
+for i in range(69):
+    path.append((-.122-.16*(1-i/68),1.09-(1.09-R-r-.005)*i/68,-pi/2+.172))
+for i in range(1,41):
+    t=pi*i/40
+    path.append((-R*cos(t),R+r+.005-R*sin(t),t-pi/2))
+for i in range(1,7):
+    path.append((R,R+r+.005+i*.012,pi/2))
+# Roll each end into a softly rounded lip.
+rings=[]
+for i,(x,z,t) in enumerate(path):
+    for a in ([-1.45,-1.1,-.7,-.36,0] if i==0 else [0,.36,.7,1.1,1.45] if i==len(path)-1 else [0]):
+        rings.append((x+.019*sin(a)*cos(t),z+.019*sin(a)*sin(t),t,r*cos(a)))
+verts,faces,colors=[],[],[]
+length=0
+phases=sorted(set([i/32 for i in range(32)]+[.47,.488,.52,.538,.57,.588]))
+n=len(phases)
+for i,(x,z,t,radius) in enumerate(rings):
+    if i:
+        length+=hypot(x-rings[i-1][0],z-rings[i-1][1])
+    for j,u in enumerate(phases):
+        a=2*pi*(u+length/.295)
+        verts.append((x+radius*sin(t)*cos(a),r+radius*sin(a),z-radius*cos(t)*cos(a)))
+        if i:
+            k=(i-1)*n+j
+            l=(i-1)*n+(j+1)%n
+            faces.append((k,l,l+n,k+n))
+            colors.append(1 if u<.21875 else 2 if any(lo<=u<lo+.018 for lo in [.47,.52,.57]) else 0)
+faces.extend([list(reversed(range(n))),list(range(len(verts)-n,len(verts)))])
+ob=mesh_object(model,verts,faces)
+parts.append(ob)
+for mat in slots.values():
+    ob.data.materials.append(mat)
+for poly,idx in zip(ob.data.polygons,colors):
+    poly.use_smooth=True
+    poly.material_index=idx
+save_special(.68)
+
+target=root/'client/src/rendering/putters.json'
 target.write_text(json.dumps(models,separators=(',',':')))
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Putters.blend'))
+(root/'shots').mkdir(exist_ok=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Special-Putters.blend'))
