@@ -122,4 +122,13 @@ describe('Star Saber color', () => {
     expect(sanitizeLoadout({ putter, saberColor: 'invalid' }, owned).saberColor).toBe('Red');
     expect(sanitizeLoadout({ putter }, owned)).toEqual({ ...DEFAULT_LOADOUT, putter });
   });
+
+  it('shares builder parts and replaces unknown ones', () => {
+    const loadout = { ...DEFAULT_LOADOUT, putter, saberHilt: 'Relic', saberBlade: 'Twin', saberFinish: 'Gold' };
+    expect(parseC2S({ t: 'loadout', loadout })).toEqual({ t: 'loadout', loadout });
+    expect(sanitizeLoadout(loadout, owned)).toEqual(loadout);
+    const odd = sanitizeLoadout({ putter, saberHilt: 'x', saberBlade: 'y', saberFinish: 'z' }, owned);
+    expect([odd.saberHilt, odd.saberBlade, odd.saberFinish]).toEqual(['Ranger', 'Single', 'Silver']);
+    expect(sanitizeLoadout({ ...loadout, putter: 'putter.classic' }, owned).saberHilt).toBeUndefined();
+  });
 });

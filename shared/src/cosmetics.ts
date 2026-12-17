@@ -445,7 +445,25 @@ export function saberColor(value?: string): SaberColor {
   return value && Object.hasOwn(SABER_COLORS, value) ? value as SaberColor : 'Red';
 }
 
-export type Loadout = Record<CosmeticSlot, string> & { saberColor?: SaberColor };
+/** Star Saber builder parts. Older clients drop these and show the stock saber. */
+export const SABER_HILTS = ['Ranger', 'Duelist', 'Relic', 'Heavy', 'Original'] as const;
+export const SABER_BLADES = ['Single', 'Twin', 'Guard'] as const;
+export const SABER_FINISHES = ['Silver', 'Gold', 'Black', 'Copper'] as const;
+export type SaberHilt = (typeof SABER_HILTS)[number];
+export type SaberBlade = (typeof SABER_BLADES)[number];
+export type SaberFinish = (typeof SABER_FINISHES)[number];
+const pick = <T extends string>(list: readonly T[], value?: string): T =>
+  list.includes(value as T) ? (value as T) : list[0];
+export const saberHilt = (v?: string) => pick(SABER_HILTS, v);
+export const saberBlade = (v?: string) => pick(SABER_BLADES, v);
+export const saberFinish = (v?: string) => pick(SABER_FINISHES, v);
+
+export type Loadout = Record<CosmeticSlot, string> & {
+  saberColor?: SaberColor;
+  saberHilt?: SaberHilt;
+  saberBlade?: SaberBlade;
+  saberFinish?: SaberFinish;
+};
 
 export const DEFAULT_LOADOUT: Loadout = {
   ball: 'ball.classic',
@@ -479,6 +497,11 @@ export function sanitizeLoadout(
     const c = id ? COSMETIC_BY_ID.get(id) : undefined;
     if (c && c.slot === slot && (!owned || owned.has(id!) || c.unlock.type === 'default')) out[slot] = id!;
   }
-  if (out.putter === 'putter.saber' && l.saberColor) out.saberColor = saberColor(l.saberColor);
+  if (out.putter === 'putter.saber') {
+    if (l.saberColor) out.saberColor = saberColor(l.saberColor);
+    if (l.saberHilt) out.saberHilt = saberHilt(l.saberHilt);
+    if (l.saberBlade) out.saberBlade = saberBlade(l.saberBlade);
+    if (l.saberFinish) out.saberFinish = saberFinish(l.saberFinish);
+  }
   return out;
 }

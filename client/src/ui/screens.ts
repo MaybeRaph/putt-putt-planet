@@ -12,6 +12,12 @@ import {
   SLOT_LABELS,
   SABER_COLORS,
   saberColor,
+  saberHilt,
+  saberBlade,
+  saberFinish,
+  SABER_HILTS,
+  SABER_BLADES,
+  SABER_FINISHES,
   type SaberColor,
   isOwned,
   type Cosmetic,
@@ -84,6 +90,8 @@ const WORLD_EMOJI: Record<string, string> = {
 };
 
 /** All menu screens. Each method renders one screen into the UI root. */
+const FINISH_SWATCH = { Silver: '#c9d3df', Gold: '#e3b04b', Black: '#2f313b', Copper: '#c47a4b' };
+
 export class Screens {
   constructor(private readonly game: Game) {}
 
@@ -1593,24 +1601,54 @@ export class Screens {
     const rarityEl = h('span', { class: 'lk-rarity' });
     const nameEl = h('h2', { class: 'lk-name' });
     const sourceEl = h('div', { class: 'lk-source' });
-    let blade = saberColor(g.profile.loadout().saberColor);
-    const palette = h('div', { class: 'lk-saber', role: 'group', 'aria-label': 'Blade color' });
-    const updatePalette = () => {
-      for (const button of palette.querySelectorAll('button'))
-        button.setAttribute('aria-pressed', String(button.title === blade));
+    // Star Saber builder: blade colour, hilt, blade layout and metal finish.
+    const worn = g.profile.loadout();
+    const build = {
+      saberColor: saberColor(worn.saberColor),
+      saberHilt: saberHilt(worn.saberHilt),
+      saberBlade: saberBlade(worn.saberBlade),
+      saberFinish: saberFinish(worn.saberFinish),
     };
-    for (const color of Object.keys(SABER_COLORS) as SaberColor[]) {
-      palette.append(h('button', {
-        title: color, 'aria-label': color + ' blade', style: '--blade:' + SABER_COLORS[color],
-        onclick: () => {
-          blade = color;
-          if (g.profile.loadout().putter === 'putter.saber' && isOwned(this.p, 'putter.saber'))
-            g.profile.equip('saberColor', blade);
-          preview.setLoadout({ ...g.profile.loadout(), putter: 'putter.saber', saberColor: blade });
-          updatePalette();
-        },
-      }));
-    }
+    type Part = keyof typeof build;
+    const palette = h('div', { class: 'lk-saber' });
+    const updatePalette = () => {
+      for (const button of palette.querySelectorAll<HTMLElement>('button[data-part]'))
+        button.setAttribute('aria-pressed', String(build[button.dataset.part as Part] === button.dataset.value));
+    };
+    const choose = (part: Part, value: string) => {
+      (build as Record<Part, string>)[part] = value;
+      if (g.profile.loadout().putter === 'putter.saber' && isOwned(this.p, 'putter.saber'))
+        g.profile.equip(part, value);
+      preview.setLoadout({ ...g.profile.loadout(), putter: 'putter.saber', ...build });
+      updatePalette();
+    };
+    const row = (label: string, part: Part, values: readonly string[], swatch?: (v: string) => string) =>
+      h(
+        'div',
+        { class: 'lk-saber-row', role: 'group', 'aria-label': label },
+        h('span', { class: 'lk-saber-label' }, label),
+        ...values.map((v) =>
+          h(
+            'button',
+            {
+              class: swatch ? 'dot' : 'chip',
+              title: v,
+              'aria-label': `${v} ${label.toLowerCase()}`,
+              'data-part': part,
+              'data-value': v,
+              style: swatch ? '--blade:' + swatch(v) : '',
+              onclick: () => choose(part, v),
+            },
+            swatch ? '' : v,
+          ),
+        ),
+      );
+    palette.append(
+      row('Hilt', 'saberHilt', SABER_HILTS),
+      row('Blade', 'saberBlade', SABER_BLADES),
+      row('Finish', 'saberFinish', SABER_FINISHES, (v) => FINISH_SWATCH[v as keyof typeof FINISH_SWATCH]),
+      row('Color', 'saberColor', Object.keys(SABER_COLORS), (v) => SABER_COLORS[v as SaberColor]),
+    );
     updatePalette();
     const action = h('button', { class: 'btn primary big lk-action', 'data-nav-skip': '' });
     const replay = h(
@@ -1669,7 +1707,7 @@ export class Screens {
       replay.classList.toggle('hidden', !['victory', 'hio', 'trail'].includes(c.slot));
       if (previewed !== c.id) {
         previewed = c.id;
-        preview.setLoadout({ ...g.profile.loadout(), [c.slot]: c.id, saberColor: blade });
+        preview.setLoadout({ ...g.profile.loadout(), [c.slot]: c.id, ...build });
         preview.play(c.slot, c.id);
       }
       grid.querySelectorAll('.lk-tile.sel').forEach((t) => t.classList.remove('sel'));
@@ -1680,7 +1718,8 @@ export class Screens {
       const p = this.p;
       if (isOwned(p, c.id)) {
         if (g.profile.loadout()[c.slot] !== c.id) {
-          if (c.id === 'putter.saber') g.profile.equip('saberColor', blade);
+          if (c.id === 'putter.saber')
+            for (const [part, value] of Object.entries(build)) g.profile.equip(part as Part, value);
           g.profile.equip(c.slot, c.id);
           audio.ui('buy');
           render(false);
