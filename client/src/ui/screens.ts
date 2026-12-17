@@ -10,6 +10,9 @@ import {
   ACHIEVEMENTS,
   COSMETICS,
   SLOT_LABELS,
+  SABER_COLORS,
+  saberColor,
+  type SaberColor,
   isOwned,
   type Cosmetic,
   type CosmeticSlot,
@@ -1590,6 +1593,25 @@ export class Screens {
     const rarityEl = h('span', { class: 'lk-rarity' });
     const nameEl = h('h2', { class: 'lk-name' });
     const sourceEl = h('div', { class: 'lk-source' });
+    let blade = saberColor(g.profile.loadout().saberColor);
+    const palette = h('div', { class: 'lk-saber', role: 'group', 'aria-label': 'Blade color' });
+    const updatePalette = () => {
+      for (const button of palette.querySelectorAll('button'))
+        button.setAttribute('aria-pressed', String(button.title === blade));
+    };
+    for (const color of Object.keys(SABER_COLORS) as SaberColor[]) {
+      palette.append(h('button', {
+        title: color, 'aria-label': color + ' blade', style: '--blade:' + SABER_COLORS[color],
+        onclick: () => {
+          blade = color;
+          if (g.profile.loadout().putter === 'putter.saber' && isOwned(this.p, 'putter.saber'))
+            g.profile.equip('saberColor', blade);
+          preview.setLoadout({ ...g.profile.loadout(), putter: 'putter.saber', saberColor: blade });
+          updatePalette();
+        },
+      }));
+    }
+    updatePalette();
     const action = h('button', { class: 'btn primary big lk-action', 'data-nav-skip': '' });
     const replay = h(
       'button',
@@ -1608,6 +1630,7 @@ export class Screens {
 
     const showInfo = (c: Cosmetic) => {
       selected = c;
+      palette.hidden = c.id !== 'putter.saber';
       const p = this.p;
       const owned = isOwned(p, c.id);
       const equipped = g.profile.loadout()[c.slot] === c.id;
@@ -1646,7 +1669,7 @@ export class Screens {
       replay.classList.toggle('hidden', !['victory', 'hio', 'trail'].includes(c.slot));
       if (previewed !== c.id) {
         previewed = c.id;
-        preview.setLoadout({ ...g.profile.loadout(), [c.slot]: c.id });
+        preview.setLoadout({ ...g.profile.loadout(), [c.slot]: c.id, saberColor: blade });
         preview.play(c.slot, c.id);
       }
       grid.querySelectorAll('.lk-tile.sel').forEach((t) => t.classList.remove('sel'));
@@ -1657,6 +1680,7 @@ export class Screens {
       const p = this.p;
       if (isOwned(p, c.id)) {
         if (g.profile.loadout()[c.slot] !== c.id) {
+          if (c.id === 'putter.saber') g.profile.equip('saberColor', blade);
           g.profile.equip(c.slot, c.id);
           audio.ui('buy');
           render(false);
@@ -1796,6 +1820,7 @@ export class Screens {
             rarityEl,
             nameEl,
             sourceEl,
+            palette,
             h('div', { class: 'lk-actions' }, action, replay),
           ),
         ),

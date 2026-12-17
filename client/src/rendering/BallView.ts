@@ -766,7 +766,7 @@ export class BallView {
     this.hat.position.y = R * 0.85;
     if (ghost) this.hat.traverse((o) => ((o as THREE.Mesh).castShadow = false));
     this.root.add(this.hat);
-    this.putter = buildPutter(loadout.putter);
+    this.putter = buildPutter(loadout.putter, loadout.saberColor);
     this.putter.visible = false;
     this.root.add(this.putter);
     this.trail = new TrailRibbon(loadout.trail, ghost);
