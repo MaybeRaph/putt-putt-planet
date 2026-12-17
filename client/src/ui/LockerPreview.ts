@@ -41,7 +41,7 @@ export class LockerPreview {
   private zoom = 1;
 
   /** `hero`: the v1.14 prototype stage, a lit plinth in a tall frame instead of a lawn disc. */
-  constructor(private readonly hero = false) {
+  constructor(private readonly hero = false, private readonly calm = false) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'locker-canvas';
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
@@ -182,7 +182,7 @@ export class LockerPreview {
           false,
         );
       } else {
-        this.ball.update(new THREE.Vector3(0, 0.16, 0), new THREE.Vector3(), dt, false, false);
+        this.ball.update(new THREE.Vector3(0, 0.16, 0), new THREE.Vector3(), dt, false, this.calm);
         this.ball.showPutter(this.slot === 'putter', Math.PI / 2, 0);
         if (this.slot === 'putter') this.ball.root.position.z += 0.09;
       }

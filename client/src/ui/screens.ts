@@ -1552,7 +1552,7 @@ export class Screens {
    */
   locker(back: () => void = () => this.mainMenu(), slot: CosmeticSlot = 'ball'): void {
     const g = this.game;
-    const preview = new LockerPreview(true);
+    const preview = new LockerPreview(true, g.settings.reducedMotion);
     preview.setLoadout(g.profile.loadout());
     preview.focus(slot);
     const slots = Object.keys(SLOT_LABELS) as CosmeticSlot[];

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COSMETIC_BY_ID, type Loadout } from '@ppp/shared';
+import { toolPutter } from './ToolPutters';
 import { buildSaber } from './Saber';
 import models from './putters.json';
 import { canvasTexture, toon } from './materials';
@@ -158,6 +159,7 @@ function geometry(model: Model, slot: Slot) {
 
 // Local +Z faces the ball, with the sole immediately above Y=0.
 export function buildPutter(id: string, saber: Partial<Loadout> = {}) {
+  if (id === 'putter.tesla' || id === 'putter.hedge') return toolPutter(id);
   const item = COSMETIC_BY_ID.get(id);
   const c = item?.slot === 'putter' ? item : COSMETIC_BY_ID.get('putter.classic')!;
   const shape = c.shape ?? 'blade';

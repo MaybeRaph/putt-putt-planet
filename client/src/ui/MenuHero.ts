@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { animateCoil } from '../rendering/ToolPutters';
 import { PHYSICS, type Loadout } from '@ppp/shared';
 import { BallView, buildPutter } from '../rendering/BallView';
 import { Particles } from '../rendering/Particles';
@@ -375,6 +376,7 @@ export class MenuHero {
       this.char.rotation.z = Math.sin(this.t * 1.7) * 0.03;
     }
     if (this.ball) this.ball.update(new THREE.Vector3(0, R + y, 0), new THREE.Vector3(), dt, false, calm);
+    if (this.putter) animateCoil(this.putter, dt, calm);
     if (this.putter) this.putter.rotation.z = -0.32 + (calm ? 0 : Math.sin(this.t * 1.7 + 0.6) * 0.04);
     // The shadow stays on the turf, shrinking while the ball is up.
     const lift = this.ball ? Math.max(0, this.ball.root.position.y - R) : 0;
