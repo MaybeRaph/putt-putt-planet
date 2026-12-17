@@ -63,7 +63,7 @@ def export():
             if slots[key].name not in ob.data.materials:
                 continue
             obj = ob.evaluated_get(graph)
-            mesh = obj.data
+            mesh = obj.to_mesh() if ob.type == 'CURVE' else obj.data
             matrix = obj.matrix_world
             normals = mesh.corner_normals
             for tri in mesh.loop_triangles:
@@ -77,6 +77,8 @@ def export():
                         lookup[v] = len(lookup)
                         verts.extend(v)
                     indices.append(lookup[v])
+            if ob.type == 'CURVE':
+                obj.to_mesh_clear()
         assert verts and indices, (model,key)
         data[key] = [verts, indices]
     return data
@@ -276,7 +278,158 @@ for poly,idx in zip(ob.data.polygons,colors):
     poly.material_index=idx
 save_special(.68)
 
+def oval(key, center, size, tilt=0, segments=20):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments,ring_count=12,location=center)
+    ob=bpy.context.object
+    ob.scale=size
+    ob.rotation_euler.y=tilt
+    ob.data.materials.append(slots[key])
+    ob.name=model+'.'+key
+    for poly in ob.data.polygons:
+        poly.use_smooth=True
+    parts.append(ob)
+
+
+def sweep(key, points, width, y):
+    # Smooth tapered tube in the plane of the club.
+    verts, faces=[],[]
+    n=16
+    for i,(x,z,radius) in enumerate(points):
+        left=points[max(0,i-1)]
+        right=points[min(len(points)-1,i+1)]
+        t=atan2(right[1]-left[1],right[0]-left[0])
+        for j in range(n):
+            a=2*pi*j/n
+            verts.append((x+radius*sin(t)*cos(a),y+radius*width*sin(a),z-radius*cos(t)*cos(a)))
+            if i:
+                k=(i-1)*n+j
+                l=(i-1)*n+(j+1)%n
+                faces.append((k,l,l+n,k+n))
+    faces.extend([list(reversed(range(n))),list(range(len(verts)-n,len(verts)))])
+    ob=mesh_object(model+'.'+key,verts,faces)
+    ob.data.materials.append(slots[key])
+    for poly in ob.data.polygons:
+        poly.use_smooth=True
+    parts.append(ob)
+
+
+def row_two(offset):
+    save_special(offset)
+    for ob in parts:
+        ob.location.y+=1
+
+
+# A little upside-down lawn ornament. The round cheek is the striking surface.
+model,parts='flamingo',[]
+palette(body='ff6494',trim='e82f65',sight='ffb87e',rubber='211824',steel='fff3d4')
+y=.081
+oval('body',(0,y,.089),(.105,.081,.083),-.12)
+# The S bend grows wider where it enters the breast.
+curve=bpy.data.curves.new('Flamingo neck','CURVE')
+curve.dimensions='3D'
+curve.resolution_u=6
+curve.bevel_depth=.039
+curve.bevel_resolution=3
+curve.use_fill_caps=True
+spline=curve.splines.new('BEZIER')
+path=[(-.04,.094,1.24),(-.14,.115,1.02),(-.181,.193,.86),(-.155,.278,.85),
+      (-.056,.365,.92),(-.049,.435,1.12),(-.114,.501,1.68),(-.199,.529,1.87)]
+spline.bezier_points.add(len(path)-1)
+for pt,(x,z,radius) in zip(spline.bezier_points,path):
+    pt.co=x,y,z
+    pt.handle_left_type=pt.handle_right_type='AUTO'
+    pt.radius=radius
+neck=bpy.data.objects.new('Flamingo neck',curve)
+bpy.context.collection.objects.link(neck)
+curve.materials.append(slots['body'])
+parts.append(neck)
+oval('body',(-.215,y,.547),(.215,.107,.122),.12)
+oval('trim',(-.39,y,.568),(.124,.068,.053),.23)
+for side in [-1,1]:
+    oval('trim',(-.253,y+side*.063,.524),(.174,.051,.082),.18)
+    for i in range(4):
+        oval('body',(-.315+i*.035,y+side*.094,.505+i*.018),(.096-i*.006,.023,.022),.27+i*.08,14)
+    oval('steel',(.04,y+side*.068,.078),(.027,.011,.025))
+    oval('rubber',(.044,y+side*.077,.078),(.014,.006,.015))
+    oval('steel',(.048,y+side*.082,.083),(.004,.002,.004),0,10)
+    # Two parallel legs and webbed feet at the handle.
+    a=(-.209+side*.036,y,.613)
+    b=(-.268+side*.026,y,.866)
+    c=(-.31+side*.021,y,1.096)
+    rod('trim',a,b,.015,.012)
+    oval('trim',b,(.017,.016,.022))
+    rod('trim',b,c,.012,.014)
+    oval('trim',(c[0]+.026,y+side*.019,1.097),(.059,.023,.017),-.16)
+    for j in [-1,0,1]:
+        rod('trim',(c[0]+.03,y+side*.02,1.098),(c[0]+.095-abs(j)*.012,y+side*.02+j*.019,1.112),.01,.006)
+sweep('sight',[(.066,.105,.043),(.104,.108,.043),(.14,.115,.036),(.156,.124,.032)],1.15,y)
+sweep('rubber',[(.147,.12,.035),(.166,.129,.032),(.179,.15,.026),(.188,.177,.017),(.188,.203,.004)],1.1,y)
+row_two(.12)
+
+
+# Vintage enamel moon cruiser. Brass rivets and a domed blue porthole.
+model,parts='rocket',[]
+palette(body='f1e7d6',trim='d62332',rubber='163047',steel='e7a341',sight='10bfea')
+y=.152
+def barrel(key,z0,z1,r0,r1=None,b=.003):
+    rod(key,(0,y,z0),(0,y,z1),r0,r1,b)
+
+barrel('rubber',.005,.121,.15,.104,.008)
+barrel('steel',.019,.039,.149,.143)
+barrel('trim',.103,.235,.102,.132)
+barrel('steel',.203,.228,.131,.135)
+barrel('body',.223,.508,.133,.154)
+barrel('body',.505,.756,.154,.133)
+barrel('trim',.731,.766,.137,.132)
+barrel('steel',.761,.779,.134,.13)
+sweep('trim',[(0,.774,.13),(0,.82,.121),(0,.878,.104),(0,.939,.077),(0,.999,.044),(0,1.047,.009)],1,y)
+rod('steel',(0,y,1.036),(0,y,1.106),.007)
+oval('steel',(0,y,1.104),(.019,.019,.019))
+for side in [-1,1]:
+    profile=[(.077,.134),(.197,.013),(.235,.013),(.227,.136),(.212,.216),(.174,.295),(.112,.355)]
+    slab('trim',[(side*x,z) for x,z in profile[::side]],y-.023,.046,.009)
+    rod('steel',(side*.213,y,.009),(side*.213,y,.025),.026)
+    for key,r,d in [('rubber',.093,.164),('steel',.086,.174),('rubber',.068,.179)]:
+        rod(key,(0,y+side*.102,.592),(0,y+side*d,.592),r,edge=.004)
+    oval('sight',(0,y+side*.174,.592),(.06,.024,.06))
+    for j in range(8):
+        a=j*pi/4
+        oval('body',(.077*cos(a),y+side*.174,.592+.077*sin(a)),(.005,.004,.005),0,10)
+    for i in range(3):
+        block('rubber',0,y+side*(.142-i*.002),.39-i*.029,.081,.012,.012,.005)
+barrel('trim',.432,.451,.152,.154)
+row_two(-.71)
+
+
+# Croquet. The barrel axis follows the shot so the circular end meets the ball.
+model,parts='hammer',[]
+palette(body='995329',steel='e5aa4e',trim='cd3033',sight='edbf82',rubber='45251a')
+y=.153
+rod('body',(0,.004,.104),(0,.302,.104),.099,edge=.008)
+for side in [-1,1]:
+    def along(distance):
+        return (0,y+side*distance,.104)
+    rod('steel',along(.112),along(.137),.101,edge=.002)
+    rod('rubber',along(.1),along(.105),.1)
+    rod('sight',along(.147),along(.153),.088,edge=.002)
+    rod('body',along(.151),along(.154),.079)
+    rod('trim',along(.153),along(.155),.023)
+block('sight',0,y,.203,.008,.203,.002,.0008)
+barrel('rubber',.18,.238,.043,.03)
+barrel('steel',.224,.242,.035,.031)
+barrel('sight',.235,.923,.027,.022)
+for z in [.26,.284,.752,.777]:
+    barrel('trim',z,z+.013,.028,.028,.001)
+barrel('steel',.812,.834,.031)
+barrel('rubber',.828,1.107,.03,.035)
+for i in range(14):
+    z=.836+.019*i
+    barrel('body',z,z+.005,.031+i*.00036,.031+i*.00036,.001)
+barrel('steel',1.096,1.11,.036)
+barrel('trim',1.106,1.125,.035,.032)
+row_two(.68)
+
 target=root/'client/src/rendering/putters.json'
 target.write_text(json.dumps(models,separators=(',',':')))
 (root/'shots').mkdir(exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Special-Putters.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Retro-Putters.blend'))

@@ -7,6 +7,9 @@ type Model = keyof typeof models;
 type Slot = keyof typeof models.blade;
 const special = new Map<string, Model>([
   ['putter.wood', 'wood'],
+  ['putter.rocket', 'rocket'],
+  ['putter.flamingo', 'flamingo'],
+  ['putter.hammer', 'hammer'],
   ['putter.hockey', 'hockey'],
   ['putter.cane', 'cane'],
 ]);
@@ -112,6 +115,30 @@ export function buildPutter(id: string) {
       body: toon('#fff4de', { roughness: 0.22 }),
       trim: toon('#c00026', { roughness: 0.21 }),
       sight: toon('#e92a3a', { roughness: 0.24 }),
+    });
+  if (model === 'flamingo')
+    Object.assign(finishes, {
+      body: toon('#ff558e', { roughness: 0.31 }),
+      trim: toon('#dc2154', { roughness: 0.35 }),
+      sight: toon('#ffad65'),
+      rubber: toon('#211824', { roughness: 0.29 }),
+      steel: toon('#fff3d4'),
+    });
+  if (model === 'rocket')
+    Object.assign(finishes, {
+      body: toon('#eee7d9', { roughness: 0.26, metalness: 0.32 }),
+      trim: toon('#d62332', { roughness: 0.23, metalness: 0.22 }),
+      rubber: toon('#163047', { roughness: 0.37 }),
+      steel: toon('#e7a341', { metalness: 0.61, roughness: 0.23 }),
+      sight: toon('#089fd5', { metalness: 0.32, roughness: 0.12, emissive: 0.14 }),
+    });
+  if (model === 'hammer')
+    Object.assign(finishes, {
+      body: toon('#904020', { roughness: 0.37 }),
+      trim: toon('#b71d23', { roughness: 0.32 }),
+      rubber: toon('#412118'),
+      steel: toon('#e5aa4e', { metalness: 0.66, roughness: 0.24 }),
+      sight: toon('#dca668'),
     });
   const group = new THREE.Group();
   group.name = c.id;
