@@ -441,6 +441,11 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.20.3 — Tesla Coil and Hedge Trimmer (released)
+
+- `client/src/rendering/ToolPutters.ts` builds the Tesla Coil and Hedge Trimmer putters in Three.js; the coil's
+  electric arcs follow the swing. Client-only: cosmetics, protocol and content version unchanged.
+
 ## v1.20.2 — Star Saber builder (released)
 
 - The Star Saber is now built from parts, chosen in the Locker under the blade colors: hilt (Ranger,
