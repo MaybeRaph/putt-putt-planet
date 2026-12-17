@@ -980,6 +980,91 @@ export class Screens {
     );
   }
 
+  /**
+   * Whether the pause menu offers Invite: in a friends' game with a free seat (late joiners can
+   * jump in), but not the daily challenge, and not for a direct-game guest (only its host invites).
+   */
+  private canInvite(): boolean {
+    const g = this.game;
+    const room = g.room;
+    if (!room || !g.scene || room.mode === 'daily') return false;
+    if (room.players.length >= RULES.maxPlayers) return false;
+    return !!g.localHost || g.net.kind !== 'peer';
+  }
+
+  /** Pause menu: the room code (or, hosting a direct game, invite codes) so a friend can join mid-game. */
+  private inviteModal(): void {
+    const g = this.game;
+    const room = g.room;
+    if (!room) return this.pause();
+    const back = h('button', { class: 'btn', onclick: () => this.pause() }, 'Back');
+    if (g.localHost)
+      return g.ui.showOverlay(
+        h(
+          'div',
+          { class: 'modal wide invite-modal' },
+          h('h2', {}, 'Invite a friend'),
+          this.invitePanel(g.localHost),
+          back,
+        ),
+      );
+    const link = `${location.origin}${location.pathname}?join=${room.code}`;
+    const copy = (text: string, done: string) =>
+      void navigator.clipboard?.writeText(text).then(
+        () => g.ui.toast(done, 'good'),
+        () => g.ui.toast(text),
+      );
+    const lan = g.lanAddresses.length > 0;
+    g.ui.showOverlay(
+      h(
+        'div',
+        { class: 'modal invite-modal' },
+        h('h2', {}, 'Invite a friend'),
+        h(
+          'p',
+          { class: 'muted' },
+          lan
+            ? 'Your friend picks Play with Friends → Join by address, then types the address and this room code.'
+            : 'Your friend picks Play with Friends → Join a room and types this code. They jump straight into the game.',
+        ),
+        h(
+          'div',
+          { class: 'lb-code card2' },
+          h('div', { class: 'lb-label' }, 'Room code'),
+          h(
+            'div',
+            { class: 'lb-tiles', 'aria-label': `Room code ${room.code}` },
+            ...[...room.code].map((ch, i) => h('span', { style: `--i:${i}` }, ch)),
+          ),
+          lan ? h('div', { class: 'lb-lan' }, 'Address: ', h('b', {}, g.lanAddresses.join('  or  '))) : null,
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h(
+            'button',
+            {
+              class: 'btn primary',
+              'data-autofocus': '',
+              onclick: () => copy(room.code, 'Room code copied!'),
+            },
+            'Copy code',
+          ),
+          lan
+            ? null
+            : h(
+                'button',
+                { class: 'btn', onclick: () => copy(link, 'Invite link copied!') },
+                icon('link', 16),
+                'Copy invite link',
+              ),
+        ),
+        h('small', { class: 'muted' }, `${room.players.length}/${RULES.maxPlayers} players`),
+        back,
+      ),
+    );
+  }
+
   lobby(): void {
     const g = this.game;
     this.inLobbySub = false;
@@ -2036,6 +2121,7 @@ export class Screens {
                 })
               : null,
             item('gear', 'Settings', () => this.settings(() => this.pause(), true)),
+            this.canInvite() ? item('link', 'Invite', () => this.inviteModal()) : null,
             online && g.room && g.room.hostId === g.profile.profile.id && g.room.players.length > 1
               ? item('people', 'Players', () => this.playersModal())
               : null,
