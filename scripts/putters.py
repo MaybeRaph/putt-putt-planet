@@ -429,7 +429,184 @@ barrel('steel',1.096,1.11,.036)
 barrel('trim',1.106,1.125,.035,.032)
 row_two(.68)
 
+def last_row(offset):
+    save_special(offset)
+    for ob in parts:
+        ob.location.y+=2
+
+
+def surface(name, rows, material, smooth=True):
+    n=len(rows[0])
+    faces=[]
+    for i in range(len(rows)-1):
+        for j in range(n):
+            k=i*n+j
+            l=i*n+(j+1)%n
+            faces.append((k,l,l+n,k+n))
+    faces.extend([list(reversed(range(n))),list(range(n*(len(rows)-1),n*len(rows)))])
+    ob=mesh_object(name,[v for row in rows for v in row],faces)
+    parts.append(ob)
+    for mat in slots.values():
+        ob.data.materials.append(mat)
+    for poly in ob.data.polygons:
+        i,j=divmod(poly.index,n)
+        if i<len(rows)-1:
+            poly.use_smooth=smooth
+            poly.material_index=material(i,j)
+    return ob
+
+
+# Strawberry and cream foil, gathered and twisted around a white paper stick.
+model,parts='lollipop',[]
+palette(body='ff3f81',trim='f00043',sight='fff5dd',steel='ffe239')
+y=.179
+barrel('sight',.287,1.125,.017,.017,.002)
+barrel('trim',1.109,1.117,.0176,.0176,.0005)
+rows=[]
+for i in range(33):
+    t=-pi/2+.05+i*(pi-.28)/32
+    ring=[]
+    for j in range(64):
+        u=2*pi*j/64
+        a=u+.85*sin(t)
+        r=.161*cos(t)*(1+.012*sin(13*u+3*t)+.01*sin(23*u-4*t)+.026*sin(16*u)*sin(t)**2)
+        ring.append((r*cos(a),y+r*sin(a),.167+.16*sin(t)))
+    rows.append(ring)
+for i,(z,r) in enumerate([(.336,.018),(.349,.024),(.362,.021),(.382,.046),(.412,.064),(.417,.059),(.398,.024),(.374,.016)]):
+    ring=[]
+    for j in range(64):
+        u=2*pi*j/64
+        a=u+.84+i*.24
+        radius=r*(1+.135*sin(12*u)+.09*cos(7*u))
+        ring.append((radius*cos(a),y+radius*sin(a),z+(.009*sin(9*u) if i in (4,5) else 0)))
+    rows.append(ring)
+surface('Twisted foil',rows,lambda i,j: 2 if j%16 in (0,1,4) else 1 if j%16<9 else 0)
+barrel('trim',.335,.349,.026,.026)
+for side in (-1,1):
+    for key,radius,dep in [('trim',.113,.168),('steel',.106,.171)]:
+        edge=[]
+        for j in range(80):
+            a=2*pi*j/80
+            r=radius*(1+.054*cos(10*a))
+            edge.append((r*cos(a),.166+r*sin(a)))
+        slab(key,edge,y-dep if side<0 else y+dep-.029,.029,.002)
+last_row(-.64)
+
+
+# A frozen drip turned point-up, with uneven growth rings and smaller fused tips.
+model,parts='icepick',[]
+palette(body='88cef0',trim='408bc6',sight='e9fbff',steel='b8e7fc')
+y=.112
+def icicle(x,depth,z0,height,base,bend,count):
+    rows=[]
+    for i in range(count+1):
+        ring=[]
+        f=i/count
+        for j in range(24):
+            a=j*pi/12
+            ripple=sin(2*pi*i/4+1.4*sin(f*23)+.65*sin(3*a+f*9)+.5*sin(f*13))
+            radius=base*(.021+.979*(1-f)**.76)*(1+.041*ripple+.052*sin(7*a+f*4)+.046*cos(5*a-f*3))
+            z=z0+height*f
+            ring.append((x+bend*f+radius*cos(a),depth+radius*sin(a),z))
+        rows.append(ring)
+    surface('Frost ribs',rows,lambda i,j: 2 if i<2 or j in (3,15) else 1 if j in (7,19,22) else 3 if j%4==0 else 0,True)
+icicle(0,y,.006,1.126,.104,-.092,100)
+icicle(.069,y+.014,.007,.372,.051,.046,36)
+icicle(-.067,y-.009,.008,.25,.043,-.07,24)
+last_row(0)
+
+
+# Forged combination spanner: open lower jaw, recessed shank, twelve-point box end.
+model,parts='wrench',[]
+palette(body='777876',trim='854121',steel='b7b5a8',rubber='434447')
+outline=[(-.091,.009),(-.067,.01),(-.067,.139),(-.044,.161),(.046,.161),
+         (.069,.138),(.069,.01),(.098,.014),(.134,.059),(.147,.111),
+         (.142,.164),(.122,.208),(.084,.244),(.054,.258),(.043,.313),
+         (.047,.893),(.064,.925),(-.064,.925),(-.047,.893),(-.043,.313),
+         (-.057,.26),(-.104,.23),(-.138,.184),(-.15,.116),(-.135,.058)]
+def forged(points):
+    return [(x-.126*(z-.118),z) for x,z in points]
+slab('body',forged(outline),.002,.067,.008)
+for side in (-1,1):
+    # Raised forging lips leave an inset channel.
+    for sign in (-1,1):
+        x=sign*.034
+        slab('steel',forged([(x-.006,.302),(x+.006,.302),(x+.007,.89),(x-.007,.89)]),
+             -.003 if side<0 else .067,.007,.002)
+    slab('rubber',forged([(-.022,.312),(.022,.312),(.027,.33),(.027,.865),
+         (.022,.883),(-.022,.883),(-.027,.865),(-.027,.33)]),.0005 if side<0 else .068,.003,.001)
+    for i in range(3):
+        z=.347+i*.022
+        slab('trim',forged([(-.02,z),(.02,z+.012),(.02,z+.023),(-.02,z+.011)]),
+             -.001 if side<0 else .07,.002,.0003)
+n=48
+verts=[]
+faces=[]
+for depth in [0,.071]:
+    for outer in (True,False):
+        for j in range(n):
+            a=2*pi*j/n
+            r=.113 if outer else [.068,.073,.083,.073][j%4]
+            verts.append((-.113+r*cos(a),depth,1.023+r*sin(a)))
+for j in range(n):
+    k=(j+1)%n
+    faces.extend([(j,k,n+k,n+j),(2*n+j,3*n+j,3*n+k,2*n+k),
+                  (j,2*n+j,2*n+k,k),(n+j,n+k,3*n+k,3*n+j)])
+mesh_object('Box end',verts,faces)
+finish('body',.004)
+last_row(.64)
+
+# Bamboo Cane: thickened joints, hollow cut rim, and two sprays of folded leaves.
+model,parts='bamboo',[]
+palette(body='84ad39',trim='51722b',sight='d9d986',steel='accc44',rubber='34391a')
+y=.085
+def culm(z):
+    return (-.112*z+.013*sin(z*7),y,z)
+def girth(z):
+    return .079-.026*z
+nodes=[.006,.158,.354,.577,.813,1.018,1.094]
+rows=[]
+tones=[]
+def cane_ring(z,r,key,slant=0):
+    x,y,_=culm(z)
+    rows.append([(x+r*cos(a),y+r*sin(a),z+slant*cos(a)) for a in [j*pi/16 for j in range(32)]])
+    tones.append(key)
+for i,z in enumerate(nodes[:-1]):
+    h=nodes[i+1]-z
+    r=girth(z)
+    for dz,width,tone in [(0,1,1),(.006,1.043,2),(.011,1.048,3),(.016,1,1),(.019,.99,0),(.025,1,0),(.6*h,.95,0)]:
+        cane_ring(z+dz,r*width,tone)
+cane_ring(1.094,.054,2,.025)
+cane_ring(1.094,.041,4,.025)
+cane_ring(1.055,.04,4)
+cane_ring(1.054,.001,4)
+surface('Hollow culm',rows,lambda i,j: tones[i] if tones[i] else (3 if j in [2,8,9,21,28] else 0))
+for z,sign in [(.162,1),(.583,-1)]:
+    x,y,_=culm(z)
+    anchor=Vector((x+.052*sign,y-.021,z))
+    tip=anchor+Vector((.143*sign,-.018,.147))
+    rod('trim',anchor,tip,.011,.004)
+    for k,(dx,dz) in enumerate([(.135,-.044),(.021,.141),(.147,.064),(.078,.132)]):
+        start=anchor.lerp(tip,.26+.23*k)
+        delta=Vector((sign*dx,.024*sin(3*k),dz))
+        across=Vector((-dz,0,sign*dx)).normalized()
+        positions=[]
+        for j in range(9):
+            f=j/8
+            mid=start+delta*f+Vector((0,-.022,.155))*f*(1-f)
+            w=.024*sin(pi*f)+.0002
+            positions.extend([mid-across*w,mid-Vector((0,w*.34,0)),mid+across*w])
+        faces=[]
+        for j in range(8):
+            for i in (3*j,3*j+1):
+                faces.append((i,i+1,i+4,i+3))
+        ob=mesh_object('Folded leaf',positions,faces)
+        ob.data.materials.append(slots['trim' if k%2 else 'steel'])
+        ob.modifiers.new('Leaf thickness','SOLIDIFY').thickness=.0012
+        parts.append(ob)
+last_row(1.28)
+
 target=root/'client/src/rendering/putters.json'
 target.write_text(json.dumps(models,separators=(',',':')))
 (root/'shots').mkdir(exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Retro-Putters.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Collectible-Putters.blend'))

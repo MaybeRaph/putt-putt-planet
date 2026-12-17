@@ -7,12 +7,87 @@ type Model = keyof typeof models;
 type Slot = keyof typeof models.blade;
 const special = new Map<string, Model>([
   ['putter.wood', 'wood'],
+  ['putter.bamboo', 'bamboo'],
+  ['putter.lollipop', 'lollipop'],
+  ['putter.icepick', 'icepick'],
+  ['putter.wrench', 'wrench'],
   ['putter.rocket', 'rocket'],
   ['putter.flamingo', 'flamingo'],
   ['putter.hammer', 'hammer'],
   ['putter.hockey', 'hockey'],
   ['putter.cane', 'cane'],
 ]);
+let wrapper: THREE.MeshStandardMaterial | undefined;
+function badge() {
+  if (wrapper) return wrapper;
+  const map = canvasTexture(256, (ctx, s) => {
+    ctx.fillStyle = '#ffda28';
+    ctx.fillRect(0, 0, s, s);
+    ctx.translate(s / 2, s / 2);
+    ctx.rotate(-0.15);
+    ctx.textAlign = 'center';
+    ctx.font = 'italic 900 76px "Lilita One",sans-serif';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#fff2a4';
+    ctx.fillStyle = '#cf0635';
+    for (const [word, y] of [
+      ['Putt', -6],
+      ['Pop', 55],
+    ] as const) {
+      ctx.strokeText(word, 0, y);
+      ctx.fillText(word, 0, y);
+    }
+  });
+  wrapper = new THREE.MeshStandardMaterial({ map, roughness: 0.35 });
+  return wrapper;
+}
+
+let forged: THREE.MeshStandardMaterial | undefined;
+function wornSteel() {
+  if (forged) return forged;
+  const map = canvasTexture(512, (ctx, s) => {
+    let seed = 29;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const image = ctx.createImageData(s, s);
+    const grain = Array.from({ length: s * s }, random);
+    const noise = (x: number, y: number, scale: number) => {
+      const a = x / scale,
+        b = y / scale,
+        i = Math.floor(a),
+        j = Math.floor(b);
+      const at = (u: number, v: number) => grain[(u % (s / scale)) + s * (v % (s / scale))];
+      return THREE.MathUtils.lerp(
+        THREE.MathUtils.lerp(at(i, j), at(i + 1, j), a - i),
+        THREE.MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), a - i),
+        b - j,
+      );
+    };
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const age = noise(x, y, 64) * 0.38 + noise(x, y, 16) * 0.31 + noise(x, y, 4) * 0.21 + random() * 0.1;
+        const m = THREE.MathUtils.smoothstep(age, 0.49, 0.57);
+        const light =
+          (random() - 0.5) * 42 + 20 * Math.sin(y * 0.8) * random() - Math.max(0, age - 0.6) * 270;
+        const offset = (y * s + x) * 4;
+        image.data[offset] = 116 + 7 * m + light;
+        image.data[offset + 1] = 122 - 72 * m + light;
+        image.data[offset + 2] = 126 - 106 * m + light;
+        image.data[offset + 3] = 255;
+      }
+    ctx.putImageData(image, 0, 0);
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  forged = new THREE.MeshStandardMaterial({
+    map,
+    bumpMap: map,
+    bumpScale: 0.0017,
+    metalnessMap: map,
+    metalness: 0.86,
+    roughness: 0.56,
+  });
+  return forged;
+}
+
 let plank: THREE.MeshStandardMaterial | undefined;
 function timber() {
   if (plank) return plank;
@@ -61,6 +136,18 @@ function geometry(model: Model, slot: Slot) {
         );
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     }
+    if ((model === 'lollipop' && slot === 'steel') || model === 'wrench') {
+      const uv = [];
+      for (let i = 0; i < positions.length; i += 3) {
+        const x = positions[i],
+          y = positions[i + 1],
+          z = positions[i + 2];
+        if (model === 'lollipop') uv.push(0.5 + (z < -0.179 ? -x : x) / 0.229, 0.5 + (y - 0.166) / 0.229);
+        else uv.push(0.5 + 2.25 * (x - z * 0.6), 1.85 * y + 0.7 * z);
+      }
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    }
+
     g.setIndex(indices);
     cache.set(key, g);
   }
@@ -139,6 +226,36 @@ export function buildPutter(id: string) {
       rubber: toon('#412118'),
       steel: toon('#e5aa4e', { metalness: 0.66, roughness: 0.24 }),
       sight: toon('#dca668'),
+    });
+  if (model === 'lollipop')
+    Object.assign(finishes, {
+      body: toon('#ff649f', { roughness: 0.25 }),
+      trim: toon('#ec0044', { roughness: 0.26 }),
+      sight: toon('#fffaed', { roughness: 0.32 }),
+      steel: badge(),
+    });
+  if (model === 'icepick')
+    Object.assign(finishes, {
+      body: toon('#6dbdec', { roughness: 0.15, metalness: 0.25 }),
+      trim: toon('#337fbf', { roughness: 0.2, metalness: 0.34 }),
+      sight: toon('#d4f7ff', { roughness: 0.17, emissive: 0.16 }),
+      steel: toon('#a6dbff', { roughness: 0.23 }),
+    });
+  if (model === 'wrench')
+    Object.assign(finishes, {
+      body: wornSteel(),
+      trim: toon('#913d1b', { roughness: 0.74 }),
+      rubber: toon('#42382e', { roughness: 0.69 }),
+      steel: toon('#989995', { metalness: 0.68, roughness: 0.41 }),
+    });
+
+  if (model === 'bamboo')
+    Object.assign(finishes, {
+      body: toon('#699a2b', { roughness: 0.41 }),
+      trim: toon('#356321', { roughness: 0.52 }),
+      sight: toon('#d3c36a'),
+      steel: toon('#9fc434', { roughness: 0.42 }),
+      rubber: toon('#2e3211'),
     });
   const group = new THREE.Group();
   group.name = c.id;
