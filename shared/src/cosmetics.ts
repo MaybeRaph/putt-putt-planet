@@ -437,7 +437,15 @@ function caseSkins(): Cosmetic[] {
 
 export const COSMETIC_BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 
-export type Loadout = Record<CosmeticSlot, string>;
+export const SABER_COLORS = {
+  Red: '#ff1744', Purple: '#a238ff', Blue: '#287bff', Cyan: '#00eaff', Green: '#19ed70', Amber: '#ff960c',
+} as const;
+export type SaberColor = keyof typeof SABER_COLORS;
+export function saberColor(value?: string): SaberColor {
+  return value && Object.hasOwn(SABER_COLORS, value) ? value as SaberColor : 'Red';
+}
+
+export type Loadout = Record<CosmeticSlot, string> & { saberColor?: SaberColor };
 
 export const DEFAULT_LOADOUT: Loadout = {
   ball: 'ball.classic',
@@ -471,5 +479,6 @@ export function sanitizeLoadout(
     const c = id ? COSMETIC_BY_ID.get(id) : undefined;
     if (c && c.slot === slot && (!owned || owned.has(id!) || c.unlock.type === 'default')) out[slot] = id!;
   }
+  if (out.putter === 'putter.saber' && l.saberColor) out.saberColor = saberColor(l.saberColor);
   return out;
 }

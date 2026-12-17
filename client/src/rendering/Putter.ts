@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { COSMETIC_BY_ID } from '@ppp/shared';
+import { COSMETIC_BY_ID, SABER_COLORS, saberColor } from '@ppp/shared';
 import models from './putters.json';
 import { canvasTexture, toon } from './materials';
 
 type Model = keyof typeof models;
 type Slot = keyof typeof models.blade;
 const special = new Map<string, Model>([
+  ['putter.saber', 'saber'],
   ['putter.wood', 'wood'],
   ['putter.bamboo', 'bamboo'],
   ['putter.lollipop', 'lollipop'],
@@ -154,8 +155,47 @@ function geometry(model: Model, slot: Slot) {
   return g;
 }
 
+// A soft camera-facing glow also visible in the Locker without bloom.
+const haloGeometry = new THREE.PlaneGeometry(0.32, 0.97);
+const halos = new Map<string, THREE.ShaderMaterial>();
+function bladeHalo(tint: string) {
+  let mat = halos.get(tint);
+  if (!mat) {
+    mat = new THREE.ShaderMaterial({
+      uniforms: { tint: { value: new THREE.Color(tint) } },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      vertexShader: `
+        varying vec2 coord;
+        void main(){
+          coord = position.xy;
+          vec3 axis = modelViewMatrix[1].xyz;
+          vec3 side = vec3(axis.y,-axis.x,0.);
+          side *= length(axis) / max(length(side), .001);
+          vec3 p = modelViewMatrix[3].xyz + position.y * axis + position.x * side;
+          p.z += .05 * length(axis);
+          gl_Position = projectionMatrix * vec4(p,1.);
+        }`,
+      fragmentShader: `
+        varying vec2 coord;
+        uniform vec3 tint;
+        void main(){
+          float d=length(vec2(coord.x,max(abs(coord.y)-.34,0.)));
+          float alpha=1.-smoothstep(.025,.155,d);
+          vec3 col=mix(vec3(1.),tint,smoothstep(.005,.039,d));
+          gl_FragColor=vec4(col,alpha*alpha*.86);
+          #include <colorspace_fragment>
+        }`,
+    });
+    halos.set(tint, mat);
+  }
+  return mat;
+}
+
 // Local +Z faces the ball, with the sole immediately above Y=0.
-export function buildPutter(id: string) {
+export function buildPutter(id: string, color?: string) {
   const item = COSMETIC_BY_ID.get(id);
   const c = item?.slot === 'putter' ? item : COSMETIC_BY_ID.get('putter.classic')!;
   const shape = c.shape ?? 'blade';
@@ -258,6 +298,19 @@ export function buildPutter(id: string) {
       rubber: toon('#2e3211'),
     });
   const group = new THREE.Group();
+  if (model === 'saber') {
+    const tint = SABER_COLORS[saberColor(color)];
+    Object.assign(finishes, {
+      body: toon('#c5d0de', { metalness: 0.68, roughness: 0.23 }),
+      steel: toon('#e7b35f', { metalness: 0.58, roughness: 0.27 }),
+      rubber: toon('#252439', { roughness: 0.43 }),
+      trim: toon(tint, { emissive: 1.5, roughness: 0.35 }),
+      sight: toon('#ffffff', { emissive: 2 }),
+    });
+    const halo = new THREE.Mesh(haloGeometry, bladeHalo(tint));
+    halo.position.set(0, 0.385, -0.051);
+    group.add(halo);
+  }
   group.name = c.id;
   for (const slot of Object.keys(models[model]) as Slot[]) {
     const mesh = new THREE.Mesh(geometry(model, slot), finishes[slot]);

@@ -4269,3 +4269,37 @@ body .pause2 .pz-item.danger.nav-focus {
     line-height: 1.35;
   }
 }
+.locker2 .tb-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.locker2 .tb-tab {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.lk-saber:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 3px 2px;
+}
+.lk-saber button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--blade);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 3px 0 #ffffff62;
+  cursor: pointer;
+}
+.lk-saber button[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.lk-saber button[aria-pressed='true']::after {
+  content: '✓';
+  font-weight: 900;
+  color: white;
+  text-shadow: 0 1px 3px var(--ink);
+}

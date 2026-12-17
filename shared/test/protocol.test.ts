@@ -107,3 +107,19 @@ describe('game versions', () => {
     lobby.shutdown();
   });
 });
+
+describe('Star Saber color', () => {
+  const putter = 'putter.saber';
+  const owned = new Set([putter]);
+  it('shares a chosen color without requiring another unlock', () => {
+    const loadout = { ...DEFAULT_LOADOUT, putter, saberColor: 'Purple' };
+    expect(parseC2S({ t: 'loadout', loadout })).toEqual({ t: 'loadout', loadout });
+    expect(sanitizeLoadout(loadout, owned)).toEqual(loadout);
+    expect(sanitizeLoadout(loadout, new Set())).toEqual(DEFAULT_LOADOUT);
+  });
+
+  it('rejects unknown colors and leaves old profiles compatible', () => {
+    expect(sanitizeLoadout({ putter, saberColor: 'invalid' }, owned).saberColor).toBe('Red');
+    expect(sanitizeLoadout({ putter }, owned)).toEqual({ ...DEFAULT_LOADOUT, putter });
+  });
+});

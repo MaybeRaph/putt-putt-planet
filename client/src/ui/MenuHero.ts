@@ -153,7 +153,7 @@ export class MenuHero {
     this.ball = new BallView('hero', l, false);
     this.char.add(this.ball.root);
     // The full-size putter is ~7 ball radii tall; at half size it reads as the ball's club.
-    this.putter = buildPutter(l.putter);
+    this.putter = buildPutter(l.putter, l.saberColor);
     this.putter.scale.setScalar(0.5);
     this.putter.position.set(R * 1.35, 0, 0.02);
     this.putter.rotation.set(0.05, -0.5, -0.32);

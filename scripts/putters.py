@@ -606,7 +606,27 @@ for z,sign in [(.162,1),(.583,-1)]:
         parts.append(ob)
 last_row(1.28)
 
+# Star Saber. Blade down, with a flared emitter and alternating grip ribs.
+model,parts='saber',[]
+palette(body='d7e6ef',trim='ff163e',sight='fff4ec',steel='dfa953',rubber='22233b')
+y=.051
+barrel('sight',.005,.77,.044,.044,.021)
+barrel('trim',.011,.768,.047,.047,.021)
+barrel('rubber',.738,.796,.062,.054)
+barrel('steel',.754,.77,.065)
+barrel('body',.775,.827,.056,.039)
+barrel('rubber',.813,1.097,.042)
+for z in [.814,.833,.852,.948,.973,.998,1.023,1.048,1.073]:
+    barrel('body',z,z+.011,.046,.046,.002)
+barrel('steel',.869,.936,.045)
+for side in [-1,1]:
+    rod('rubber',(0,y,.902),(0,y+side*.052,.902),.025)
+    rod('trim',(0,y+side*.05,.902),(0,y+side*.056,.902),.016)
+barrel('body',1.087,1.119,.049,.052)
+barrel('steel',1.116,1.129,.045,.036)
+last_row(1.85)
+
 target=root/'client/src/rendering/putters.json'
 target.write_text(json.dumps(models,separators=(',',':')))
 (root/'shots').mkdir(exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Collectible-Putters.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'shots/Star-Saber.blend'))
