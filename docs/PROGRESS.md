@@ -441,6 +441,17 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.20.2 — Star Saber builder (released)
+
+- The Star Saber is now built from parts, chosen in the Locker under the blade colors: hilt (Ranger,
+  Duelist, Relic, Heavy, Original), blade (Single, Twin, Guard) and finish (Silver, Gold, Black,
+  Copper). Code in `client/src/rendering/Saber.ts`; the Original hilt reuses the baked model.
+- New hilts are turned in code with procedural brushed metal, rubber and pebbled leather textures
+  (UVs scaled by real size). Blades copy the original look: pale core, colored rim, the same glow,
+  plus a slight flicker. Slim hilts get a slightly thinner blade.
+- The parts travel with the loadout as `saberHilt`, `saberBlade`, `saberFinish` and are sanitised
+  like `saberColor`. Older versions drop them and show the stock saber, so 1.20.x can play together.
+
 ## v1.20.1 — classical soundtrack (released)
 
 - Each finished world plays a public domain recording (Wikimedia Commons) in place of the made-up band:
