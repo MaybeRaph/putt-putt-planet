@@ -441,6 +441,21 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.20.1 — classical soundtrack (released)
+
+- Each finished world plays a public domain recording (Wikimedia Commons) in place of the made-up band:
+  Meadow, Vivaldi Spring; Candy, Vivaldi Concerto for 2 Mandolins RV 532 (both The Modena Chamber
+  Orchestra); Frozen, Vivaldi Winter (Modena); Clockwork, Beethoven Eroica Scherzo (Musopen Symphony);
+  Space, Debussy Clair de lune (Laurens Goedhart); Sakura, Satie Gymnopedie No. 1 (Robin Alciatore).
+  Files in `client/src/audio/music/`, player in `client/src/audio/classical.ts`.
+- Seamless loops: silence trimmed off both ends, the last 4 s crossfaded into the opening when the
+  track loads. Every track is levelled to the same gated loudness (about -6 dB under the first test).
+  World changes crossfade in about a second; the other tracks' files load in the background.
+- If a track fails to load, that world plays its band as before. The world's air keeps playing under
+  the recording; the band's birdsong and chime flourishes are off while a recording plays.
+- Music now also starts when a course is opened straight from a link (it waited for the menu before).
+- Picked for later: Mendelssohn's Hebrides for Lagoon Isles, Grieg's Morning Mood for Sky Temple.
+
 ## v1.20.0 — putter models and pause-menu invites (released)
 
 - Eleven putters get dedicated Blender models from scripts/putters.py: Driftwood, Hockey Stick, Candy Cane,

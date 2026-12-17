@@ -1,5 +1,6 @@
 import type { Theme } from '@ppp/shared';
 import { Instruments, makeRoom, type InstrumentId } from './instruments';
+import { CLASSICAL, ClassicalPlayer } from './classical';
 
 const SCALES: Record<Theme['music']['scale'], number[]> = {
   major: [0, 2, 4, 5, 7, 9, 11],
@@ -402,6 +403,11 @@ export class Music {
   private events = 1;
   private motif: (number | null)[] = [];
   private tunes = 0;
+  /** Recorded classical music for worlds that have a track (see classical.ts). */
+  readonly classical: ClassicalPlayer;
+  private readonly classicalGain: GainNode;
+  /** Worlds whose recording failed to load this session; they play the band instead. */
+  private readonly noTrack = new Set<Theme['decorKit']>();
 
   constructor(
     private readonly ctx: BaseAudioContext,
@@ -409,6 +415,9 @@ export class Music {
     private readonly noise: AudioBuffer,
   ) {
     this.inst = new Instruments(ctx, noise);
+    this.classicalGain = ctx.createGain();
+    this.classicalGain.connect(out);
+    this.classical = new ClassicalPlayer(ctx, this.classicalGain);
     const room = ctx.createConvolver();
     room.buffer = makeRoom(ctx, 2.6);
     room.connect(out);
@@ -429,6 +438,23 @@ export class Music {
     const before = this.theme;
     this.theme = theme;
     this.setLayers(layers);
+    const kit = theme.decorKit;
+    const track = this.noTrack.has(kit) ? undefined : CLASSICAL[kit];
+    if (track) {
+      // A recording plays in place of the band; the world's air stays underneath.
+      if (this.timer !== null) clearInterval(this.timer);
+      this.timer = null;
+      if (before?.decorKit !== theme.decorKit || this.classical.playing !== track) {
+        this.classical.play(track, () => {
+          this.noTrack.add(kit);
+          if (this.theme?.decorKit === kit) this.play(this.theme, layers);
+        });
+        this.stopAmbience();
+        this.startAmbience(theme);
+      }
+      return;
+    }
+    this.classical.stop();
     if (before === theme && this.timer !== null) return;
     const band = BANDS[theme.decorKit];
     for (const s of this.sends) s.gain.setTargetAtTime(band.wet, this.ctx.currentTime, 0.5);
@@ -459,6 +485,7 @@ export class Music {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.theme = null;
+    this.classical.stop();
     this.stopAmbience();
   }
 

@@ -25,6 +25,8 @@ export class AudioEngine {
   private lastPickup = 0;
   private lastWall = 0;
   private puttBuf: AudioBuffer | null = null;
+  /** A world tune asked for before audio was unlocked; it starts on unlock. */
+  private pendingTheme: { theme: Theme; layers: number } | null = null;
 
   /** Must be called from a user gesture (browsers block autoplay). */
   unlock(): void {
@@ -63,6 +65,9 @@ export class AudioEngine {
       .then((buf) => (this.puttBuf = buf))
       .catch(() => undefined);
     this.setVolumes(this.vol.master, this.vol.music, this.vol.sfx);
+    const p = this.pendingTheme;
+    this.pendingTheme = null;
+    if (p) this.music.play(p.theme, p.layers);
   }
 
   setVolumes(master: number, music: number, sfx: number): void {
@@ -75,7 +80,10 @@ export class AudioEngine {
   }
 
   playTheme(theme: Theme | null, layers = 1): void {
-    if (!this.music) return;
+    if (!this.music) {
+      this.pendingTheme = theme ? { theme, layers } : null;
+      return;
+    }
     if (!theme) this.music.stop();
     else this.music.play(theme, layers);
   }
