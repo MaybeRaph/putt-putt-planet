@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { animateCoil } from './ToolPutters';
+import { animateIcePick } from './IcePick';
 import { drawSakuraPattern } from './sakura/skins';
 import { buildPutter } from './Putter';
 export { buildPutter } from './Putter';
@@ -912,6 +913,7 @@ export class BallView {
     if (spin) spin.rotation.y += dt * (6 + speed * 4);
 
     animateCoil(this.putter, dt, reducedMotion);
+    animateIcePick(this.putter, dt, reducedMotion);
     if (this.putterSwing > 0) this.putterSwing = Math.max(0, this.putterSwing - dt * 3);
 
     // Victory animation out of the cup (cosmetic: hop / spin / flip / rocket / dance)
