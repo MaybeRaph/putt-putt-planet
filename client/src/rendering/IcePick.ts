@@ -14,70 +14,185 @@ function seeded(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-let mats: Record<'steel' | 'shaft' | 'edge' | 'grip' | 'rune' | 'band' | 'frost' | 'ice' | 'core', THREE.Material> | undefined;
+type Mat = 'steel' | 'clamp' | 'bevel' | 'shaft' | 'edge' | 'grip' | 'rune' | 'band' | 'frost' | 'ice' | 'core';
+let mats: Record<Mat, THREE.Material> | undefined;
+
+/** Pixel helpers for the procedural textures below. */
+function painter(n: number, seed: number) {
+  const rnd = seeded(seed);
+  const img = new ImageData(n, n);
+  const set = (x: number, y: number, r: number, g: number, b: number) => {
+    const o = ((((y | 0) % n) + n) % n) * n * 4 + ((((x | 0) % n) + n) % n) * 4;
+    img.data[o] = r;
+    img.data[o + 1] = g;
+    img.data[o + 2] = b;
+    img.data[o + 3] = 255;
+  };
+  return { rnd, img, set };
+}
+
+/** A frost fern: a stem with side branches that split again. */
+function fern(ctx: CanvasRenderingContext2D, rnd: () => number, x: number, y: number, a: number, len: number, depth: number) {
+  const ex = x + Math.cos(a) * len,
+    ey = y + Math.sin(a) * len;
+  ctx.lineWidth = Math.max(0.6, depth * 0.7);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+  if (depth <= 0) return;
+  const n = 3 + Math.floor(rnd() * 3);
+  for (let i = 1; i <= n; i++) {
+    const t = i / (n + 1);
+    const bx = x + (ex - x) * t,
+      by = y + (ey - y) * t;
+    for (const side of [-1, 1]) fern(ctx, rnd, bx, by, a + side * (0.9 + rnd() * 0.3), len * (0.42 - t * 0.2), depth - 1);
+  }
+}
+
 function materials() {
   if (mats) return mats;
-  // Hammered, slightly blued steel.
-  const rnd = seeded(41);
-  const forge = canvasTexture(256, (ctx, n) => {
-    const img = ctx.createImageData(n, n);
-    for (let i = 0; i < n * n; i++) {
-      const v = 205 + (rnd() - 0.5) * 30;
-      img.data.set([v, v, v, 255], i * 4);
-    }
+  // Head plate: dark blued steel with hammer marks and frost ferns creeping over it.
+  const plate = canvasTexture(512, (ctx, n) => {
+    const { rnd, img, set } = painter(n, 41);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const v = (rnd() - 0.5) * 10;
+        set(x, y, 34 + v, 46 + v, 64 + v);
+      }
     ctx.putImageData(img, 0, 0);
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 160; i++) {
       const x = rnd() * n,
         y = rnd() * n,
-        r = 4 + rnd() * 12;
+        r = 6 + rnd() * 16;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,255,255,.18)');
+      g.addColorStop(0, 'rgba(150,175,205,.16)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
+    ctx.strokeStyle = 'rgba(215,240,255,.55)';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) fern(ctx, rnd, rnd() * n, rnd() * n, rnd() * Math.PI * 2, 70 + rnd() * 60, 2);
+    ctx.fillStyle = 'rgba(230,246,255,.3)';
+    for (let i = 0; i < 140; i++) ctx.fillRect(rnd() * n, rnd() * n, 1, 1);
   });
-  forge.repeat.set(3, 3);
+  // Shaft: pale anodised metal brushed along its length, dusted with frost.
+  const anodised = canvasTexture(512, (ctx, n) => {
+    const { rnd, img, set } = painter(n, 13);
+    const cols = Array.from({ length: n }, () => rnd());
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const v = 214 + cols[x] * 24 + cols[(x + 1) % n] * 10 + (rnd() - 0.5) * 8;
+        set(x, y, v, v, v);
+      }
+    ctx.putImageData(img, 0, 0);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    for (let i = 0; i < 900; i++) {
+      const s = 0.8 + rnd() * 1.8;
+      ctx.fillRect(rnd() * n, rnd() * n, s, s);
+    }
+  });
+  // Ice: cracks and trapped air bubbles.
+  const ice = canvasTexture(256, (ctx, n) => {
+    ctx.fillStyle = 'rgb(205,214,222)';
+    ctx.fillRect(0, 0, n, n);
+    const rnd = seeded(77);
+    ctx.strokeStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 18; i++) {
+      let x = rnd() * n,
+        y = rnd() * n,
+        a = rnd() * Math.PI * 2;
+      ctx.lineWidth = 0.6 + rnd() * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let j = 0; j < 6; j++) {
+        a += (rnd() - 0.5) * 1.2;
+        x += Math.cos(a) * (8 + rnd() * 16);
+        y += Math.sin(a) * (8 + rnd() * 16);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 0; i < 90; i++) {
+      const r = 0.8 + rnd() * 3;
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = 'rgba(255,255,255,.7)';
+      ctx.beginPath();
+      ctx.arc(rnd() * n, rnd() * n, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  });
+  ice.repeat.set(2, 2);
+  // Rubber on the trigger, spur and pommel cap.
+  const rubber = canvasTexture(128, (ctx, n) => {
+    const { rnd, img, set } = painter(n, 3);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const v = 215 + (rnd() - 0.5) * 50;
+        set(x, y, v, v, v);
+      }
+    ctx.putImageData(img, 0, 0);
+  });
+  rubber.repeat.set(3, 3);
   mats = {
     steel: new THREE.MeshStandardMaterial({
-      color: '#26344a',
-      map: forge,
-      roughnessMap: forge,
-      bumpMap: forge,
-      bumpScale: 0.0006,
-      metalness: 0.88,
-      roughness: 0.34,
+      color: '#ffffff',
+      map: plate,
+      roughnessMap: plate,
+      bumpMap: plate,
+      bumpScale: 0.0008,
+      metalness: 0.7,
+      roughness: 0.75,
     }),
+    clamp: toon('#2a3548', { metalness: 0.85, roughness: 0.3 }),
+    // Polished, slightly worn edges catch the light and outline the pick.
+    bevel: toon('#9db2c9', { metalness: 0.92, roughness: 0.18 }),
     shaft: new THREE.MeshStandardMaterial({
       color: '#9fd0f0',
       emissive: '#2a6fb0',
-      emissiveIntensity: 0.3,
-      map: forge,
-      roughnessMap: forge,
-      bumpMap: forge,
-      bumpScale: 0.0003,
-      metalness: 0.28,
-      roughness: 0.34,
+      emissiveIntensity: 0.28,
+      map: anodised,
+      roughnessMap: anodised,
+      bumpMap: anodised,
+      bumpScale: 0.00025,
+      metalness: 0.3,
+      roughness: 0.4,
     }),
     edge: toon('#d9e8f5', { metalness: 0.9, roughness: 0.16 }),
-    grip: toon('#1b1f29', { roughness: 0.6 }),
+    grip: new THREE.MeshStandardMaterial({ color: '#1f2430', map: rubber, bumpMap: rubber, bumpScale: 0.0005, roughness: 0.68 }),
     band: toon('#0b4fa8', { roughness: 0.35, metalness: 0.4, emissive: 0.25 }),
     frost: toon('#f4fbff', { roughness: 0.5, emissive: 0.15 }),
     rune: toon('#00a8ff', { emissive: 0.8, roughness: 0.3 }),
     ice: new THREE.MeshStandardMaterial({
       color: '#62c6ff',
       emissive: '#0b6dff',
-      emissiveIntensity: 0.55,
-      roughness: 0.06,
+      emissiveIntensity: 0.5,
+      map: ice,
+      bumpMap: ice,
+      bumpScale: 0.0006,
+      roughness: 0.08,
       metalness: 0.15,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.74,
       flatShading: true,
       envMapIntensity: 0.6,
     }),
     core: toon('#22d2ff', { emissive: 0.95, roughness: 0.2 }),
   };
   return mats;
+}
+
+/** Split a geometry by its groups (ExtrudeGeometry: 0 = flat faces, 1 = sides and bevels). */
+function byGroup(g: THREE.BufferGeometry) {
+  return g.groups.map(({ start, count }) => {
+    const out = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) {
+      const a = g.getAttribute(name) as THREE.BufferAttribute;
+      out.setAttribute(name, new THREE.BufferAttribute(a.array.slice(start * a.itemSize, (start + count) * a.itemSize), a.itemSize));
+    }
+    return out;
+  });
 }
 
 /** A hexagonal ice crystal standing on its base, pointing up +Y. */
@@ -178,12 +293,14 @@ function build() {
   head.translate(0, 0, ZC - 0.015);
   const pos = head.getAttribute('position');
   const uv = head.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) * 6 + pos.getZ(i) * 6, pos.getY(i) * 6);
-  p.add(head, k.steel);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) * 3.5 + pos.getZ(i) * 3.5, pos.getY(i) * 3.5);
+  const [faces, sides] = byGroup(head);
+  p.add(faces, k.steel);
+  p.add(sides, k.bevel);
 
   // Clamp where the shaft meets the head, with two bolts.
   const clampAt = hp(252, 70);
-  p.add(new THREE.CylinderGeometry(0.033, 0.044, 0.075, 20), k.steel, new THREE.Matrix4().makeTranslation(clampAt.x, clampAt.y + 0.012, ZC));
+  p.add(new THREE.CylinderGeometry(0.033, 0.044, 0.075, 20), k.clamp, new THREE.Matrix4().makeTranslation(clampAt.x, clampAt.y + 0.012, ZC));
   p.add(new THREE.TorusGeometry(0.032, 0.006, 8, 24).rotateX(Math.PI / 2), k.edge, new THREE.Matrix4().makeTranslation(clampAt.x, clampAt.y + 0.05, ZC));
   for (const [x, y] of [[252, 40], [273, 52]]) {
     const at = hp(x, y);
@@ -222,39 +339,60 @@ function build() {
   const shaft = new THREE.CatmullRomCurve3(
     [[255, 70], [252, 130], [238, 200], [216, 270], [207, 340], [219, 420], [243, 490], [255, 538]].map(([x, y]) => sp(x, y)),
   );
-  const tube = new THREE.TubeGeometry(shaft, 90, 0.028, 18);
-  // Slightly flattened, like an aluminium tool shaft.
-  tube.applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, -ZC)).applyMatrix4(new THREE.Matrix4().makeScale(1, 1, 0.78)).applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, ZC));
-  {
-    const tp = tube.getAttribute('position'),
-      tuv = tube.getAttribute('uv');
-    for (let i = 0; i < tuv.count; i++) tuv.setXY(i, tuv.getX(i) * 2, tp.getY(i) * 5);
-  }
-  p.add(tube, k.shaft);
   const flatten = (g: THREE.BufferGeometry, z: number) =>
     g.applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, -ZC)).applyMatrix4(new THREE.Matrix4().makeScale(1, 1, z)).applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, ZC));
   const along = (a: number, b: number, n = 12) =>
     new THREE.CatmullRomCurve3(Array.from({ length: n + 1 }, (_, i) => shaft.getPointAt(a + ((b - a) * i) / n)));
+  // Like the real tool the shaft is thickest by the head and slims toward the pommel.
+  const R = (t: number) => 0.028 * (1.13 - 0.26 * t);
+  /** A tube following the shaft from a to b, `extra` wider than it. */
+  const sheath = (a: number, b: number, segs: number, radial: number, extra: number) => {
+    const path = along(a, b, Math.max(3, Math.round(segs / 3)));
+    const g = new THREE.TubeGeometry(path, segs, 1, radial);
+    const pos = g.getAttribute('position');
+    const c = new V();
+    for (let i = 0; i <= segs; i++) {
+      path.getPointAt(i / segs, c);
+      const r = R(a + ((b - a) * i) / segs) + extra;
+      for (let j = 0; j <= radial; j++) {
+        const k = i * (radial + 1) + j;
+        pos.setXYZ(k, c.x + (pos.getX(k) - c.x) * r, c.y + (pos.getY(k) - c.y) * r, c.z + (pos.getZ(k) - c.z) * r);
+      }
+    }
+    return g;
+  };
+  const tube = sheath(0, 1, 110, 20, 0);
+  {
+    const tp = tube.getAttribute('position'),
+      tuv = tube.getAttribute('uv');
+    for (let i = 0; i < tuv.count; i++) tuv.setXY(i, tuv.getX(i) * 2, tp.getY(i) * 3);
+  }
+  // Slightly flattened, like an aluminium tool shaft.
+  p.add(flatten(tube, 0.78), k.shaft);
   // A frozen sleeve of clear ice over the lower shaft.
-  p.add(flatten(new THREE.TubeGeometry(along(0.02, 0.55, 30), 60, 0.0335, 12), 0.8), k.ice);
+  p.add(flatten(sheath(0.02, 0.55, 60, 14, 0.0045), 0.8), k.ice);
   // A ragged frost collar where the sleeve ends.
   {
     const c = shaft.getPointAt(0.55);
-    p.add(flatten(new THREE.TubeGeometry(along(0.53, 0.56, 3), 4, 0.0355, 9), 0.8), k.ice);
+    const r = R(0.55) + 0.003;
+    p.add(flatten(sheath(0.53, 0.56, 4, 9, 0.006), 0.8), k.ice);
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + rnd() * 0.4;
-      p.crystal(new V(c.x + Math.cos(a) * 0.03, c.y - 0.01, c.z + Math.sin(a) * 0.026), new V(Math.cos(a) * 0.8, -0.4 + rnd() * 0.9, Math.sin(a) * 0.8), 0.006, 0.022 + rnd() * 0.02, rnd() * 6, false);
+      p.crystal(new V(c.x + Math.cos(a) * r, c.y - 0.01, c.z + Math.sin(a) * r * 0.85), new V(Math.cos(a) * 0.8, -0.4 + rnd() * 0.9, Math.sin(a) * 0.8), 0.006, 0.022 + rnd() * 0.02, rnd() * 6, false);
     }
   }
-  // Deep blue rings where the reference has its accent print.
-  for (const [a, b] of [[0.11, 0.135], [0.145, 0.16], [0.8, 0.825]]) p.add(flatten(new THREE.TubeGeometry(along(a, b, 3), 4, 0.0295, 18), 0.78), k.band);
+  // Deep blue rings where the reference has its accent print, with a thin bright edge.
+  for (const [a, b] of [[0.11, 0.135], [0.145, 0.16], [0.8, 0.825]]) {
+    p.add(flatten(sheath(a, b, 4, 20, 0.0016), 0.78), k.band);
+    for (const e of [a, b]) p.add(flatten(sheath(e - 0.002, e + 0.002, 1, 20, 0.0022), 0.78), k.edge);
+  }
 
   // Hoarfrost: a few chunky clusters near the head.
   for (const t of [0.05, 0.12, 0.2, 0.3]) {
     const c = shaft.getPointAt(t);
     for (let i = 0; i < 3; i++) {
       const a = rnd() * Math.PI * 2;
-      const base = new V(c.x + Math.cos(a) * 0.03, c.y + (rnd() - 0.5) * 0.02, c.z + Math.sin(a) * 0.026);
+      const base = new V(c.x + Math.cos(a) * (R(t) + 0.004), c.y + (rnd() - 0.5) * 0.02, c.z + Math.sin(a) * (R(t) + 0.004) * 0.8);
       p.crystal(base, new V(Math.cos(a), 0.7 + rnd() * 0.6, Math.sin(a)), 0.006 + rnd() * 0.003, 0.03 + rnd() * 0.03 * (1 - t), rnd() * 6, i === 0);
     }
   }
