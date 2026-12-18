@@ -441,6 +441,13 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.20.4 — Ice Pick remodel (released)
+
+- `client/src/rendering/IcePick.ts` builds the Ice Pick as a frozen technical ice tool: serrated pick with rime and
+  icicles, tapered S-curved shaft with an ice sleeve, trigger rest, spur and spike pommel, procedural textures.
+- Fixed the whole game turning blue after fast clicks: `main.ts` blocks page selection outside text fields.
+  Client-only: cosmetics, protocol and content version unchanged.
+
 ## v1.20.3 — Tesla Coil and Hedge Trimmer (released)
 
 - `client/src/rendering/ToolPutters.ts` builds the Tesla Coil and Hedge Trimmer putters in Three.js; the coil's
