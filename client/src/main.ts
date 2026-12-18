@@ -12,6 +12,25 @@ import './hopperCards.css';
 import './tricks.css';
 import { Game } from './core/Game';
 
+// Fast clicks (opening cases, putting) count as double and triple clicks, and those
+// could select the whole page: the game turned blue until the window lost focus.
+// Only text fields and the connect code may hold a selection.
+const editable = (t: EventTarget | null) => t instanceof Element && !!t.closest('input, textarea, [contenteditable], .code-box');
+document.addEventListener('selectstart', (e) => {
+  if (!editable(e.target)) e.preventDefault();
+});
+document.addEventListener(
+  'mousedown',
+  (e) => {
+    if (e.detail > 1 && !editable(e.target)) e.preventDefault();
+  },
+  true,
+);
+document.addEventListener('selectionchange', () => {
+  const sel = document.getSelection();
+  if (sel && !sel.isCollapsed && !editable(sel.anchorNode?.parentElement ?? null) && !editable(document.activeElement)) sel.removeAllRanges();
+});
+
 const game = new Game(document.getElementById('app')!);
 void game.start();
 // Exposed for debugging in the console / automated checks.

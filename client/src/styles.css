@@ -55,6 +55,21 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
+/* Belt and braces for the select-all bug: never tint the game if something slips through. */
+canvas,
+img {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body ::selection {
+  background: transparent;
+}
+input::selection,
+textarea::selection,
+.code-box::selection {
+  background: #b8dcff;
+}
 #app {
   position: fixed;
   inset: 0;
