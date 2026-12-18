@@ -3,6 +3,7 @@ import { COSMETIC_BY_ID, type Loadout } from '@ppp/shared';
 import { toolPutter } from './ToolPutters';
 import { buildSaber } from './Saber';
 import { icePick } from './IcePick';
+import { goldPutter } from './GoldPutter';
 import models from './putters.json';
 import { canvasTexture, toon } from './materials';
 
@@ -162,6 +163,7 @@ function geometry(model: Model, slot: Slot) {
 export function buildPutter(id: string, saber: Partial<Loadout> = {}) {
   if (id === 'putter.tesla' || id === 'putter.hedge') return toolPutter(id);
   if (id === 'putter.icepick') return icePick();
+  if (id === 'putter.gold') return goldPutter();
   const item = COSMETIC_BY_ID.get(id);
   const c = item?.slot === 'putter' ? item : COSMETIC_BY_ID.get('putter.classic')!;
   const shape = c.shape ?? 'blade';
