@@ -441,6 +441,13 @@ Goal (Lucas and Raph): the old menus looked generic; make the UI fit the game's 
 - Checked: 230 tests, every course hole and four seeds of Planet Hopper solved by the bot. Not
   tried on Windows hardware or phones.
 
+## v1.20.5 — Golden Putter remodel (released)
+
+- `client/src/rendering/GoldPutter.ts` builds the Golden Putter as a gold-plated milled blade: plumber's neck,
+  sloped back facets, engraved cavity pad, mirror sole, step shaft and leather grip. The gold uses its own studio
+  reflection cube map so it reads as polished plating on every course. Client-only: cosmetics, protocol and
+  content version unchanged.
+
 ## v1.20.4 — Ice Pick remodel (released)
 
 - `client/src/rendering/IcePick.ts` builds the Ice Pick as a frozen technical ice tool: serrated pick with rime and
