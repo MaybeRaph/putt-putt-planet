@@ -1,4 +1,4 @@
-import type { Collectible, Decor, HoleInput, Obstacle, Solid, Vec3, Zone } from '../schema';
+import type { Decor, HoleInput, Obstacle, Solid, Vec3, Zone } from '../schema';
 import { hashString, pick, range, rng } from '../rng';
 import {
   block,
@@ -16,8 +16,20 @@ import {
   FLOOR_T,
   WALL_T,
 } from '../courses/builder';
-import { chord, disc, greens, lane, route, type Shape, type Station } from '../courses/shapes';
+import { chord, disc, greens, lane, route, type Station } from '../courses/shapes';
 import { MAX_DEPTH, type StageSpec } from './defs';
+import {
+  cushions,
+  halfpipe,
+  maze,
+  pegboard,
+  pinball,
+  punchbowl,
+  switchbacks,
+  threeRoads,
+} from './morepieces';
+import { drawnRoute, ROUTE_IDS, type RouteId } from './routes';
+import { BASALT, PROPS, ROLLS, STONE, annulus, approach, lerp, type Built, type Ctx } from './piecekit';
 
 /**
  * Set-piece holes (see docs/COURSE_DESIGN.md): designed like the big holes on a real adventure
@@ -26,56 +38,21 @@ import { MAX_DEPTH, type StageSpec } from './defs';
  * turns each one up: narrower lanes, steeper climbs, tighter mouths, faster machinery.
  */
 
-export type SetPieceId = 'volcano' | 'pipes' | 'castle' | 'cascade' | 'flyover' | 'lighthouse';
-
-interface Ctx {
-  id: string;
-  r: () => number;
-  /** 0 at the start of a run, 1 at its deepest. */
-  t: number;
-  boss: boolean;
-  /** Which way round the hole is built: +1 or -1. */
-  s: 1 | -1;
-  world: string;
-}
-
-interface Built {
-  par: number;
-  tee: Vec3;
-  cup: Vec3;
-  path: Vec3[];
-  solids: Solid[];
-  zones?: Zone[];
-  obstacles?: Obstacle[];
-  collectibles: Collectible[];
-  tip: string;
-  /** Ground taken by big scenery, as [x, z, radius]: no pond goes there. */
-  keep?: [number, number, number][];
-}
-
-/** Each planet's own materials: the stone things are built of, and the volcano's rock. */
-const STONE: Record<string, string> = {
-  meadow: '#bcb4a2',
-  candy: '#ffaccb',
-  frozen: '#c4e5f6',
-  clockwork: '#a88450',
-  space: '#9298c0',
-  sakura: '#cfc7bd',
-  lagoon: '#e6d3a8',
-  temple: '#ddd2ba',
-};
-
-/** The dark rock the volcano's mound is made of (the client lays its cracks and lava over it). */
-export const BASALT: Record<string, string> = {
-  meadow: '#5b463c',
-  candy: '#63382a',
-  frozen: '#a9cfe6',
-  clockwork: '#51463c',
-  space: '#4a416e',
-  sakura: '#57494f',
-  lagoon: '#5c534a',
-  temple: '#6f6658',
-};
+export type SetPieceId =
+  | 'volcano'
+  | 'pipes'
+  | 'castle'
+  | 'cascade'
+  | 'flyover'
+  | 'lighthouse'
+  | 'pegboard'
+  | 'punchbowl'
+  | 'switchbacks'
+  | 'pinball'
+  | 'maze'
+  | 'halfpipe'
+  | 'cushions'
+  | 'threeRoads';
 
 const NAMES: Record<SetPieceId, Record<string, string>> = {
   volcano: {
@@ -138,96 +115,87 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     lagoon: 'Reef Light',
     temple: 'The Eternal Flame',
   },
+  pegboard: {
+    meadow: 'The Peg Board',
+    candy: 'Gumball Drop',
+    frozen: 'Icicle Drop',
+    clockwork: 'Ball Bearings',
+    space: 'Asteroid Field',
+    sakura: 'Pachinko',
+    lagoon: 'Coconut Shy',
+    temple: 'The Oracle',
+  },
+  punchbowl: {
+    meadow: 'The Punchbowl',
+    candy: 'The Mixing Bowl',
+    frozen: 'The Snow Bowl',
+    clockwork: 'The Great Funnel',
+    space: 'Black Hole',
+    sakura: 'The Tea Bowl',
+    lagoon: 'Whirlpool',
+    temple: 'The Offering Bowl',
+  },
+  switchbacks: {
+    meadow: 'Goat Track',
+    candy: 'Ribbon Candy',
+    frozen: 'Toboggan Run',
+    clockwork: 'The Fire Escape',
+    space: 'Landing Path',
+    sakura: 'Mountain Path',
+    lagoon: 'Cliff Path',
+    temple: 'The Thousand Steps',
+  },
+  pinball: {
+    meadow: 'Pinball Meadow',
+    candy: 'Jawbreaker Alley',
+    frozen: 'Snowball Fight',
+    clockwork: 'The Arcade',
+    space: 'Star Pinball',
+    sakura: 'Lantern Arcade',
+    lagoon: 'Beach Arcade',
+    temple: 'Thunder Table',
+  },
+  maze: {
+    meadow: 'The Hedge Maze',
+    candy: 'Wafer Maze',
+    frozen: 'Ice Maze',
+    clockwork: 'The Labyrinth',
+    space: 'Station Maze',
+    sakura: 'The Garden Maze',
+    lagoon: 'Mangrove Maze',
+    temple: 'Ruin Maze',
+  },
+  halfpipe: {
+    meadow: 'The Half Pipe',
+    candy: 'Sugar Pipe',
+    frozen: 'Snowboard Park',
+    clockwork: 'The Big Gutter',
+    space: 'Gravity Pipe',
+    sakura: 'The Bamboo Pipe',
+    lagoon: 'The Big Wave',
+    temple: 'The Aqueduct',
+  },
+  cushions: {
+    meadow: 'Ricochet',
+    candy: 'Bonbon Bounce',
+    frozen: 'Curling Club',
+    clockwork: 'The Billiard Hall',
+    space: 'Laser Mirrors',
+    sakura: 'Paper Walls',
+    lagoon: 'Crab Walk',
+    temple: 'The Mirror Hall',
+  },
+  threeRoads: {
+    meadow: 'Three Paths',
+    candy: 'Three Wishes',
+    frozen: 'Three Passes',
+    clockwork: 'The Sorting Yard',
+    space: 'Triple Star',
+    sakura: 'Three Gates',
+    lagoon: 'Three Channels',
+    temple: 'The Three Trials',
+  },
 };
-
-/** What rolls about on each planet (steel where nothing is named). */
-const ROLLS: Record<string, 'jawbreaker' | 'snowball' | 'boulder' | 'steel'> = {
-  meadow: 'boulder',
-  candy: 'jawbreaker',
-  frozen: 'snowball',
-  sakura: 'boulder',
-  lagoon: 'boulder',
-  temple: 'boulder',
-};
-
-const PROPS: Record<string, string[]> = {
-  meadow: ['tree', 'bush', 'flower', 'rock', 'mushroom'],
-  candy: ['lollipop', 'gumdrop', 'candycane', 'donut'],
-  frozen: ['snowpine', 'snowman', 'crystal', 'iceblock'],
-  clockwork: ['gear', 'pipe', 'chimney', 'crate'],
-  space: ['spacerock', 'alienplant', 'antenna', 'crystal'],
-  sakura: ['bush', 'flower', 'rock', 'bush'],
-  lagoon: ['bush', 'rock'],
-  temple: ['bush', 'rock'],
-};
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-/**
- * A ring of floor between two circles (inner at height `yi`, outer at `yo`). `mouth` cuts the
- * outer edge off flat where a lane of width `w` runs in from the -x side and ends at `x`, so the
- * two never lie on top of each other.
- */
-function annulus(
-  x: number,
-  z: number,
-  ri: number,
-  yi: number,
-  ro: number,
-  yo: number,
-  color?: string,
-  mouth?: { x: number; w: number },
-): Solid {
-  const n = 40;
-  const at = (r: number, y: number, k: number): Vec3 => [
-    x + r * Math.cos((k / n) * Math.PI * 2),
-    y,
-    z + r * Math.sin((k / n) * Math.PI * 2),
-  ];
-  const inner = Array.from({ length: n + 1 }, (_, k) => at(ri, yi, k));
-  const outer = Array.from({ length: n + 1 }, (_, k) => at(ro, yo, k));
-  if (mouth)
-    for (const p of outer) if (p[0] < mouth.x && Math.abs(p[2] - z) <= mouth.w / 2 + 0.02) p[0] = mouth.x;
-  return { ...strip(inner, outer, 'grass', false), color };
-}
-
-/**
- * The run-up from the tee to a set piece: straight in, round an S from one side, or down off a
- * high tee. It ends at `end`, heading +x.
- */
-function approach(c: Ctx, end: Vec3, w: number, length = 6): { shape: Shape; tee: Vec3 } {
-  const [ex, ey, ez] = end;
-  const x0 = ex - length;
-  const style = pick(c.r, ['straight', 'bend', 'drop'] as const);
-  const bank = lerp(0.45, 0.15, c.t);
-  let st: Station[];
-  if (style === 'bend') {
-    // A long, even S: a turn tighter than the lane is wide would fold the green over itself.
-    const d = c.s * 1.7;
-    const z0 = ez + d;
-    const x1 = x0 + 0.6,
-      run = ex - 0.6 - x1;
-    st = [
-      { x: x0 - 0.7, z: z0, y: ey },
-      { x: x1, z: z0, y: ey },
-      { x: x1 + run * 0.25, z: ez + d * 0.854, y: ey, bank: c.s * bank },
-      { x: x1 + run * 0.5, z: ez + d * 0.5, y: ey },
-      { x: x1 + run * 0.75, z: ez + d * 0.146, y: ey, bank: -c.s * bank },
-      { x: ex - 0.6, z: ez, y: ey },
-      { x: ex, z: ez, y: ey },
-    ];
-  } else {
-    const up = style === 'drop' ? 0.8 : 0;
-    st = [
-      { x: x0 - 0.7, z: ez, y: ey + up },
-      { x: x0 + 1.4, z: ez, y: ey + up },
-      { x: ex - 1.4, z: ez, y: ey },
-      { x: ex, z: ez, y: ey },
-    ];
-  }
-  const shape = lane(st.map((p) => ({ w, ...p })));
-  return { shape, tee: [x0, st[0].y ?? 0, st[0].z] };
-}
 
 /** The cup on top of a cone in a round arena; a cave mouth at the side spits you out on top. */
 function volcano(c: Ctx): Built {
@@ -838,49 +806,47 @@ function ponds(b: Built, r: () => number): Zone[] {
   return out;
 }
 
-const PIECES: { id: SetPieceId; minDepth: number; build: (c: Ctx) => Built }[] = [
+export const PIECES: { id: SetPieceId; minDepth: number; build: (c: Ctx) => Built }[] = [
   { id: 'volcano', minDepth: 0, build: volcano },
   { id: 'cascade', minDepth: 0, build: cascade },
   { id: 'lighthouse', minDepth: 1, build: lighthouse },
   { id: 'pipes', minDepth: 1, build: pipes },
   { id: 'castle', minDepth: 2, build: castle },
   { id: 'flyover', minDepth: 2, build: flyover },
+  { id: 'pegboard', minDepth: 0, build: pegboard },
+  { id: 'punchbowl', minDepth: 0, build: punchbowl },
+  { id: 'cushions', minDepth: 0, build: cushions },
+  { id: 'switchbacks', minDepth: 1, build: switchbacks },
+  { id: 'halfpipe', minDepth: 1, build: halfpipe },
+  { id: 'maze', minDepth: 1, build: maze },
+  { id: 'threeRoads', minDepth: 2, build: threeRoads },
+  { id: 'pinball', minDepth: 2, build: pinball },
 ];
 
 export const isSetPiece = (id: string | undefined): id is SetPieceId => PIECES.some((p) => p.id === id);
 
-/** How often a golf stage is a set piece rather than a generated hole. */
-const CHANCE = { hole: 0.55, boss: 0.7 };
+const isRoute = (id: string): id is RouteId => (ROUTE_IDS as string[]).includes(id);
+/** Is this a layout `setPieceHole` can build: a set piece, or a family of drawn routes? */
+export const isLayout = (id: string | undefined): id is SetPieceId | RouteId =>
+  !!id && (isSetPiece(id) || isRoute(id));
 
-/** The set piece a stage gets, if any. Each run shuffles its own order, so neighbours differ. */
-export function setPieceFor(seed: number, index: number, spec: StageSpec): SetPieceId | null {
-  const r = rng(hashString(`hop-piece:${seed}:${index}:${spec.variant}`));
-  if (r() >= (spec.kind === 'boss' ? CHANCE.boss : CHANCE.hole)) return null;
-  const deal = rng(hashString(`hop-deal:${seed}`));
-  const order = PIECES.map((p) => ({ p, k: deal() })).sort((a, b) => a.k - b.k);
-  // Neighbouring holes and the doors of a fork get different pieces: each hole moves one place
-  // along the shuffled list and each door two, so with an even number of pieces an odd gap between
-  // holes is never made up. A piece not unlocked yet leaves a generated hole instead.
-  const from = index + 2 * ((spec.variant % 10) + Math.floor(spec.variant / 10));
-  const { p } = order[from % order.length];
-  return p.minDepth <= spec.depth ? p.id : null;
-}
-
-/** Build one set-piece hole. */
+/** Build one set-piece hole, or one drawn route (`routeName` names it). */
 export function setPieceHole(
   seed: number,
   index: number,
   spec: StageSpec,
-  piece: SetPieceId,
+  piece: SetPieceId | RouteId,
   bossName?: string,
+  routeName?: string,
+  socks = 0,
 ): HoleInput {
   const r = rng(hashString(`hop-set:${seed}:${index}:${spec.variant}`));
   const boss = spec.kind === 'boss';
   const t = Math.min(1, spec.depth / MAX_DEPTH + (boss ? 0.12 : 0));
   const world = spec.world in STONE ? spec.world : 'meadow';
   const id = `hop${seed}-${index}`;
-  const def = PIECES.find((p) => p.id === piece)!;
-  const b = def.build({ id, r, t, boss, s: r() < 0.5 ? 1 : -1, world });
+  const c: Ctx = { id, r, t, boss, s: r() < 0.5 ? 1 : -1, world, socks };
+  const b = isRoute(piece) ? drawnRoute(piece, c, spec.depth) : PIECES.find((p) => p.id === piece)!.build(c);
 
   // Scenery round the edge of the hole (kept off the course by the renderer).
   const xs = b.path.map((p) => p[0]),
@@ -905,7 +871,7 @@ export function setPieceHole(
 
   return makeHole({
     id,
-    name: boss && bossName ? bossName : NAMES[piece][world],
+    name: boss && bossName ? bossName : isRoute(piece) ? (routeName ?? 'Ramble') : NAMES[piece][world],
     par: b.par,
     fairway: false,
     points: [b.tee, b.cup],

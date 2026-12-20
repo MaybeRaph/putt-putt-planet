@@ -84,7 +84,17 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
-## Lagoon moonlight and two case shells (not released)
+## v1.22.0 — hole variety, Lagoon moonlight, two case shells (released)
+
+- **Why:** measured over 150 runs, 8.8 of a run's 16 golf holes came from six fixed set pieces, and 99% of
+  runs repeated one. The other holes were all corridors of one width with square turns.
+- **Drawn routes** (`hopper/routes.ts`): twelve families of holes made up along a smooth curve (serpent,
+  horseshoe, hook, snail, omega, meander, lightning, rooms, ballroom, causeway, coaster, islets), with their
+  own widths, hills, banks and furniture each time. A drawing that crosses itself is drawn again.
+- **Eight more set pieces** (`hopper/morepieces.ts`), 14 in all; the maze is grown afresh every time.
+- **The deal** (`hopper/deal.ts`): every layout is one card of 37 and a run is dealt at once. Neither of a
+  fork's two usual doors repeats a layout in a run; a third door (Cartographer) may, far from the first.
+- A pond can no longer reach into a funnel's basin. `CONTENT_VERSION` 7: not compatible with v1.21.0.
 
 - **Lagoon nights:** darker and bluer, a big full moon low over the water, beams fanning out from it
   through the palms, and its road on the sea. New per-look knobs in `lighting.ts`: `beams` (how far the

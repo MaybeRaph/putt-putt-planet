@@ -23,15 +23,15 @@ beforeAll(async () => {
   await initPhysics();
 });
 
-/** Every generated (non-rest) hole for a few seeds. */
-function runHoles(seeds: number[]): { hole: Hole; specials: string[]; seed: number; i: number }[] {
+/** Every (non-rest) hole for a few seeds; `force` as in stageHole ('none': holes of legs only). */
+function runHoles(seeds: number[], force?: string): { hole: Hole; specials: string[]; seed: number; i: number }[] {
   const out: { hole: Hole; specials: string[]; seed: number; i: number }[] = [];
   for (const seed of seeds) {
     const m = new HopperMatch({ seed, players: [{ id: 'p', name: 'P' }], upgrades: {}, keepsakes: [] });
     for (let i = 0; i < SKELETON.length; i++) {
       const spec = m.makeSpec(i, null, null, seed % 3);
       if (spec.kind === 'rest') continue;
-      const hole = stageHole(seed, i, spec);
+      const hole = stageHole(seed, i, spec, undefined, force);
       out.push({ hole, specials: [...lastHoleSpecials], seed, i });
     }
   }
@@ -65,6 +65,7 @@ function floorSamples(s: Solid): Vec3[] {
 
 describe('v1.8.5 water and course design', () => {
   const holes = runHoles([1, 2, 3, 4]);
+  const legged = runHoles([1, 2, 3, 4], 'none');
 
   it('puts water on nearly every hole, and much more of it', () => {
     let wet = 0;
@@ -97,7 +98,7 @@ describe('v1.8.5 water and course design', () => {
   });
 
   it('builds island greens: the cup on an island ringed by water, reached over a bridge', () => {
-    const islands = holes.filter((h) => h.specials.includes('island'));
+    const islands = legged.filter((h) => h.specials.includes('island'));
     expect(islands.length).toBeGreaterThan(3);
     for (const { hole } of islands.slice(0, 3)) {
       const cup = hole.cup;
@@ -117,7 +118,7 @@ describe('v1.8.5 water and course design', () => {
   });
 
   it('island green holes can be holed (the solver gets across the bridge)', () => {
-    const isl = holes.find((h) => h.specials.includes('island') && h.hole.par <= 4)!;
+    const isl = legged.find((h) => h.specials.includes('island') && h.hole.par <= 4)!;
     const r = solveHole(isl.hole, { maxStrokes: isl.hole.par + 4 });
     expect(r.holed, isl.hole.name).toBe(true);
   }, 120_000);
@@ -159,7 +160,7 @@ describe('v1.8.5 water and course design', () => {
 
   it('eased ramps carry a rolling ball over the crest without a hop', () => {
     let tested = 0;
-    for (const { hole } of holes) {
+    for (const { hole } of legged) {
       for (const s of hole.solids) {
         if (s.shape !== 'ribbon' || !s.path || tested >= 12) continue;
         const p = s.path;

@@ -22,6 +22,7 @@ import {
   maxLevelOf,
   sellPrice,
   skeletonAt,
+  stageDepth,
   type ChoiceOption,
   type ComboId,
   type PowerupId,
@@ -100,12 +101,6 @@ export function runWorlds(seed: number): string[] {
   const r = rng(hashString(`worlds:${seed}`));
   const take = (): string => mid.splice(Math.floor(r() * mid.length), 1)[0];
   return ['meadow', take(), take(), 'space'];
-}
-
-/** Depth (difficulty step) of a stage: golf stages before it. */
-export function stageDepth(index: number): number {
-  const pos = index % SKELETON.length;
-  return SKELETON.slice(0, pos).filter((s) => s.kind !== 'rest').length;
 }
 
 /**

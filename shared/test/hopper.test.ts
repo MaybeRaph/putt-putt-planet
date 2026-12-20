@@ -114,7 +114,7 @@ describe('Planet Hopper', () => {
       for (let i = 0; i < SKELETON.length; i++) {
         const spec = m.makeSpec(i, null, null, seed % 3);
         if (spec.kind === 'rest') continue;
-        const h = stageHole(m.seed, i, spec);
+        const h = stageHole(m.seed, i, spec, undefined, 'none');
         arch.add(holeArchetype(m.seed, i, spec));
         if (h.tip?.includes('forks round') && spec.kind === 'hole') fork ??= h;
         if (h.tip?.includes('brook')) brook++;
@@ -140,7 +140,7 @@ describe('Planet Hopper', () => {
       for (let i = 0; i < SKELETON.length; i++) {
         const spec = m.makeSpec(i, null, null, seed % 3);
         if (spec.kind !== 'hole') continue;
-        const h = stageHole(seed, i, spec);
+        const h = stageHole(seed, i, spec, undefined, 'none');
         for (const x of lastHoleSpecials) seen.add(x);
         if (lastHoleSpecials.includes('spiral') && !lastHoleSpecials.includes('fork')) spiral ??= h;
         if (lastHoleSpecials.includes('loop') && spec.depth < 8) loop ??= h;

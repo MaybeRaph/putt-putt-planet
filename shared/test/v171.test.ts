@@ -20,13 +20,13 @@ beforeAll(async () => {
   await initPhysics();
 });
 
-/** Generated stages over a few seeds (every variant), rest stops skipped. */
+/** Holes of legs over a few seeds (every variant), whatever layout the stage was dealt. */
 function* stages(seeds: number): Generator<Hole> {
   for (let seed = 1; seed <= seeds; seed++) {
     const m = new HopperMatch({ seed, players: [{ id: 'p', name: 'P' }], upgrades: {}, keepsakes: [] });
     for (let i = 0; i < SKELETON.length; i++) {
       const spec = m.makeSpec(i, null, null, seed % 3);
-      if (spec.kind !== 'rest') yield stageHole(seed, i, spec);
+      if (spec.kind !== 'rest') yield stageHole(seed, i, spec, undefined, 'none');
     }
   }
 }

@@ -76,12 +76,14 @@ Sand and other patches are drawn flat, so keep the floor under them flat (no ban
 
 ## Planet Hopper
 
-Two kinds of golf stage, dealt from the run seed so everyone sees the same holes.
+Three kinds of golf stage, each about a third of a run, dealt from the run seed so everyone sees the
+same holes. `shared/src/hopper/deal.ts` deals a whole run at once from a deck with one card for every
+set piece, every family of drawn route and every personality of legged hole, so a run does not repeat a
+layout. A new layout only has to be added to its list to be dealt.
 
-**Set pieces** (`shared/src/hopper/setpieces.ts`, a little over half of all stages): one landmark
+**Set pieces** (`shared/src/hopper/setpieces.ts` and `morepieces.ts`): one landmark
 each, more than one way to play, and a change of height. Every one is recoloured and renamed per
-planet, built mirrored at random, and turned up with depth. The run walks a shuffled list of them,
-so the doors of a fork and neighbouring holes get different ones.
+planet, built mirrored at random, and turned up with depth.
 
 | Set piece | Meadow name | From | The choice | What gets harder |
 |---|---|---|---|---|
@@ -91,18 +93,34 @@ so the doors of a fork and neighbouring holes get different ones.
 | Pipe drop | Log Flumes | stage 2 | Three pipes; the gold one drops you by the cup | Tighter gold mouth, a bumper and a rolling ball |
 | Castle | The Keep | stage 3 | Time the sliding door, or ramp over the wall | Faster door, narrower ramp, a spinner |
 | Flyover | The Footbridge | stage 3 | A long banked loop that crosses over its own tee | Narrower, flatter banks, a swinging mallet |
+| Peg board | The Peg Board | start | Which slot to drop for; the cup is behind one of them | Steeper board, bumpers among the pegs |
+| Punchbowl | The Punchbowl | start | Straight down, or round the rim and in | Deeper bowl, more stones, a hammer at the mouth |
+| Cushions | Ricochet | start | One firm putt off the corners, or the gap in the wall | A third leg, a smaller gap, a shuttle across it |
+| Switchbacks | Goat Track | stage 2 | Round the hairpins, or through a gap in the rail a level down | A fourth level, narrower gaps, a rolling ball |
+| Half pipe | The Half Pipe | stage 2 | Up the left wall or the right, round the blocks | Wider blocks, a third one, a bumper by the cup |
+| Maze | The Hedge Maze | stage 2 | Grown afresh every time; there is always a second way | Bigger, with more turns |
+| Three roads | Three Paths | stage 3 | Long and safe, short and guarded, or a bridge with no rails | Narrower roads, more guards |
+| Pinball | Pinball Meadow | stage 3 | How hard to fire it round the top | A shuttle between the flippers |
 
 Moats and ponds hug each one (`ponds` in the same file), and no two floors are laid on top of each
 other: lanes end flush against round greens (`disc(..., from)` with `chord`).
 
-To preview one: `?hopStage=2&seed=3&piece=volcano&depth=8` (`piece=none` shows a generated hole).
+To preview one: `?hopStage=2&seed=3&piece=volcano&depth=8` (`piece=none` shows a legged hole,
+`piece=snail` a drawn route).
+
+**Drawn routes** (`shared/src/hopper/routes.ts`): a family is a list of stretches (how long, how far it
+turns, a round room, a bridge) with random lengths and angles. `drawnRoute` traces it, throws it away if
+it crosses itself, then lays the ground (flat, downhill, uphill, a hill, waves, a coaster), banks the
+bends, furnishes the straights and rooms for the depth and planet, and works out the par. To add a
+family, add it to `FAMILIES`; `shared/test/setpieces.test.ts` checks it never crosses itself and can be
+holed.
 
 **Prestige** (`shared/src/hopper/heat.ts`, `PRESTIGE` in `defs.ts`): each lap after the first
 starts near full depth, runs all machinery faster, sets rolling balls and hammers across the
 straights, shrinks the cup, puts an omen on every golf hole, takes a stroke off the pick-up limit
 and charges a heart more for every hole over par.
 
-**Generated holes** (the rest): banked curves (steeper early, flatter deep), wavy stretches, more
+**Legged holes** (the rest, `generate.ts`): banked curves (steeper early, flatter deep), wavy stretches, more
 forks, rounded corners, and a round green with a backboard at the end where there is room.
 
 **Landmarks** (`client/src/rendering/landmarks.ts`) are scenery only. Anything a ball can hit is an

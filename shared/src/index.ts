@@ -24,7 +24,7 @@ export * from './host/storage';
 export * from './host/util';
 export * from './hopper/defs';
 export * from './hopper/generate';
-export { BASALT } from './hopper/setpieces';
+export { BASALT } from './hopper/piecekit';
 export * from './hopper/HopperMatch';
 export * from './hopper/rewards';
 export * from './cases';

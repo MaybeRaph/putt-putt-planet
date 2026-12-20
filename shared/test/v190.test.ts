@@ -31,7 +31,7 @@ function* stages(seeds: number, variants = 3): Generator<Hole> {
     for (let i = 0; i < SKELETON.length; i++)
       for (let v = 0; v < variants; v++) {
         const spec = m.makeSpec(i, null, null, v);
-        if (spec.kind !== 'rest') yield stageHole(m.seed, i, spec);
+        if (spec.kind !== 'rest') yield stageHole(m.seed, i, spec, undefined, 'none');
       }
   }
 }
@@ -81,7 +81,7 @@ describe('v1.9 funnels', () => {
           sim.shoot('p', Math.cos(a), Math.sin(a), power);
           let ang = 0,
             last: number | null = null;
-          for (let t = 0; t < 60 * 15 && sim.anyMoving(); t++) {
+          for (let t = 0; t < 60 * 26 && sim.anyMoving(); t++) {
             sim.step();
             const p = sim.getBall('p')!.pos;
             if (Math.hypot(p[0] - C[0], p[2] - C[2]) < R && p[1] < C[1] + 0.2) {

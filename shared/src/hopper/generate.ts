@@ -38,7 +38,9 @@ import {
   caseItem,
 } from '../courses/builder';
 import { greens, lane } from '../courses/shapes';
-import { isSetPiece, setPieceFor, setPieceHole } from './setpieces';
+import { PIECES, isLayout, setPieceHole } from './setpieces';
+import { ROUTE_IDS, routeMinDepth, routeNouns, type RouteId } from './routes';
+import { cardFor, type Card } from './deal';
 import { turnUpHeat } from './heat';
 import { CASE_SPAWN_CHANCE, isCaseId } from '../cases';
 import { hashString, pick, range, rng } from '../rng';
@@ -124,6 +126,22 @@ export function stageCaseChance(spec: StageSpec): number {
   return Math.min(PRESTIGE.maxCaseChance, CASE_SPAWN_CHANCE * (1 + PRESTIGE.casePerLoop * loop) * luck);
 }
 
+/** The card a stage is dealt. */
+export const dealtCard = (seed: number, index: number, spec: StageSpec): Card => cardFor(DECK, seed, index, spec);
+
+/** The set piece or drawn route a stage is dealt, or null for a hole of legs. */
+export function dealtLayout(seed: number, index: number, spec: StageSpec) {
+  const { id } = dealtCard(seed, index, spec);
+  return isLayout(id) ? id : null;
+}
+
+/** A drawn route is named for its planet and its shape. */
+function routeName(seed: number, index: number, spec: StageSpec, id: string): string | undefined {
+  if (!(ROUTE_IDS as string[]).includes(id)) return undefined;
+  const r = rng(hashString(`hop-name:${seed}:${index}:${spec.variant}`));
+  return `${pick(r, (NAMES[spec.world] ?? NAMES.meadow)[0])} ${pick(r, routeNouns(id as RouteId))}`;
+}
+
 /** Hole for one stage of a run. */
 export function stageHole(
   seed: number,
@@ -136,14 +154,22 @@ export function stageHole(
   const piece =
     spec.kind === 'rest' || force === 'none'
       ? null
-      : isSetPiece(force)
+      : isLayout(force)
         ? force
-        : setPieceFor(seed, index, spec);
+        : dealtLayout(seed, index, spec);
   const input =
     spec.kind === 'rest'
       ? restHole(seed, index, spec)
       : piece
-        ? setPieceHole(seed, index, spec, piece, BOSS_NAMES[spec.world])
+        ? setPieceHole(
+            seed,
+            index,
+            spec,
+            piece,
+            BOSS_NAMES[spec.world],
+            routeName(seed, index, spec, piece),
+            lv(spec, 'socks'),
+          )
         : golfHole(seed, index, spec);
   if (piece) lastHoleSpecials = [piece];
   // Now and then a hole is played under the moon (never in space, which has no time of day, and
@@ -811,12 +837,21 @@ const ARCH: Record<Archetype, ArchStyle> = {
 };
 export const ARCHETYPES = Object.keys(ARCH) as Archetype[];
 
+/** Everything a run can be dealt (see deal.ts). */
+const DECK: Card[] = [
+  ...PIECES.map((p) => ({ kind: 'piece' as const, id: p.id as string, minDepth: p.minDepth })),
+  ...ROUTE_IDS.map((id) => ({ kind: 'route' as const, id: id as string, minDepth: routeMinDepth(id) })),
+  ...ARCHETYPES.map((id) => ({ kind: 'legs' as const, id: `legs:${id}`, minDepth: ARCH[id].minDepth })),
+];
+
 /**
- * The personality of a stage's hole. Stages walk a per-run shuffled deck (four steps at a
- * time, so neighbouring stages and the options of one route vote never share an archetype).
+ * The personality of a stage's hole of legs: the card it was dealt. (Where it was dealt another
+ * layout, what it would have been: a per-run shuffled deck, walked four steps at a time.)
  */
 export function holeArchetype(seed: number, index: number, spec: StageSpec): Archetype {
   if (spec.kind !== 'hole') return 'classic';
+  const card = dealtCard(seed, index, spec);
+  if (card.kind === 'legs') return card.id.slice(5) as Archetype;
   const deck = ARCHETYPES.slice();
   const r = rng(hashString(`deck:${seed}`));
   for (let i = deck.length - 1; i > 0; i--) {
@@ -3029,7 +3064,10 @@ function golfHole(seed: number, index: number, spec: StageSpec) {
     }
     for (const sd of extraSolids) {
       if (sd.role !== 'floor' && sd.role !== 'block') continue;
-      const top = sd.shape === 'funnel' ? sd.center[1] : sd.center[1] + sd.size[1] / 2;
+      // (Water under a funnel's rim must stay out of its basin too, right down to the drain.)
+      const rim = sd.center[1];
+      const top =
+        sd.shape === 'funnel' ? (rim > below ? rim - sd.size[1] : rim) : sd.center[1] + sd.size[1] / 2;
       if (top > below) continue;
       const pts2 = sd.left && sd.right ? [...sd.left, ...sd.right] : null;
       const near = pts2

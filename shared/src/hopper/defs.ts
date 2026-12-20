@@ -457,6 +457,12 @@ export const loopOf = (index: number): number => Math.floor(index / SKELETON.len
 export const skeletonAt = (index: number) =>
   SKELETON[((index % SKELETON.length) + SKELETON.length) % SKELETON.length];
 
+/** Depth (difficulty step) of a stage: golf stages before it. */
+export function stageDepth(index: number): number {
+  const pos = index % SKELETON.length;
+  return SKELETON.slice(0, pos).filter((s) => s.kind !== 'rest').length;
+}
+
 const Trinket = z.enum(TRINKET_IDS);
 const Omen = z.enum(OMEN_IDS);
 const Reward = z.enum(REWARD_IDS);
