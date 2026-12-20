@@ -11,7 +11,9 @@ import {
   type Zone,
 } from '../schema';
 import { ALL_COURSES } from '../courses/index';
+import { dressLagoon } from './lagoon';
 import { dressSakura } from './sakura';
+import { dressTemple } from './temple';
 import { funnelHeightAt } from '../math';
 import {
   FLOOR_T,
@@ -155,6 +157,8 @@ export function stageHole(
   )
     input.mood = 'night';
   if (spec.world === 'sakura') dressSakura(input, seed, index, spec);
+  else if (spec.world === 'lagoon') dressLagoon(input, seed, index, spec);
+  else if (spec.world === 'temple') dressTemple(input, seed, index, spec);
   const loop = spec.loop ?? 0;
   if (loop > 0 && spec.kind !== 'rest')
     turnUpHeat(input, rng(hashString(`hop-heat:${seed}:${index}:${spec.variant}`)), loop, spec.world);

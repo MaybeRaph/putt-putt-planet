@@ -5,6 +5,7 @@ import {
   buildRunSummary,
   hopperCourse,
   OMEN_IDS,
+  MoodSchema,
   MAX_STAGES,
   stageHole,
   type OmenId,
@@ -146,7 +147,11 @@ export class Game {
       const spec = m.makeSpec(i, omen, null, Number(q.get('variant') ?? 0));
       // &piece=volcano shows a set piece, &depth=9 sets how hard it is.
       if (q.get('depth')) spec.depth = Number(q.get('depth'));
+      // &world=lagoon plays the stage on that planet, &mood=dusk at that time of day.
+      if (q.get('world')) spec.world = q.get('world')!;
       const hole = stageHole(m.seed, i, spec, undefined, q.get('piece') ?? undefined);
+      const mood = MoodSchema.safeParse(q.get('mood'));
+      if (mood.success) hole.mood = mood.data;
       this.startLocal({ ...hopperCourse(m.seed, [hole]), id: 'hopper-preview' }, 'solo');
     } else this.goMenu();
     // Invite links: ?join=ABC123

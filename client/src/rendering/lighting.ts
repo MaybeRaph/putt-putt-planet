@@ -355,6 +355,51 @@ const MOODS: Record<Exclude<Mood, 'golden'>, { keep: number; look: Partial<Golde
   },
 };
 
+/**
+ * Where a world's weather is its own: laid over the mood, with `keep` in place of the mood's. The
+ * lagoon's noon is clear and blue to the horizon; at the temple the light comes up off the clouds.
+ */
+const KIT_MOODS: Partial<Record<Kit, Partial<Record<Mood, { keep?: number; look: Partial<GoldenLook> }>>>> = {
+  lagoon: {
+    day: {
+      keep: 0,
+      look: {
+        skyTop: '#1668d8',
+        skyMid: '#58b4f4',
+        skyBottom: '#d2f1fb',
+        fog: '#c6ebf7',
+        sun: '#fff2da',
+        sunIntensity: 4.3,
+        ambient: '#b4dcf6',
+        fill: 0.66,
+        elevation: 43,
+        rays: 0.12,
+        clouds: 0.3,
+        haze: 0.3,
+        grade: { high: [1.01, 1.0, 0.98], shadow: [0.9, 1.0, 1.1], saturation: 1.22, contrast: 1.08, aoTint: '#4f8fb8' },
+      },
+    },
+    dusk: { look: { skyTop: '#2b3a86', skyMid: '#c4669a', skyBottom: '#ffa766', fog: '#e39a92', haze: 0.7 } },
+  },
+  temple: {
+    day: {
+      keep: 0.05,
+      look: {
+        skyTop: '#2468cc',
+        skyMid: '#7dbcf0',
+        skyBottom: '#eaf4fa',
+        fog: '#dfeaf3',
+        sunIntensity: 4.2,
+        elevation: 36,
+        rays: 0.35,
+        clouds: 0.25,
+        haze: 0.45,
+      },
+    },
+    dawn: { look: { skyTop: '#5b78c8', skyMid: '#d9a9cf', skyBottom: '#ffd0a8', fog: '#f4cfc4', haze: 0.8 } },
+  },
+};
+
 const looks = new Map<string, GoldenLook>();
 /** The light a theme is drawn in: its world's look, under its mood. */
 export function lookFor(theme: Pick<Theme, 'decorKit' | 'mood'>): GoldenLook {
@@ -365,8 +410,10 @@ export function lookFor(theme: Pick<Theme, 'decorKit' | 'mood'>): GoldenLook {
   const key = `${theme.decorKit}:${mood}`;
   let out = looks.get(key);
   if (!out) {
-    const { keep, look } = MOODS[mood];
-    out = { ...g, ...look, grade: { ...g.grade, ...look.grade } };
+    const own = KIT_MOODS[theme.decorKit]?.[mood];
+    const keep = own?.keep ?? MOODS[mood].keep;
+    const look = { ...MOODS[mood].look, ...own?.look };
+    out = { ...g, ...look, grade: { ...g.grade, ...MOODS[mood].look.grade, ...own?.look.grade } };
     for (const k of ['skyTop', 'skyMid', 'skyBottom', 'fog', 'sun', 'ambient', 'rayColor'] as const)
       if (look[k]) out[k] = `#${new THREE.Color(look[k]).lerp(new THREE.Color(g[k]), keep).getHexString()}`;
     looks.set(key, out);

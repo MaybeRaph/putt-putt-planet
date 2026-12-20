@@ -2,42 +2,11 @@ import { hashString, rng } from '../rng';
 import { decor } from '../courses/builder';
 import type { Decor, HoleInput, Solid, Vec3 } from '../schema';
 import { onSolid } from './setpieces';
+import { along, type At } from './dressing';
 import type { StageSpec } from './defs';
 
 /** Half the gap between a gate's pillars, at scale 1 (see the model in the client). */
 const GATE_HALF = 1.5;
-
-interface At {
-  x: number;
-  y: number;
-  z: number;
-  /** Heading, radians from +x towards +z. */
-  dir: number;
-}
-
-/** Points every `step` metres along a line, from `from` metres in to `until` metres before its end. */
-function along(path: Vec3[], from: number, step: number, until: number): At[] {
-  const out: At[] = [];
-  const total = path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - path[i][0], p[2] - path[i][2]), 0);
-  let done = 0,
-    next = from;
-  for (let i = 0; i + 1 < path.length; i++) {
-    const [a, b] = [path[i], path[i + 1]];
-    const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    for (; len > 0 && next <= done + len; next += step) {
-      if (next > total - until) return out;
-      const t = (next - done) / len;
-      out.push({
-        x: a[0] + (b[0] - a[0]) * t,
-        y: a[1] + (b[1] - a[1]) * t,
-        z: a[2] + (b[2] - a[2]) * t,
-        dir: Math.atan2(b[2] - a[2], b[0] - a[0]),
-      });
-    }
-    done += len;
-  }
-  return out;
-}
 
 /**
  * What makes a Planet Hopper hole a piece of Sakura Valley: red gates over the fairway, stone

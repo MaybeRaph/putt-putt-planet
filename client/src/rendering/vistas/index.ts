@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Hole, Theme } from '@ppp/shared';
+import { lagoonVista } from './lagoon';
 import { sakuraVista } from './sakura';
 
 /**
@@ -52,4 +53,4 @@ export interface Vista {
 
 export type VistaBuilder = (o: VistaOpts) => Vista;
 
-export const VISTAS: Partial<Record<Kit, VistaBuilder>> = { sakura: sakuraVista };
+export const VISTAS: Partial<Record<Kit, VistaBuilder>> = { sakura: sakuraVista, lagoon: lagoonVista };

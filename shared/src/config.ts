@@ -143,12 +143,18 @@ export const COINS = {
 } as const;
 
 /**
- * Worlds still being built. Players never see them (no map island, case, skins, daily hole or
- * Planet Hopper stage); they only open by name (`?course=lagoon`). Finishing one means nothing
+ * Worlds whose own courses are still being built. Players never see those (no map island, case,
+ * skins or daily hole); they only open by name (`?course=lagoon`). Finishing one means nothing
  * more than taking it off this list.
  */
 export const UNFINISHED_WORLDS: readonly string[] = ['lagoon', 'temple'];
 export const isFinishedWorld = (world: string): boolean => !UNFINISHED_WORLDS.includes(world);
+/**
+ * Unfinished worlds that Planet Hopper already visits (its holes are made up as you go, so a world
+ * needs no course of its own there). They still have no map island, case or skins.
+ */
+export const HOPPER_WORLDS: readonly string[] = ['lagoon', 'temple'];
+export const isHopperWorld = (world: string): boolean => isFinishedWorld(world) || HOPPER_WORLDS.includes(world);
 
 /** Worlds unlock when EITHER the level OR the star total is reached. */
 export const WORLD_GATES: Record<string, { level: number; stars: number }> = {

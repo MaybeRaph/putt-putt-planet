@@ -61,6 +61,8 @@ const STONE: Record<string, string> = {
   clockwork: '#a88450',
   space: '#9298c0',
   sakura: '#cfc7bd',
+  lagoon: '#e6d3a8',
+  temple: '#ddd2ba',
 };
 
 /** The dark rock the volcano's mound is made of (the client lays its cracks and lava over it). */
@@ -71,6 +73,8 @@ export const BASALT: Record<string, string> = {
   clockwork: '#51463c',
   space: '#4a416e',
   sakura: '#57494f',
+  lagoon: '#5c534a',
+  temple: '#6f6658',
 };
 
 const NAMES: Record<SetPieceId, Record<string, string>> = {
@@ -81,6 +85,8 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     clockwork: 'The Smokestack',
     space: 'Crater Summit',
     sakura: 'Little Fuji',
+    lagoon: 'Coconut Crater',
+    temple: 'The Sleeping Giant',
   },
   pipes: {
     meadow: 'Log Flumes',
@@ -89,6 +95,8 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     clockwork: 'Pipe Works',
     space: 'Warp Tubes',
     sakura: 'Bamboo Flumes',
+    lagoon: 'Bamboo Slides',
+    temple: 'Rain Channels',
   },
   castle: {
     meadow: 'The Keep',
@@ -97,6 +105,8 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     clockwork: 'Foundry Gate',
     space: 'Star Fort',
     sakura: 'The Shogun’s Gate',
+    lagoon: 'Castaway Fort',
+    temple: 'The Lost Citadel',
   },
   cascade: {
     meadow: 'Stepping Falls',
@@ -105,6 +115,8 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     clockwork: 'Gear Terraces',
     space: 'Moon Terraces',
     sakura: 'Koi Falls',
+    lagoon: 'Tide Terraces',
+    temple: 'Cloud Terraces',
   },
   flyover: {
     meadow: 'The Footbridge',
@@ -113,6 +125,8 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     clockwork: 'The Overpass',
     space: 'Sky Bridge',
     sakura: 'The Drum Bridge',
+    lagoon: 'The Jetty',
+    temple: 'The Pilgrim Bridge',
   },
   lighthouse: {
     meadow: 'The Lighthouse',
@@ -121,6 +135,8 @@ const NAMES: Record<SetPieceId, Record<string, string>> = {
     clockwork: 'Clock Tower',
     space: 'The Beacon',
     sakura: 'The Great Lantern',
+    lagoon: 'Reef Light',
+    temple: 'The Eternal Flame',
   },
 };
 
@@ -130,6 +146,8 @@ const ROLLS: Record<string, 'jawbreaker' | 'snowball' | 'boulder' | 'steel'> = {
   candy: 'jawbreaker',
   frozen: 'snowball',
   sakura: 'boulder',
+  lagoon: 'boulder',
+  temple: 'boulder',
 };
 
 const PROPS: Record<string, string[]> = {
@@ -139,6 +157,8 @@ const PROPS: Record<string, string[]> = {
   clockwork: ['gear', 'pipe', 'chimney', 'crate'],
   space: ['spacerock', 'alienplant', 'antenna', 'crystal'],
   sakura: ['bush', 'flower', 'rock', 'bush'],
+  lagoon: ['bush', 'rock'],
+  temple: ['bush', 'rock'],
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
