@@ -20,6 +20,7 @@ import {
   defaultProfile,
   dustBalance,
   initPhysics,
+  isFinishedWorld,
   mergeProfiles,
   openCase,
   parseS2C,
@@ -184,7 +185,8 @@ describe('v1.11 cases: Planet Hopper only', () => {
         if (!cases.length) continue;
         withCase++;
         // Regional: the case belongs to the stage's planet, and every machine places it identically.
-        expect(caseOfItem(cases[0].id)).toBe(spec.world);
+        // (Planets only Planet Hopper visits so far have no case of their own: they hide a Meadow one.)
+        expect(caseOfItem(cases[0].id)).toBe(isFinishedWorld(spec.world) ? spec.world : 'meadow');
         expect(stageHole(seed, i, spec).collectibles.find((c) => c.kind === 'case')).toEqual(cases[0]);
       }
     }

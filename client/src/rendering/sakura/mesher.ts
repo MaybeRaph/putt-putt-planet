@@ -233,7 +233,7 @@ export function tube(
     for (let j = 0; j < radial; j++) {
       const a = i * (radial + 1) + j,
         b = a + radial + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

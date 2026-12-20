@@ -74,7 +74,14 @@ export class Isles {
       r,
       h,
     });
-    this.motus = [at(19, 92, 17, 1.5), at(-27, 64, 12, 1.2), at(84, 62, 16, 1.5), at(150, 74, 20, 1.6), at(-112, 66, 15, 1.4), at(-8, 176, 26, 2.2)];
+    this.motus = [
+      at(19, 92, 17, 1.5),
+      at(-27, 64, 12, 1.2),
+      at(84, 62, 16, 1.5),
+      at(150, 74, 20, 1.6),
+      at(-112, 66, 15, 1.4),
+      at(-8, 176, 26, 2.2),
+    ];
     // (Low enough, for how far off each one stands, that the sky shows over them from the tee.)
     this.stacks = [
       at(-45, 150, 11, 25),
@@ -113,7 +120,10 @@ export class Isles {
 
   /** Metres from the course's footprint (a rectangle: cheap). */
   private rect(x: number, z: number): number {
-    return Math.hypot(Math.max(0, Math.abs(x - this.cx) - this.hx), Math.max(0, Math.abs(z - this.cz) - this.hz));
+    return Math.hypot(
+      Math.max(0, Math.abs(x - this.cx) - this.hx),
+      Math.max(0, Math.abs(z - this.cz) - this.hz),
+    );
   }
 
   /** Metres out to sea from the home islet's waterline (negative on the islet). */
@@ -140,9 +150,14 @@ export class Isles {
     const land = groundY + dunes;
     // The floor: a pale shelf, sandbanks that all but break the surface, then the deep.
     const banks = smoothstep(0.5, 0.68, fbm(x * 0.021 + 31, z * 0.021, 3, this.seed + 9));
-    const shelf = 0.25 + 0.85 * smoothstep(0, 11, s) + 1.9 * smoothstep(9, 42, s) + 6.2 * smoothstep(46, 120, s);
+    const shelf =
+      0.25 + 0.85 * smoothstep(0, 11, s) + 1.9 * smoothstep(9, 42, s) + 6.2 * smoothstep(46, 120, s);
     const ripple = (noise2(x * 0.35, z * 0.35, 5) - 0.5) * 0.12;
-    let h = THREE.MathUtils.lerp(land, seaY - shelf * (1 - 0.82 * banks * smoothstep(14, 34, s)) + ripple, smoothstep(-5, 2.2, s));
+    let h = THREE.MathUtils.lerp(
+      land,
+      seaY - shelf * (1 - 0.82 * banks * smoothstep(14, 34, s)) + ripple,
+      smoothstep(-5, 2.2, s),
+    );
     if (s > 12) {
       const [a, b] = this.local(x, z);
       for (const m of this.motus) {

@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { Hole, Theme } from '@ppp/shared';
 import { lagoonVista } from './lagoon';
 import { sakuraVista } from './sakura';
+import { templeVista } from './temple';
 
 /**
  * Vistas (v2.0): the place a hole stands in. Every world can bring its own: the land round the
@@ -41,6 +42,8 @@ export interface Vista {
   heightAt?: (x: number, z: number) => number;
   /** false: draw no ground mesh (open sea, sky). Default true. */
   terrain?: boolean;
+  /** Where grass may grow (omit: everywhere). */
+  grows?: (x: number, z: number) => boolean;
   /** false: no grass or ground litter. Default true. */
   cover?: boolean;
   /** false: no scattered props beyond the hole's own decor. Default true. */
@@ -53,4 +56,8 @@ export interface Vista {
 
 export type VistaBuilder = (o: VistaOpts) => Vista;
 
-export const VISTAS: Partial<Record<Kit, VistaBuilder>> = { sakura: sakuraVista, lagoon: lagoonVista };
+export const VISTAS: Partial<Record<Kit, VistaBuilder>> = {
+  sakura: sakuraVista,
+  lagoon: lagoonVista,
+  temple: templeVista,
+};

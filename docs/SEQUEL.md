@@ -33,6 +33,12 @@ haze over everything, grass made of big flat shards, water like painted cardboar
 | **Lagoon Isles** | Bora Bora (Otemanu), Phi Phi, El Nido, Maldives | Water in bands: white sand, mint, turquoise, deep blue; light rippling on the bottom; huge green peaks and limestone stacks; leaning palms; docks, rope, driftwood, outrigger boats |
 | **Sky Temple** | Zhangjiajie, Huangshan's sea of clouds, Meteora, Angkor | Stone pillars standing in cloud; waterfalls that blow away to mist; pale stone, gold inlay and teal roofs; wind-bent pines; floating stones; prayer flags |
 
+All three have a vista (`rendering/vistas/`). Lagoon Isles and Sky Temple are played in Planet Hopper
+only so far (`HOPPER_WORLDS` in `config.ts`): their map islands, courses, cases and skins are still to
+come, so their holes hide a Meadow Case. `vistas/stage.ts` holds what a new world needs to set its
+scenery out; `shared/src/hopper/{lagoon,temple}.ts` dress the Hopper holes. Preview one with
+`?hopStage=2&seed=3&world=lagoon&mood=day`.
+
 ## Moods
 
 `Hole.mood` (or `theme.mood`): `golden` (each world's own light), `dawn`, `day`, `dusk`, `night`,

@@ -122,7 +122,7 @@ export const SKY: Record<Kit, SkyStyle> = {
     extra: 0,
     halo: 1,
     // Low, broken cloud with the peaks standing in it.
-    vol: { cover: 0.55, base: 450, top: 1250, density: 0.9, erode: 0.85, tile: 3600, bands: 0.2 },
+    vol: { cover: 0.34, base: 1100, top: 2300, density: 0.8, erode: 0.8, tile: 5200, bands: 0.3 },
   },
 };
 

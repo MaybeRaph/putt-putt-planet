@@ -29,6 +29,14 @@ export interface Plant extends Model {
   leaves?: THREE.BufferGeometry;
 }
 
+/** A cord over the course (see `Stage.strung`). */
+export interface Cord {
+  half: number;
+  yaw: number;
+  at: (t: number, drop?: number) => THREE.Vector3;
+  foot: (t: number) => number;
+}
+
 /** Half the angle (radians) kept clear of tall things on either side of the way the player looks. */
 const WINDOW = THREE.MathUtils.degToRad(23);
 
@@ -100,6 +108,42 @@ export class Stage {
       if (how.shadow === 'far') mesh.userData.farCaster = true;
       this.group.add(mesh);
     }
+  }
+
+  /** One model in a group of its own, for things that move. */
+  single(m: Plant, p: Put): THREE.Group {
+    const g = new THREE.Group();
+    const mesh = this.keep(new THREE.InstancedMesh(this.keep(m.wood), this.farSolid, 1));
+    mesh.setMatrixAt(0, new THREE.Matrix4());
+    mesh.setColorAt(0, this.tint.setScalar(p.tint ?? 1));
+    mesh.frustumCulled = false;
+    g.add(mesh);
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = p.yaw;
+    g.scale.setScalar(p.s);
+    this.group.add(g);
+    return g;
+  }
+
+  /**
+   * Cords the hole asks for between two poles over the course. `at(t, drop)` is a point on the
+   * cord, t from -1 to 1; `foot(t)` the ground under it. Keeps the poles' feet clear.
+   */
+  strung(name: string, rise: number, sag: number): Cord[] {
+    return this.o.hole.decor
+      .filter((d) => d.kind === name)
+      .map((d) => {
+        const half = d.scale,
+          top = d.pos[1] + rise;
+        const at = (t: number, drop = 0): THREE.Vector3 =>
+          new THREE.Vector3(
+            d.pos[0] + Math.sin(d.rotY) * half * t,
+            top - sag * (1 - t * t) - drop,
+            d.pos[2] + Math.cos(d.rotY) * half * t,
+          );
+        for (const t of [-1, 1]) this.taken.push({ x: at(t).x, z: at(t).z, r: 0.5 });
+        return { half, yaw: d.rotY, at, foot: (t: number) => this.heightAt(at(t).x, at(t).z) - 0.2 };
+      });
   }
 
   /** Angle between the player's view from the tee and the way to (x, z); positive = right. */

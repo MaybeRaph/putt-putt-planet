@@ -18,7 +18,14 @@ const VIEWS: { hero: Hero; swing?: number; mirror?: boolean }[] = [
 
 /** Lagoon Isles: an islet in a turquoise lagoon under green peaks, composed per hole. */
 export const lagoonVista: VistaBuilder = (o): Vista => {
-  const isles = new Isles({ ...VIEWS[o.seed % VIEWS.length], center: o.center, half: o.half, groundY: o.groundY, view: o.view, seed: o.seed });
+  const isles = new Isles({
+    ...VIEWS[o.seed % VIEWS.length],
+    center: o.center,
+    half: o.half,
+    groundY: o.groundY,
+    view: o.view,
+    seed: o.seed,
+  });
   sakuraFx.night.value = nightOf(o.theme.mood);
   const haze = makeHaze(o.theme, isles.seaY);
   const group = new THREE.Group();

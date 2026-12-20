@@ -17,10 +17,21 @@ export function dressLagoon(input: HoleInput, seed: number, index: number, spec:
   const side = r() < 0.5 ? -1 : 1;
 
   if (boss) D.beside('lagoon:tentacle', 7, 3.2, 2.5, [2.2, 2.6, 3.1, 3.7, 4.4], 1.0, 1, side);
-  const gates = D.gateways('lagoon:arch', boss ? 1 : !rest && r() < 0.6 ? 1 : 0, 1.5, 3.8, 1.2, [1, 1.15, 1.3, 1.5, 1.7]);
+  const gates = D.gateways(
+    'lagoon:arch',
+    boss ? 1 : !rest && r() < 0.6 ? 1 : 0,
+    1.5,
+    3.8,
+    1.2,
+    [1, 1.15, 1.3, 1.5, 1.7],
+  );
   if (rest) {
     for (const z of [1.2, 6.9]) D.add.push(decor('lagoon:string', 0, 0.35, z, 5.1, Math.PI / 2));
-    for (const [x, z] of [[-6.4, 0.2], [6.6, 2.6]]) if (D.clear(x, z, 1)) D.add.push(decor('lagoon:parasol', x, 0, z, 1, x < 0 ? 0.6 : 2.4));
+    for (const [x, z] of [
+      [-6.4, 0.2],
+      [6.6, 2.6],
+    ])
+      if (D.clear(x, z, 1)) D.add.push(decor('lagoon:parasol', x, 0, z, 1, x < 0 ? 0.6 : 2.4));
   } else if (input.mood === 'night' || r() < 0.35) D.strings('lagoon:string', 1, gates);
   D.beside('lagoon:torch', boss ? 6 : 5, 2.6, 3.1, [1.7, 2, 2.4, 2.9, 3.5], 0.35, 1, -side);
 

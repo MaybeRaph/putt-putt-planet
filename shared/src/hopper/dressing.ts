@@ -105,7 +105,16 @@ export class Dresser {
    * Up to `want` things beside the line, left and right in turn. `offs` are the distances from the
    * line to try, `pad` the room each needs. They face the line.
    */
-  beside(kind: string, want: number, from: number, step: number, offs: number[], pad: number, scale: number, side: number): void {
+  beside(
+    kind: string,
+    want: number,
+    from: number,
+    step: number,
+    offs: number[],
+    pad: number,
+    scale: number,
+    side: number,
+  ): void {
     let n = 0;
     for (const p of along(this.path, from, step, 0)) {
       if (n >= want) break;

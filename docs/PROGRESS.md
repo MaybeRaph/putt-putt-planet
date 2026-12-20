@@ -84,6 +84,18 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Lagoon Isles and Sky Temple in Planet Hopper (not released)
+
+- **Lagoon Isles:** an islet in a turquoise lagoon. Water coloured by its depth, green peaks, limestone
+  stacks, a village on stilts, palms, canoes; torches, flowered arches and lantern strings on the holes;
+  the kraken's arms round the boss.
+- **Sky Temple:** a crag over a sea of clouds (ray-marched billows). Rock pillars, floating rocks, a
+  three-roofed temple, waterfalls, bent pines; moon gates, prayer flags and fire bowls on the holes.
+- Both turn up in Planet Hopper runs only. Own set-piece names, skies for day, dusk and night.
+- Round tubes in the model kit were built inside out; trunks and cords now catch the light on the
+  right side (Sakura Valley's too).
+- `CONTENT_VERSION` is 6: players on older versions can't join.
+
 ## v1.12.0 — prestige, shop, curses and combos, stickers, awards, replays, photo mode (released)
 
 Asked for by Lucas and Raph. Everything Planet Hopper that changes the rules is in `shared/` (the host decides; clients rebuild holes from the stage spec, so anything that changes a hole rides in the spec).

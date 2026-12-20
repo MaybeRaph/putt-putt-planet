@@ -16,7 +16,14 @@ export function dressTemple(input: HoleInput, seed: number, index: number, spec:
     rest = spec.kind === 'rest';
   const side = r() < 0.5 ? -1 : 1;
 
-  const gates = D.gateways('temple:gate', boss ? 4 : !rest && r() < 0.6 ? 1 : 0, 1.62, boss ? 3.4 : 3.8, boss ? 2.4 : 1.2, [1, 1.15, 1.3, 1.5, 1.7]);
+  const gates = D.gateways(
+    'temple:gate',
+    boss ? 3 : !rest && r() < 0.6 ? 1 : 0,
+    1.62,
+    boss ? 3.4 : 3.8,
+    boss ? 3.3 : 1.2,
+    [1, 1.15, 1.3, 1.5, 1.7],
+  );
   if (rest) for (const z of [1.2, 6.9]) D.add.push(decor('temple:flags', 0, 0.35, z, 5.1, Math.PI / 2));
   else D.strings('temple:flags', boss ? 2 : r() < 0.65 ? 1 : 0, gates);
   D.beside('temple:brazier', boss ? 6 : 4, 2.8, 3.4, [1.8, 2.1, 2.5, 3, 3.6], 0.45, 1, side);

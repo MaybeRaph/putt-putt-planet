@@ -287,6 +287,7 @@ export class Landscape {
       wind: this.o.wind,
       field: this.field ?? undefined,
       ground: this.ground ?? undefined,
+      grows: this.o.vista?.grows,
     });
     this.group.add(this.cover.group);
   }

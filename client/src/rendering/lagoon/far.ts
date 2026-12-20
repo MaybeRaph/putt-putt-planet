@@ -38,7 +38,12 @@ const ISLANDS: Island[] = [
  * The big green islands on the horizon: steep jungle skirts folded into ribs, and dark basalt
  * towers standing out of them with cloud caught on their shoulders. Light is baked in.
  */
-export function buildPeaks(v: Isles, theme: Theme, detail: number, haze: Haze): { mesh: THREE.Group; dispose: () => void } {
+export function buildPeaks(
+  v: Isles,
+  theme: Theme,
+  detail: number,
+  haze: Haze,
+): { mesh: THREE.Group; dispose: () => void } {
   const group = new THREE.Group();
   group.name = 'lagoon-peaks';
   const mat = hazeMaterial(new THREE.MeshBasicMaterial({ vertexColors: true }), haze, 'peaks');
@@ -69,7 +74,8 @@ export function buildPeaks(v: Isles, theme: Theme, detail: number, haze: Haze): 
         const ang = Math.atan2(w, u);
         const q = Math.hypot(u, w) / (T.r * (0.82 + 0.4 * noise2(ang * 1.7 + 3, k + T.h, 23)));
         // Sheer sides, a broken top that falls away to one end.
-        const top = T.h * (0.8 + 0.2 * noise2(a * 0.11, b * 0.11, 29)) * (1 - 0.35 * smoothstep(-0.6, 0.9, u / T.r));
+        const top =
+          T.h * (0.8 + 0.2 * noise2(a * 0.11, b * 0.11, 29)) * (1 - 0.35 * smoothstep(-0.6, 0.9, u / T.r));
         h += top * (1 - smoothstep(0.42, 0.98, q)) + 9 * (1 - smoothstep(0.7, 1.9, q));
       }
       return h;
@@ -109,7 +115,10 @@ export function buildPeaks(v: Isles, theme: Theme, detail: number, haze: Haze): 
     for (let j = 0; j <= nr; j++) {
       const a = j * w,
         b = a + nt;
-      const n = new THREE.Vector3().fromBufferAttribute(nrm, a).add(new THREE.Vector3().fromBufferAttribute(nrm, b)).normalize();
+      const n = new THREE.Vector3()
+        .fromBufferAttribute(nrm, a)
+        .add(new THREE.Vector3().fromBufferAttribute(nrm, b))
+        .normalize();
       nrm.setXYZ(a, n.x, n.y, n.z);
       nrm.setXYZ(b, n.x, n.y, n.z);
     }
@@ -123,7 +132,9 @@ export function buildPeaks(v: Isles, theme: Theme, detail: number, haze: Haze): 
         z = pos[i * 3 + 2];
       n.fromBufferAttribute(nrm, i);
       const m = fbm(x * 0.035, z * 0.035, 3, 7);
-      c.copy(jungleA).lerp(jungleB, smoothstep(0.35, 0.7, m)).lerp(shade, smoothstep(0.55, 0.2, n.y) * 0.5);
+      c.copy(jungleA)
+        .lerp(jungleB, smoothstep(0.35, 0.7, m))
+        .lerp(shade, smoothstep(0.55, 0.2, n.y) * 0.5);
       // Bare rock where it is too steep to grow, streaked down the face.
       const streak = noise2(x * 0.3 + z * 0.2, y * 0.03, 31);
       const rock = smoothstep(0.5, 0.3, n.y + (streak - 0.5) * 0.16) * smoothstep(16, 34, y);
@@ -134,8 +145,17 @@ export function buildPeaks(v: Isles, theme: Theme, detail: number, haze: Haze): 
       c.multiply(lit);
       // A scarf of cloud round the shoulders of the great one.
       if (big) {
-        const band = smoothstep(30, 37, y) * (1 - smoothstep(41, 50, y)) * smoothstep(0.46, 0.68, fbm(x * 0.018, z * 0.018 + y * 0.03, 3, 61));
-        c.lerp(tmp.copy(cloud).multiply(lightOn(baked, up, lit)).multiplyScalar(0.95), band * 0.55);
+        const band =
+          smoothstep(30, 37, y) *
+          (1 - smoothstep(41, 50, y)) *
+          smoothstep(0.46, 0.68, fbm(x * 0.018, z * 0.018 + y * 0.03, 3, 61));
+        c.lerp(
+          tmp
+            .copy(cloud)
+            .multiply(lightOn(baked, up, lit))
+            .multiplyScalar(0.95),
+          band * 0.55,
+        );
       }
       cols.set([c.r, c.g, c.b], i * 3);
     }

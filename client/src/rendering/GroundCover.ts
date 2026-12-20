@@ -38,6 +38,8 @@ export interface GroundCoverOpts {
   amount: number;
   /** Metres from (x, z) to the course (0 = on it). */
   distance: (x: number, z: number) => number;
+  /** Where it may grow (omit: everywhere). */
+  grows?: (x: number, z: number) => boolean;
   heightAt: (x: number, z: number) => number;
   grassBase: string;
   grassTip: string;
@@ -310,7 +312,7 @@ export class GroundCover {
     ground: HeightGrid,
     scratch: { base: Float32Array; a: Uint8Array; b: Uint8Array; order: Uint32Array },
   ): Planting | null {
-    const { distance } = this.o;
+    const { distance, grows } = this.o;
     const rnd = xorshift(Math.imul(tx + 1013, 73856093) ^ Math.imul(tz - 3331, 19349663) ^ Math.imul(this.o.seed + 7, 83492791));
     const x0 = tx * TILE,
       z0 = tz * TILE;
@@ -337,7 +339,7 @@ export class GroundCover {
       const px = x0 + ((ci % nc) + rnd()) * c;
       const pz = z0 + (((ci / nc) | 0) + rnd()) * c;
       const d = distance(px, pz);
-      if (d < CLEAR + 0.02 || d > EXTENT) continue;
+      if (d < CLEAR + 0.02 || d > EXTENT || (grows && !grows(px, pz))) continue;
       this.field.read(px, pz, fld);
       // Thinner beside the rails (mown), thinning out far from the course.
       let p = kind.density * (0.3 + 0.7 * fld[3]) * (d < FRINGE ? 0.75 : 1);

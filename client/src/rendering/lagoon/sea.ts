@@ -43,7 +43,13 @@ export function buildSea(v: Isles, theme: Theme, detail: number): Sea {
   // What lights the water's own colour: the sky all round, and the sun by how high it stands.
   const light = col(look.ambient)
     .multiplyScalar(look.fill * 0.55)
-    .add(sun.clone().multiplyScalar((look.sunIntensity / Math.PI) * (0.22 + 0.6 * Math.sin(THREE.MathUtils.degToRad(look.elevation)))));
+    .add(
+      sun
+        .clone()
+        .multiplyScalar(
+          (look.sunIntensity / Math.PI) * (0.22 + 0.6 * Math.sin(THREE.MathUtils.degToRad(look.elevation))),
+        ),
+    );
   // (Less of the light's tint than its strength: turquoise stays turquoise in an orange evening.)
   const grey = light.r * 0.3 + light.g * 0.5 + light.b * 0.2;
   light.lerp(new THREE.Color(grey, grey, grey), 0.55);

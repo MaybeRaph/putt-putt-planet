@@ -380,23 +380,33 @@ const KIT_MOODS: Partial<Record<Kit, Partial<Record<Mood, { keep?: number; look:
       },
     },
     dusk: { look: { skyTop: '#2b3a86', skyMid: '#c4669a', skyBottom: '#ffa766', fog: '#e39a92', haze: 0.7 } },
+    // Clear tropical nights: the moon stands over the sea, not in mist.
+    night: {
+      look: { skyTop: '#030a24', skyMid: '#123066', skyBottom: '#3f6aa0', fog: '#1c3c66', rays: 0.4, haze: 0.4 },
+    },
   },
   temple: {
     day: {
       keep: 0.05,
       look: {
-        skyTop: '#2468cc',
-        skyMid: '#7dbcf0',
-        skyBottom: '#eaf4fa',
-        fog: '#dfeaf3',
+        skyTop: '#1a5ec8',
+        skyMid: '#62aeee',
+        skyBottom: '#dcf0fa',
+        fog: '#cfe4f3',
         sunIntensity: 4.2,
-        elevation: 36,
-        rays: 0.35,
-        clouds: 0.25,
-        haze: 0.45,
+        elevation: 38,
+        rays: 0.12,
+        clouds: 0.2,
+        haze: 0.28,
+        grade: { high: [1.03, 1.0, 0.96], shadow: [0.88, 0.98, 1.12], saturation: 1.22, contrast: 1.09 },
       },
     },
     dawn: { look: { skyTop: '#5b78c8', skyMid: '#d9a9cf', skyBottom: '#ffd0a8', fog: '#f4cfc4', haze: 0.8 } },
+    // (A little higher than elsewhere, or the pines shade the whole summit.)
+    dusk: { look: { elevation: 12, fill: 0.72, haze: 0.8, rays: 0.6 } },
+    night: {
+      look: { skyTop: '#050a26', skyMid: '#1c2f6a', skyBottom: '#56699f', fog: '#2a3c6c', rays: 0.35, haze: 0.4 },
+    },
   },
 };
 
