@@ -61,6 +61,10 @@ export interface GoldenLook {
   /** Light shafts / sunlit haze density (0 = none) and colour. */
   rays: number;
   rayColor: string;
+  /** How far the light breaks up into separate beams fanning out from the sun or moon (0 = a soft glow). */
+  beams?: number;
+  /** Night: how low the moon is seen (share of its light's height), its size, and its road on the sea. */
+  moon?: { low: number; size: number; road: number };
   /** How much sunlight the drifting clouds take away where they pass (0 = no clouds). */
   clouds: number;
   /** Thickness of the distance haze (1 = clear day) and how high (m) it reaches. */
@@ -381,8 +385,35 @@ const KIT_MOODS: Partial<Record<Kit, Partial<Record<Mood, { keep?: number; look:
     },
     dusk: { look: { skyTop: '#2b3a86', skyMid: '#c4669a', skyBottom: '#ffa766', fog: '#e39a92', haze: 0.7 } },
     // Clear tropical nights: the moon stands over the sea, not in mist.
+    // A huge moon low over the water throws its beams through the palms; all else is deep blue.
     night: {
-      look: { skyTop: '#030a24', skyMid: '#123066', skyBottom: '#3f6aa0', fog: '#1c3c66', rays: 0.4, haze: 0.4 },
+      keep: 0,
+      look: {
+        skyTop: '#01040f',
+        skyMid: '#040f2b',
+        skyBottom: '#12305c',
+        fog: '#0c2244',
+        sun: '#b4ccff',
+        sunIntensity: 1.7,
+        ambient: '#2b4a8c',
+        fill: 0.66,
+        env: 0.4,
+        elevation: 24,
+        rays: 0.42,
+        rayColor: '#a4c4ff',
+        beams: 1,
+        moon: { low: 0.27, size: 2, road: 1 },
+        haze: 0.35,
+        grade: {
+          exposure: 0.92,
+          saturation: 1.16,
+          contrast: 1.18,
+          vignette: 0.55,
+          high: [0.94, 1.0, 1.1],
+          shadow: [0.66, 0.84, 1.3],
+          aoTint: '#1c2c66',
+        },
+      },
     },
   },
   temple: {
@@ -493,7 +524,7 @@ export function seenSun(
   const mood = theme.mood ?? 'golden';
   if (theme.decorKit !== 'space' && mood === 'night') {
     // The moon hangs low, in the picture, with its beams fanning out round it.
-    out.y *= 0.6;
+    out.y *= lookFor(theme).moon?.low ?? 0.6;
     return out.normalize();
   }
   if (theme.decorKit === 'space' || (mood !== 'golden' && mood !== 'dusk' && mood !== 'dawn')) return out;
@@ -506,6 +537,8 @@ export function seenSun(
  * (water highlights). The renderer updates it every frame.
  */
 export const liveSun = new THREE.Vector3(0.5, 0.35, 0.5).normalize();
+/** Where that sun or moon is seen in the sky (see seenSun): what a road of light on water points at. */
+export const liveSeen = new THREE.Vector3(0.5, 0.35, 0.5).normalize();
 
 /** Light from the sky picture (the environment map) as one colour, for shaders that cannot read it. */
 export const liveSkyLight = new THREE.Color(0, 0, 0);

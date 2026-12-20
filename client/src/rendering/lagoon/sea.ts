@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Theme } from '@ppp/shared';
-import { liveSun, lookFor } from '../lighting';
+import { liveSeen, liveSun, lookFor } from '../lighting';
 import { SCENE_COPY_GLSL, markOverlay, sceneCopyUniforms } from '../scenePass';
 import { CAUSTICS_GLSL, NOISE_GLSL, WAVES_GLSL } from '../waterGlsl';
 import type { Isles } from './isles';
@@ -67,6 +67,9 @@ export function buildSea(v: Isles, theme: Theme, detail: number): Sea {
       uMap: { value: tex },
       uRect: { value: rect },
       uSunDir: { value: liveSun },
+      // By night the glints line up under the moon you see, in a broad road to the shore.
+      uSeen: { value: look.moon ? liveSeen : liveSun },
+      uRoad: { value: look.moon?.road ?? 0 },
       uSun: { value: sun.clone().multiplyScalar(look.sunIntensity / Math.PI) },
       uLight: { value: light },
       uSkyTop: { value: col(look.skyTop) },
@@ -94,7 +97,7 @@ export function buildSea(v: Isles, theme: Theme, detail: number): Sea {
       ${NOISE_GLSL}
       ${WAVES_GLSL}
       ${CAUSTICS_GLSL}
-      uniform float uTime; uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uSunDir; uniform vec3 uSun; uniform vec3 uLight;
+      uniform float uTime; uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uSunDir; uniform vec3 uSeen; uniform float uRoad; uniform vec3 uSun; uniform vec3 uLight;
       uniform vec3 uSkyTop; uniform vec3 uSkyMid; uniform vec3 uSkyLow;
       uniform vec3 uMint; uniform vec3 uTurq; uniform vec3 uBlue; uniform vec3 uDeep;
       varying vec3 vW;
@@ -162,8 +165,14 @@ export function buildSea(v: Isles, theme: Theme, detail: number): Sea {
 
         // The sky, and the sun's road across the water.
         vec3 R = reflect(-V, N); R.y = abs(R.y);
-        float s = max(dot(R, uSunDir), 0.0);
+        float s = max(dot(R, uSeen), 0.0);
         vec3 glint = uSun * (pow(s, 900.0) * 9.0 + pow(s, 140.0) * 0.7 + pow(s, 14.0) * 0.07);
+        if (uRoad > 0.0) {
+          // (Measured by compass only: waves stretch a moon's light towards you, not sideways.)
+          float side = max(dot(normalize(R.xz + 1e-4), normalize(uSeen.xz)), 0.0);
+          float sparkle = smoothstep(0.5, 0.95, vn(p * vec2(2.6, 2.6) + g * 9.0 + uTime * 0.35));
+          glint += uSun * uRoad * pow(side, 70.0) * (0.16 + 1.5 * sparkle) * smoothstep(0.02, 0.5, depth);
+        }
         c = mix(c, skyAt(R), fres * 0.72) + glint * (0.35 + 0.65 * fres);
         a = max(a, fres);
 

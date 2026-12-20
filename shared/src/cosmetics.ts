@@ -1,4 +1,4 @@
-import { isFinishedWorld } from './config';
+import { isFinishedCase } from './config';
 
 /** Cosmetic catalog. Visuals live in the client; this is the data both sides agree on. */
 
@@ -174,9 +174,14 @@ export const COSMETICS: Cosmetic[] = [
   // Stickers (v1.12): the only plain one is "none"; the rest come out of cases.
   C('sticker.none', 'sticker', 'No Sticker', '#000000', def),
   ...[...caseSkins(), ...caseStickers()].filter(
-    (c) => c.unlock.type !== 'case' || isFinishedWorld(c.unlock.case),
+    (c) => c.unlock.type !== 'case' || isFinishedCase(c.unlock.case),
   ),
 ];
+
+/** Skins named for cases that are not out yet: placeholders, seen by nobody (docs/CASES.md). */
+export const DRAFT_SKINS: Cosmetic[] = [...caseSkins(), ...caseStickers()].filter(
+  (c) => c.unlock.type === 'case' && !isFinishedCase(c.unlock.case),
+);
 
 /**
  * v1.12 stickers: a decal slapped on the ball, like the stickers in a certain shooter's cases.

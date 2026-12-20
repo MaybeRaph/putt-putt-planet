@@ -84,6 +84,14 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Lagoon moonlight and two case shells (not released)
+
+- **Lagoon nights:** darker and bluer, a big full moon low over the water, beams fanning out from it
+  through the palms, and its road on the sea. New per-look knobs in `lighting.ts`: `beams` (how far the
+  light shafts part into separate beams) and `moon` (height, size, road). Other worlds are unchanged.
+- **Lagoon Case and Temple Case:** own fittings on the 3D case (`ui/caseTrim.ts`). Skins are named but not
+  drawn (docs/CASES.md); `UNFINISHED_CASES` keeps both cases hidden until then.
+
 ## v1.21.0 — Lagoon Isles and Sky Temple in Planet Hopper (released)
 
 - **Lagoon Isles:** an islet in a turquoise lagoon. Water coloured by its depth, green peaks, limestone

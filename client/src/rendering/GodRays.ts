@@ -39,6 +39,7 @@ const MarchShader = {
     uniform vec2 uRes;
     uniform sampler2D tPattern;
     uniform float uTime;
+    uniform float uBeams;
     varying vec2 vUv;
     void main(){
       float depth = texture2D(tDepth, vUv).x;
@@ -71,7 +72,7 @@ const MarchShader = {
         vec2 q = vec2(dot(p, across), dot(p, upward));
         float gap = texture2D(tPattern, q * 0.0085 + vec2(uTime * 0.0006, 0.0)).r * 0.62
           + texture2D(tPattern, q * 0.021 - vec2(uTime * 0.0009, 0.0)).r * 0.38;
-        sun *= 0.1 + 1.6 * smoothstep(0.44, 0.64, gap);
+        sun *= mix(0.1 + 1.6 * smoothstep(0.44, 0.64, gap), 2.5 * smoothstep(0.5, 0.61, gap), uBeams);
         lit += sun * dens;
         air += dens;
       }
@@ -88,6 +89,7 @@ const FanShader = {
   vertexShader: MarchShader.vertexShader,
   fragmentShader: `
     uniform sampler2D tInput; uniform vec3 uSunUv; uniform vec2 uRes; varying vec2 vUv;
+    uniform sampler2D tPattern; uniform float uTime; uniform float uBeams;
     void main(){
       vec4 c = texture2D(tInput, vUv);
       float b = 0.0;
@@ -101,6 +103,19 @@ const FanShader = {
           w *= 0.965;
         }
         b = b / tot * uSunUv.z;
+        if (uBeams > 0.0) {
+          // Separate beams, wide and thin, turning slowly about the moon. (Whole numbers of repeats
+          // round the circle: no seam.)
+          vec2 r = (vUv - uSunUv.xy) * vec2(uRes.x / uRes.y, 1.0);
+          float a = atan(r.y, r.x) / 6.2831853;
+          float wide = texture2D(tPattern, vec2(a, 0.21 + uTime * 0.0011)).r;
+          float thin = texture2D(tPattern, vec2(a * 3.0, 0.63 - uTime * 0.0017)).r;
+          float beam = smoothstep(0.4, 0.74, wide * 0.55 + thin * 0.45);
+          // (Close to the moon they melt into its glow; further out they stand apart,
+          float apart = smoothstep(0.04, 0.2, length(r)) * uBeams;
+          // and reach far down over the hole.)
+          b *= mix(1.0, 0.04 + 4.2 * beam * beam * (1.0 + 1.6 * length(r)), apart);
+        }
       }
       gl_FragColor = vec4(c.rg, b, 1.0);
     }`,
@@ -220,6 +235,7 @@ export class GodRaysPass extends Pass {
         uRes: { value: new THREE.Vector2(1, 1) },
         tPattern: { value: this.pattern },
         uTime: { value: 0 },
+        uBeams: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -230,6 +246,9 @@ export class GodRaysPass extends Pass {
         tInput: { value: this.rtA.texture },
         uSunUv: { value: new THREE.Vector3() },
         uRes: { value: new THREE.Vector2(1, 1) },
+        tPattern: { value: this.pattern },
+        uTime: this.march.uniforms.uTime,
+        uBeams: this.march.uniforms.uBeams,
       },
       depthTest: false,
       depthWrite: false,
@@ -243,11 +262,12 @@ export class GodRaysPass extends Pass {
     target.tRays.value = this.rtB.texture;
   }
 
-  /** Per-world haze colour and strength, and the height of the ground the haze lies on. */
-  configure(color: THREE.ColorRepresentation, strength: number, groundY: number): void {
+  /** Per-world haze colour and strength, the height of the ground it lies on, and how far it parts into beams. */
+  configure(color: THREE.ColorRepresentation, strength: number, groundY: number, beams = 0): void {
     (this.target.uRayColor.value as THREE.Color).set(color);
     this.strength = strength;
     this.march.uniforms.uGroundY.value = groundY;
+    this.march.uniforms.uBeams.value = beams;
   }
 
   override setSize(width: number, height: number): void {

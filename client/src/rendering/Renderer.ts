@@ -5,7 +5,8 @@ import type { Theme } from '@ppp/shared';
 import { Ambience } from './Ambience';
 import { setNatureEnabled, tickNature } from './nature';
 import { SkyDome } from './sky';
-import { gradeFor, hazeColors, liveSkyLight, liveSun, lookFor, seenSun, sunAt } from './lighting';
+import { gradeFor, hazeColors, liveSkyLight, liveSeen,
+  liveSun, lookFor, seenSun, sunAt } from './lighting';
 import { installHaze, setHaze, setHazeSun } from './fog';
 import { ScenePass, beforeScene } from './scenePass';
 import { GodRaysPass } from './GodRays';
@@ -627,6 +628,7 @@ export class Renderer {
     this.skyMat.uniforms.uSunDir.value.copy(this.skySun);
     this.rays?.seenSun.copy(this.skySun);
     liveSun.copy(dir);
+    liveSeen.copy(this.skySun);
     setHazeSun(this.skySun);
     const up = Math.max(0.15, dir.y);
     worldLight.sunSlope.value.set(dir.x / up, dir.z / up);
@@ -716,7 +718,7 @@ export class Renderer {
     const look = lookFor(theme);
     const dense = theme.fogFar < 40;
     this.rays.seenSun.copy(this.skySun);
-    this.rays.configure(look.rayColor, dense ? look.rays * 0.4 : look.rays, this.groundY);
+    this.rays.configure(look.rayColor, dense ? look.rays * 0.4 : look.rays, this.groundY, dense ? 0 : look.beams);
   }
 
   /**

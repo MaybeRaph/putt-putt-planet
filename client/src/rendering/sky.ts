@@ -171,6 +171,8 @@ export function cloudStyleFor(kit: Kit, mood: Mood | undefined): CloudStyle {
   const { coverMul, ...mv } = m.vol;
   const s: CloudStyle = { ...BASE_VOL, ...SKY[kit].vol, ...mv };
   if (coverMul && !('cover' in mv)) s.cover = Math.min(1, s.cover * coverMul);
+  // Clear tropical nights: nothing but high wisps, so moon and stars have the sky.
+  if (kit === 'lagoon' && mood === 'night') s.cover = 0;
   return s;
 }
 
@@ -183,7 +185,7 @@ uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uHalo;
 uniform vec3 uCloudLit; uniform vec3 uCloudShade;
 uniform float uClouds; uniform float uLayered; uniform float uCirrus; uniform float uExtra;
 uniform float uTime; uniform float uDetail;
-uniform float uMoon; uniform float uStars; uniform float uAurora;
+uniform float uMoon; uniform float uMoonSize; uniform float uStars; uniform float uAurora;
 uniform sampler2D uCloudTex; uniform mat4 uCloudVP; uniform float uCloudOn;
 varying vec3 vP;
 
@@ -428,20 +430,23 @@ void main(){
     // Moon: a lit sphere (a gibbous phase) with dim maria, and a faint halo ring.
     vec3 mr = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir));
     vec3 mu = cross(uSunDir, mr);
-    vec2 q = vec2(dot(d, mr), dot(d, mu)) / 0.027;
+    vec2 q = vec2(dot(d, mr), dot(d, mu)) / (0.027 * uMoonSize);
     float rr = length(q);
     vec3 mc = uSunColor * 1.0;
     if (rr < 1.15 && s > 0.99) {
       vec3 nrm = vec3(q, sqrt(max(1.0 - rr * rr, 0.0)));
-      vec3 Lm = normalize(vec3(0.8, 0.35, 0.5));
+      // (The lagoon's big moon is full.)
+      vec3 Lm = normalize(vec3(0.8, 0.35, uMoonSize > 1.5 ? 4.0 : 0.5));
       float lit = smoothstep(-0.05, 0.18, dot(nrm, Lm));
       float mare = smoothstep(0.38, 0.62, fbm3(vec3(q * 1.3, 2.0) + 5.0));
       float crater = smoothstep(0.78, 0.9, vn(q * 7.0));
       float alb = 0.62 + 0.38 * mare - 0.12 * crater;
       float edge = smoothstep(1.0, 0.93, rr);
-      col = mix(col, mc * alb * (0.07 + lit * 2.6), edge);
+      // (A big moon shows its face: not so bright that it burns out.)
+      if (uMoonSize > 1.5) alb = 0.34 + 0.62 * mare - 0.14 * crater;
+      col = mix(col, mc * alb * (0.07 + lit * (uMoonSize > 1.5 ? 1.0 : 2.6)), edge);
     }
-    col += mc * (pow(s, 600.0) * 1.2 + pow(s, 60.0) * 0.3 + pow(s, 7.0) * 0.07) * uHalo;
+    col += mc * (pow(s, 600.0) * 1.2 / (uMoonSize * uMoonSize) + pow(s, 60.0) * 0.3 + pow(s, 7.0) * 0.07) * uHalo;
     // 22 degree halo.
     float ring = exp(-sq((acos(clamp(s, -1.0, 1.0)) - 0.384) / 0.03));
     col += mc * ring * 0.05 * uHalo;
@@ -600,6 +605,7 @@ export class SkyDome {
         uTime: { value: 0 },
         uDetail: { value: 5 },
         uMoon: { value: 0 },
+        uMoonSize: { value: 1 },
         uStars: { value: 0 },
         uAurora: { value: 0 },
         ...this.clouds.uniforms,
@@ -649,10 +655,12 @@ export class SkyDome {
       u.uCloudShade.value.lerp(u.uTop.value, 0.35).lerp(u.uMid.value, 0.35);
     }
     this.paintedCover = st.clouds * (mood === 'storm' ? 1.6 : mood === 'night' ? 0.6 : 1);
+    if (kit === 'lagoon' && mood === 'night') this.paintedCover = 0;
     this.paintedCirrus = st.cirrus * (mood === 'storm' ? 0.2 : 1);
     u.uLayered.value = mood === 'storm' ? 0.6 : st.layered;
     u.uExtra.value = st.extra;
     u.uMoon.value = ms.moon && kit !== 'space' ? 1 : 0;
+    u.uMoonSize.value = look.moon?.size ?? 1;
     u.uStars.value = kit === 'space' ? 1 : ms.stars;
     u.uAurora.value = st.extra === 2 ? ms.aurora : 0;
 

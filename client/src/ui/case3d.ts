@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CASES, RARITY_INFO, type CaseId } from '@ppp/shared';
+import { CASE_METAL, trimCase } from './caseTrim';
 
 /**
  * The case itself, in 3D, for the opening (v1.19): a hard-shell carry case in its planet's
@@ -97,7 +98,7 @@ export class CaseStage {
       }),
     );
     const chrome = this.own(
-      new THREE.MeshStandardMaterial({ color: '#e9edf2', metalness: 1, roughness: 0.16 }),
+      new THREE.MeshStandardMaterial({ color: CASE_METAL[id] ?? '#e9edf2', metalness: 1, roughness: 0.16 }),
     );
     const brushed = this.own(
       new THREE.MeshStandardMaterial({
@@ -284,6 +285,15 @@ export class CaseStage {
           0,
           -0.01,
         );
+      trimCase(id, {
+        root: this.root,
+        lid: lidBody,
+        handle,
+        grip,
+        size: { W, D, HB, HL },
+        own: (x) => this.own(x),
+        mesh,
+      });
     }
 
     // ---- What's inside: light. A glow in the foam, rays when the lid comes up. ----

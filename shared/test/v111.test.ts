@@ -3,6 +3,7 @@ import {
   CASES,
   CASE_IDS,
   COURSES,
+  DRAFT_SKINS,
   CASE_SPAWN_CHANCE,
   COSMETICS,
   GrantSchema,
@@ -20,7 +21,7 @@ import {
   defaultProfile,
   dustBalance,
   initPhysics,
-  isFinishedWorld,
+  isFinishedCase,
   mergeProfiles,
   openCase,
   parseS2C,
@@ -38,7 +39,8 @@ const withDust = (p: Profile, dust: number): Profile => ({ ...p, hopper: { ...p.
 
 describe('v1.11 cases: catalog', () => {
   it('has a case per planet, each with 3 common, 2 rare, 1 epic, 1 legendary and 1 mythic skin of its own', () => {
-    expect([...CASE_IDS].sort()).toEqual(COURSES.map((c) => c.world).sort());
+    expect([...CASE_IDS].sort()).toEqual(Object.keys(CASES).filter(isFinishedCase).sort());
+    for (const c of COURSES) expect(Object.keys(CASES)).toContain(c.world);
     const ids = new Set<string>();
     for (const id of CASE_IDS) {
       // v1.12 stickers share the case (3 per case) but aren't skins.
@@ -60,6 +62,19 @@ describe('v1.11 cases: catalog', () => {
     // Case skins are only in cases: no other unlock path and no rarity outside them.
     expect(COSMETICS.filter((c) => c.rarity).every((c) => c.unlock.type === 'case')).toBe(true);
     expect(new Set(COSMETICS.map((c) => c.id)).size).toBe(COSMETICS.length);
+  });
+
+  it('has a full set of names waiting for each case that is not out yet, and shows none of them', () => {
+    for (const id of Object.keys(CASES).filter((c) => !isFinishedCase(c))) {
+      const draft = DRAFT_SKINS.filter((s) => s.unlock.type === 'case' && s.unlock.case === id);
+      const count = (r: string, sticker: boolean) =>
+        draft.filter((s) => s.rarity === r && (s.slot === 'sticker') === sticker).length;
+      expect(RARITIES.map((r) => count(r, false))).toEqual([3, 2, 1, 1, 1]);
+      expect(RARITIES.map((r) => count(r, true))).toEqual([1, 1, 1, 0, 0]);
+    }
+    const all = [...COSMETICS, ...DRAFT_SKINS].map((c) => c.id);
+    expect(new Set(all).size).toBe(all.length);
+    expect(CASE_IDS.every(isFinishedCase)).toBe(true);
   });
 
   it('prices keys by case rarity: rarer cases cost more and pay out the best skins more often', () => {
@@ -185,8 +200,8 @@ describe('v1.11 cases: Planet Hopper only', () => {
         if (!cases.length) continue;
         withCase++;
         // Regional: the case belongs to the stage's planet, and every machine places it identically.
-        // (Planets only Planet Hopper visits so far have no case of their own: they hide a Meadow one.)
-        expect(caseOfItem(cases[0].id)).toBe(isFinishedWorld(spec.world) ? spec.world : 'meadow');
+        // (Planets whose case has no skins yet hide a Meadow one.)
+        expect(caseOfItem(cases[0].id)).toBe(isFinishedCase(spec.world) ? spec.world : 'meadow');
         expect(stageHole(seed, i, spec).collectibles.find((c) => c.kind === 'case')).toEqual(cases[0]);
       }
     }
