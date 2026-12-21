@@ -17,8 +17,8 @@ import { answerOffer, CODE_KNOCK_MS, ICE_SERVERS } from './p2p';
  * send each other by hand. The game itself then runs directly between the players, as always.
  */
 
-/** The live service (wss://…), for the packaged apps. Empty: not online yet, only long codes. */
-const LIVE_SERVICE = '';
+/** The live service, for the packaged apps (see service/README.md). Empty: only long codes. */
+const LIVE_SERVICE = 'wss://ppp-rooms.ppp-service.workers.dev';
 
 /** Where the room service is, or '' when this build has none. */
 export function roomsUrl(): string {

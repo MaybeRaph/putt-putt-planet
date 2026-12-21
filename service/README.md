@@ -26,6 +26,10 @@ Then start the game with `npm run dev -w client` in the main folder and open two
 
 ## Put it online
 
+It is live at `https://ppp-rooms.ppp-service.workers.dev` (since 2026-12-21), without the relay. After a
+change, `npm run deploy` updates it. Rooms stay open: every host's game dials in again by itself. To set it
+up on another account:
+
 1. Make a free account at cloudflare.com.
 2. In this folder: `npm install`, then `npx wrangler login` (opens the browser).
 3. `npm run deploy`. It prints the address, like `https://ppp-rooms.<name>.workers.dev`.
