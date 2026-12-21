@@ -298,6 +298,25 @@ export function propPartsFor(
   }));
 }
 
+/** A tree or bush by name, its leaves in colours of its own (inside, tips). */
+export function plantModel(
+  name: string,
+  kit: Kit,
+  colours?: [string, string],
+  bark = PALETTES[kit].bark,
+): PropPart[] | null {
+  const parts = propsActive() ? models.get(name) : null;
+  if (!parts) return null;
+  return parts.map((p) => ({
+    geo: p.geo,
+    mat:
+      p.stuff === 'leaf' || p.stuff === 'needle'
+        ? canopyMaterial(kit, leaves, p.stuff === 'needle', true, colours)
+        : stuffMaterial(p.stuff, p.stuff === 'bark' ? bark : p.tint ? STONE[kit] : '#ffffff'),
+    m: new THREE.Matrix4(),
+  }));
+}
+
 /** One model on its own (its parts, at its own size). `tint`: one colour, or one for each stuff. */
 export function propModel(
   name: string,

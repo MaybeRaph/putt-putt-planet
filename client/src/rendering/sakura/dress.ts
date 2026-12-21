@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../noise';
+import { plantModel } from '../props';
+import { dress as wear } from '../surfaces';
 import type { VistaOpts } from '../vistas';
 import { hazeMaterial, type Haze } from './haze';
 import { blossomTexture, nightOf, sakuraMaterial } from './material';
@@ -40,6 +42,14 @@ function nearestOn(path: readonly (readonly number[])[], x: number, z: number): 
   }
   return best;
 }
+
+/** Blossom, in the shade and in the light: four trees, four pinks. */
+const BLOSSOM: [string, string][] = [
+  ['#d86a98', '#ffeef4'],
+  ['#c95086', '#ffd9e6'],
+  ['#d5608f', '#ffe2ec'],
+  ['#e088ab', '#fff6f8'],
+];
 
 /** Half the angle (radians) kept clear of trees on either side of the way the player looks. */
 const WINDOW = THREE.MathUtils.degToRad(23);
@@ -91,6 +101,35 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
         mesh.castShadow = how.shadow === 'near';
         if (how.shadow === 'far') mesh.userData.farCaster = true;
       }
+      group.add(mesh);
+    }
+  };
+
+  /** The same for a plant modelled in Blender; the one grown in code stands in if it never loaded. */
+  const plant = (
+    name: string,
+    colours: [string, string] | undefined,
+    list: Put[],
+    shadow: 'near' | 'far',
+    plain: () => Model,
+    size = 1,
+  ): void => {
+    if (!list.length) return;
+    const parts = plantModel(name, 'sakura', colours);
+    if (!parts) return place(plain(), list, { shadow });
+    for (const p of parts) {
+      const mesh = keep(new THREE.InstancedMesh(p.geo, p.mat, list.length));
+      list.forEach((q, i) => {
+        dummy.position.set(q.x, q.y, q.z);
+        dummy.rotation.set(0, q.yaw, 0);
+        dummy.scale.setScalar(q.s * size);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        mesh.setColorAt(i, tint.setScalar(q.tint ?? 1));
+      });
+      mesh.receiveShadow = true;
+      mesh.castShadow = shadow === 'near';
+      if (shadow === 'far') mesh.userData.farCaster = true;
       group.add(mesh);
     }
   };
@@ -274,7 +313,7 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
   }
 
   // ── blossom ──────────────────────────────────────────────────────────────────────────────
-  const kinds = (['broad', 'twisted', 'weeping', 'young'] as const).map((k, i) => cherry(k, 3 + i * 5, lo));
+  const kinds = ['broad', 'twisted', 'weeping', 'young'] as const;
   const byKind: Put[][] = kinds.map(() => []);
   // Two old trees frame the picture, left and right, with their branches reaching in.
   for (const side of [-1, 1]) {
@@ -291,24 +330,27 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
   }
   const near = scatter(Math.round((lo ? 12 : 24) * o.density), 4, 30, 3.1, beside, [0.8, 1.15]);
   near.forEach((p, i) => byKind[[0, 1, 0, 2, 3, 1][i % 6]].push(p));
-  kinds.forEach((m, i) => place(m, byKind[i], { shadow: 'near' }));
+  kinds.forEach((k, i) =>
+    plant(`cherry_${i + 1}`, BLOSSOM[i], byKind[i], 'near', () => cherry(k, 3 + i * 5, lo)),
+  );
 
   // Low things close by: clipped azaleas, mossy stones, lanterns, a maple or two for contrast.
   const anywhere = (): boolean => true;
-  place(mossRock(1), scatter(Math.round(14 * o.density), 0.5, 16, 0.7, anywhere, [0.6, 1.7]), {
-    shadow: 'near',
-  });
-  place(mossRock(4), scatter(Math.round(10 * o.density), 0.5, 22, 0.8, anywhere, [0.5, 2.2]), {
-    shadow: 'near',
-  });
-  place(azalea(1), scatter(Math.round(12 * o.density), 0.5, 14, 0.8, anywhere, [0.7, 1.4]), {
-    shadow: 'near',
-  });
-  place(azalea(2), scatter(Math.round(10 * o.density), 0.5, 18, 0.8, anywhere, [0.6, 1.3]), {
-    shadow: 'near',
-  });
+  const low = (n: number, far: number, r: number, size: [number, number]): Put[] =>
+    scatter(Math.round(n * o.density), 0.5, far, r, anywhere, size);
+  plant('rock_2', undefined, low(14, 16, 0.7, [0.6, 1.7]), 'near', () => mossRock(1), 0.5);
+  plant('rock_3', undefined, low(10, 22, 0.8, [0.5, 2.2]), 'near', () => mossRock(4), 0.5);
+  plant('azalea_1', ['#a81f5c', '#ff8fbe'], low(12, 14, 0.8, [0.7, 1.4]), 'near', () => azalea(1));
+  plant('azalea_2', ['#c43a72', '#ffd0e2'], low(10, 18, 0.8, [0.6, 1.3]), 'near', () => azalea(2));
   place(lantern(1, lo), scatter(5, 0.2, 5, 0.6, anywhere, [0.8, 1.0]), { shadow: 'near' });
-  place(maple(2), scatter(Math.round(5 * o.density), 4, 26, 1.7, beside, [0.9, 1.3]), { shadow: 'near' });
+  plant(
+    'maple_1',
+    ['#8f1a16', '#ff7a30'],
+    scatter(Math.round(5 * o.density), 4, 26, 1.7, beside, [0.9, 1.3]),
+    'near',
+    () => maple(2),
+    1.1,
+  );
   place(
     bamboo(2, !rich),
     scatter(
@@ -334,21 +376,27 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
     (x, z) => Math.abs(offView(x, z)) > WINDOW * 0.75,
     [0.9, 1.4],
   );
-  place(
-    cherry('broad', 23, true),
+  plant(
+    'cherry_5',
+    BLOSSOM[0],
     mid.filter((_, i) => i % 3 !== 1),
-    { shadow: 'far' },
+    'far',
+    () => cherry('broad', 23, true),
+    1.15,
   );
-  place(
-    cedar(3, true),
+  plant(
+    'pine_2',
+    ['#173c2c', '#5f9150'],
     mid.filter((_, i) => i % 3 === 1),
-    { shadow: 'far' },
+    'far',
+    () => cedar(3, true),
+    1.25,
   );
 
   // ── woods on the hills ───────────────────────────────────────────────────────────────────
   if (!lo) {
     const want = Math.round((rich ? 2600 : 1300) * o.density);
-    const geo = keep(puff(1, 1, 0.8, 5, 0.22));
+    const geo = keep(puff(1, rich ? 2 : 1, 0.8, 5, 0.34));
     const pos = geo.attributes.position;
     const col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
@@ -356,7 +404,13 @@ export function dress(v: Valley, o: VistaOpts, haze: Haze): Dress {
       col.set([k * 0.96, k, k * (1.12 - 0.12 * k)], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = keep(hazeMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), haze, 'woods'));
+    const mat = keep(
+      wear(hazeMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), haze, 'woods'), 'moss', {
+        size: 1.5,
+        relief: 2,
+        tone: 1.15,
+      }),
+    );
     const mesh = keep(new THREE.InstancedMesh(geo, mat, want));
     const GREENS = ['#4f8a46', '#6b9c4b', '#3f7447', '#86ab55', '#35664a'].map((c) => new THREE.Color(c));
     const PINKS = ['#f3b3c9', '#f9cfdc', '#e893b1'].map((c) => new THREE.Color(c));

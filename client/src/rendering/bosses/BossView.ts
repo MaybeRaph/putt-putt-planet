@@ -41,13 +41,17 @@ const FALL = 1.1;
 const lift = (m: THREE.MeshStandardMaterial): void => {
   if (m.userData.lifted) return;
   m.userData.lifted = true;
-  m.onBeforeCompile = (s) => {
+  // (On top of what it already does: most of a boss wears a surface.)
+  const before = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
     s.fragmentShader = s.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.3;',
     );
   };
-  m.customProgramCacheKey = () => 'boss-lift';
+  m.customProgramCacheKey = () => `${key()}|boss-lift`;
 };
 
 interface LockView {

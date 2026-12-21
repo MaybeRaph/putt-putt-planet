@@ -252,13 +252,15 @@ export function canopyMaterial(
   tex: THREE.Texture | null,
   pine: boolean,
   sheet = false,
+  /** Its own colours, inside and at the tips, instead of the world's. */
+  own?: [string, string],
 ): THREE.Material {
-  const key = `canopy:${kit}:${tex?.uuid}:${pine}`;
+  const key = `canopy:${kit}:${tex?.uuid}:${pine}:${own ?? ''}`;
   const cached = matCache.get(key);
   if (cached) return cached;
   const P = PALETTES[kit];
-  const low = new THREE.Color(pine ? P.pineLow : P.leafLow),
-    high = new THREE.Color(pine ? P.pineHigh : P.leafHigh);
+  const low = new THREE.Color(own ? own[0] : pine ? P.pineLow : P.leafLow),
+    high = new THREE.Color(own ? own[1] : pine ? P.pineHigh : P.leafHigh);
   // Lambert: matte, no specular sheen (which turns puffy canopy edges white under the sky light).
   const mat = new THREE.MeshLambertMaterial({
     map: tex,

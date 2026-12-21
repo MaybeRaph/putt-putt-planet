@@ -328,18 +328,31 @@ function fist(o: Of<'shutter'>, _theme: Theme, own: Own): Timed {
   const dark = shadow(k, root, own, sx * 1.9, sz * 1.6);
   const hand = new THREE.Group();
   root.add(hand);
-  const ice = own(
-    new THREE.MeshPhysicalMaterial({
-      color: '#9fd6f4',
-      roughness: 0.2,
-      flatShading: true,
-      clearcoat: 0.9,
-      emissive: '#2f86cf',
-      emissiveIntensity: 0.18,
-    }),
+  const ice = dress(
+    own(
+      new THREE.MeshPhysicalMaterial({
+        color: '#9fd6f4',
+        roughness: 0.2,
+        flatShading: true,
+        clearcoat: 0.9,
+        emissive: '#2f86cf',
+        emissiveIntensity: 0.18,
+      }),
+    ),
+    'ice',
+    { size: 1.5, relief: 1.2 },
   );
-  const deep = own(
-    new THREE.MeshPhysicalMaterial({ color: '#4c93cc', roughness: 0.25, flatShading: true, clearcoat: 0.8 }),
+  const deep = dress(
+    own(
+      new THREE.MeshPhysicalMaterial({
+        color: '#4c93cc',
+        roughness: 0.25,
+        flatShading: true,
+        clearcoat: 0.8,
+      }),
+    ),
+    'ice',
+    { size: 1.9, relief: 1.2 },
   );
   const lump = (x: number, y: number, z: number, a: number, b: number, c: number, mat: THREE.Material) => {
     const m = k.mesh(hand, new THREE.IcosahedronGeometry(1, 1), mat, x, y, z);
@@ -382,8 +395,8 @@ function cogGate(o: Of<'shutter'>, _theme: Theme, own: Own): Timed {
   const k = shop(own);
   const root = new THREE.Group();
   const [sx, sy, sz] = o.size;
-  const brass = dress(k.paint('#d9a441', { metalness: 0.85, roughness: 0.28 }), 'metal', { size: 0.8 });
-  const steel = dress(k.paint('#59616d', { metalness: 0.85, roughness: 0.4 }), 'metal', { size: 0.8 });
+  const brass = dress(k.paint('#d9a441', { metalness: 0.85, roughness: 0.28 }), 'metal', { size: 0.8, relief: 0.6, tone: 0.5 });
+  const steel = dress(k.paint('#59616d', { metalness: 0.85, roughness: 0.4 }), 'metal', { size: 0.8, relief: 0.6, tone: 0.5 });
   const slot = k.mesh(root, new THREE.BoxGeometry(sx + 0.12, 0.02, sz), steel, 0, 0.004, 0);
   slot.castShadow = false;
   const gate = new THREE.Group();

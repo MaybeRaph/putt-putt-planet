@@ -4,7 +4,7 @@ Grows the trees and plants. Two steps:
     blender --background --python scripts/art/plants.py -- leaves <leaves.png>
     blender --background --python scripts/art/plants.py -- <out.glb> [name ...]
 
-The first pictures the leaf sprays (a 2x2 sheet: how light they are, and their outline); the world
+The first pictures the leaf sprays (a sheet: how light they are, and their outline); the world
 colours them. The second makes the models, whose leaves are bent cards wearing those sprays: their
 colour holds how high (red) and how far out (green) they grow, and a number of their own (blue).
 scripts/build-props.ts packs both.
@@ -24,7 +24,11 @@ from kit import TAU, Model, T, box, clean, cyl, export, fbm, ico, lathe, lumpy, 
 
 PI = math.pi
 # Where each spray lies on the sheet: left, bottom, width, height.
-SPRAY = {'broad': (0, 0.5, 0.5, 0.5), 'round': (0.5, 0.5, 0.5, 0.5), 'bough': (0, 0, 0.5, 0.5), 'frond': (0.5, 0, 0.25, 0.5), 'small': (0.75, 0, 0.25, 0.5)}
+THIRD = 1 / 3
+SPRAY = {
+    'broad': (0, THIRD, 0.5, THIRD), 'round': (0.5, THIRD, 0.5, THIRD), 'bough': (0, 0, 0.5, THIRD), 'frond': (0.5, 0, 0.25, THIRD), 'small': (0.75, 0, 0.25, THIRD),
+    'blossom': (0, 2 * THIRD, 0.5, THIRD), 'maple': (0.5, 2 * THIRD, 0.5, THIRD),
+}
 
 
 # ---------- the leaf sheet ----------
@@ -163,6 +167,44 @@ def spray_frond(seed):
     return s.done()
 
 
+def spray_blossom(seed):
+    """Cherry blossom: a crowd of five-petalled flowers and a few buds on a twig."""
+    g = random.Random(seed)
+    s = Spray()
+    s.put(tube([(0, -0.5, -0.1), (0.02, -0.15, -0.05), (-0.03, 0.2, 0)], lambda k: 0.014 * (1 - k * 0.6), 6), Matrix(), 0.4)
+    n = 46
+    for i in range(n):
+        q = (i + 0.5) / n
+        r = 0.42 * (1 - q) ** 0.6
+        a = i * 2.39996 + g.uniform(-0.3, 0.3)
+        k = 0.088 * g.uniform(0.85, 1.15)
+        M = T(r * math.cos(a), r * math.sin(a), q * 0.2, rx=-math.sin(a) * r * 1.6 + g.uniform(-0.3, 0.3), ry=math.cos(a) * r * 1.6 + g.uniform(-0.3, 0.3), rz=g.uniform(0, 6))
+        tone = g.uniform(0.86, 1.12) * (0.78 + 0.3 * q)
+        for p in range(5):
+            s.put(leaf(k, k * 0.95, 1.3, 0.22, -0.22, 7), M @ T(rz=p * TAU / 5) @ T(0, k * 0.08, 0.0), tone * (1.5 if p % 2 else 1.42))
+        s.put(lathe([(k * 0.2, 0), (k * 0.16, k * 0.12), (0, k * 0.16)], 8, False), M, tone * 0.8)
+        for p in range(6):
+            c = p * TAU / 6 + 0.4
+            s.put(ico(k * 0.05, 1), M @ T(k * 0.34 * math.cos(c), k * 0.34 * math.sin(c), k * 0.2), tone * 0.7)
+    return s.done()
+
+
+def spray_maple(seed):
+    g = random.Random(seed)
+    s = Spray()
+    s.put(tube([(0, -0.5, -0.1), (0, 0, 0)], 0.008, 6), Matrix(), 0.5)
+    n = 44
+    for i in range(n):
+        q = (i + 0.5) / n
+        r = 0.4 * (1 - q) ** 0.6
+        a = i * 2.39996 + g.uniform(-0.3, 0.3)
+        k = 0.15 * g.uniform(0.8, 1.15)
+        M = T(r * math.cos(a), r * math.sin(a), q * 0.2, rx=g.uniform(-0.4, 0.4), ry=g.uniform(-0.4, 0.4), rz=a - PI / 2 + g.uniform(-0.5, 0.5))
+        for p, ln in ((0, 1.0), (-0.72, 0.86), (0.72, 0.86), (-1.4, 0.62), (1.4, 0.62), (-2.1, 0.34), (2.1, 0.34)):
+            s.put(leaf(k * ln, k * 0.27, 0.9, 0.3, 0.15, 7), M @ T(rz=p), g.uniform(0.84, 1.1) * (0.75 + 0.35 * q))
+    return s.done()
+
+
 def leaves(out):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
@@ -185,20 +227,22 @@ def leaves(out):
     co.location = (0, 0, 5)
     sc.collection.objects.link(co)
     sc.camera = co
-    N = 1024
-    sheet = np.zeros((N, N, 4), np.float32)
+    N, NH = 1024, 1536
+    sheet = np.zeros((NH, N, 4), np.float32)
     make = {
         'broad': lambda: spray_round(0.185, 74, 3, 0.6, 0.45),
         'round': lambda: spray_round(0.165, 84, 8, 0.88, 0.45, 1.15),
         'bough': lambda: spray_bough(4),
         'frond': lambda: spray_frond(1),
         'small': lambda: spray_round(0.125, 110, 5, 0.66, 0.4),
+        'blossom': lambda: spray_blossom(6),
+        'maple': lambda: spray_maple(2),
     }
     for name, (x, y, wd, hg) in SPRAY.items():
         ob = make[name]()
         if name == 'small':
             ob.scale = (0.58, 1.05, 1)
-        W, H = int(wd * N), int(hg * N)
+        W, H = int(wd * N), round(hg * NH)
         cam.ortho_scale = 1.0
         sc.render.resolution_x, sc.render.resolution_y = W, H
         p = os.path.join(os.path.dirname(out), f'_{name}.png')
@@ -226,12 +270,12 @@ def leaves(out):
             tone = np.where(c > 0, tone, t2 / np.maximum(c2, 1e-6))
             c = np.where(c > 0, 1, (c2 > 0).astype(np.float32))
         tone = np.where(c > 0, tone, 0.5)
-        X, Y = int(x * N), int(y * N)
+        X, Y = int(x * N), round(y * NH)
         sheet[Y : Y + H, X : X + W] = np.dstack([tone, tone, tone, a[..., 3]])
         bpy.data.objects.remove(ob)
         os.remove(p)
         print('pictured', name, 'covers', round(float(solid.mean()), 2))
-    im = bpy.data.images.new('sheet', N, N, alpha=True)
+    im = bpy.data.images.new('sheet', N, NH, alpha=True)
     im.colorspace_settings.name = 'Non-Color'
     im.alpha_mode = 'CHANNEL_PACKED'
     im.pixels.foreach_set(sheet.ravel())
@@ -344,10 +388,10 @@ def limb(m, a, b, r0, r1, sag, seed, color, n=7, k=6, mat='bark'):
 
 
 # ---------- broadleaf ----------
-def canopy(name, blobs, spray, size, seed, density=1.0, skip=0.86, floor=-0.55, inner=0.5):
+def canopy(name, blobs, spray, size, seed, density=1.0, skip=0.86, floor=-0.55, inner=0.5, flat=1.0, cards=None):
     """Leaf sprays all over a cluster of balls (centre, radius)."""
     g = random.Random(seed)
-    cd = Cards(name)
+    cd = cards or Cards(name)
     lo = min(c.z - r for c, r in blobs)
     hi = max(c.z + r for c, r in blobs)
     mid = sum((c * r for c, r in blobs), Vector()) / sum(r for _, r in blobs)
@@ -360,6 +404,7 @@ def canopy(name, blobs, spray, size, seed, density=1.0, skip=0.86, floor=-0.55, 
                 d = Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z))
                 d = (d + Vector([g.uniform(-0.16, 0.16) for _ in range(3)])).normalized()
                 p = c + d * r * shell * g.uniform(0.9, 1.04)
+                p.z = c.z + (p.z - c.z) * flat
                 if d.z < floor or any((p - o).length < q * skip for oi, (o, q) in enumerate(blobs) if oi != bi):
                     continue
                 s = size * g.uniform(0.82, 1.2) * k
@@ -405,6 +450,87 @@ def tree(seed):
             limb(m, (Vector(s) + c) / 2 + Vector((0, 0, 0.1)), e, 0.03, 0.012, 0.05, seed * 9 + i * 3 + k, col, 5, 4)
     t = m.build(ground=True, reach=0.5, rays=24)
     return under(t, canopy(f'tree_{seed}_leaves', blobs, ('broad', 'round')[seed % 2], 0.66, seed))
+
+
+def cherry(kind):
+    """An old Japanese cherry: crooked limbs carrying flat clouds of blossom, one above another."""
+    seed = {'broad': 1, 'twisted': 2, 'weeping': 3, 'young': 4, 'light': 5}[kind]
+    name = f'cherry_{seed}'
+    g = random.Random(seed * 71)
+    m = Model(name, seed)
+    fork, spread, n, size, pad = {'broad': (1.5, 2.5, 6, 5.6, 1.15), 'twisted': (1.15, 2.7, 5, 4.9, 1.1), 'weeping': (2.2, 1.9, 6, 5.6, 0.9), 'young': (1.4, 1.5, 4, 4.4, 0.9), 'light': (1.6, 2.4, 5, 5.4, 1.35)}[kind]
+    bend = {'twisted': 0.42, 'broad': 0.2}.get(kind, 0.1)
+    r0 = {'young': 0.16, 'broad': 0.32, 'twisted': 0.34}.get(kind, 0.26)
+    col = '#7d6660'
+    path = [(0, 0, 0), (bend, -bend * 0.5, fork * 0.4), (-bend * 0.6, bend * 0.4, fork * 0.8), (bend * 0.5, 0, fork * 1.15), (bend * 0.2, 0, fork * 1.6)]
+    at = trunk(m, path, r0, r0 * 0.42, seed, 5, 1.0, color=col)
+    blobs = []
+    for i in range(n):
+        a = i * TAU / n + g.uniform(-0.3, 0.3)
+        d = spread * g.uniform(0.62, 1.0)
+        z = fork + (size - fork) * g.uniform(0.32, 0.66)
+        end = Vector((d * math.cos(a), d * math.sin(a), z))
+        s = at(g.uniform(0.62, 0.95))
+        pts = limb(m, s, end, r0 * 0.42, r0 * 0.12, 0.16, seed * 11 + i, col, 8, 8)
+        blobs.append((end + Vector((0, 0, 0.15)), pad * g.uniform(0.85, 1.12)))
+        for k in range(1 if kind in ('young', 'light') else 2):
+            p = pts[3 + k * 2]
+            q = a + (1 if k else -1) * g.uniform(0.6, 1.1)
+            e = p + Vector((math.cos(q), math.sin(q), g.uniform(0.35, 0.8))) * spread * g.uniform(0.34, 0.5)
+            limb(m, p, e, r0 * 0.2, r0 * 0.07, 0.1, seed * 13 + i * 3 + k, col, 6, 5)
+            blobs.append((e + Vector((0, 0, 0.1)), pad * g.uniform(0.6, 0.85)))
+            if kind != 'light':
+                limb(m, e, e + Vector((math.cos(q + 1), math.sin(q + 1), 0.5)) * 0.6, r0 * 0.07, 0.01, 0.1, seed * 17 + i * 3 + k, col, 5, 4)
+    for k in range(2 if kind == 'young' else 3):
+        a = k * TAU / 3 + 0.5
+        e = Vector((0.75 * math.cos(a) * spread * 0.4, 0.75 * math.sin(a) * spread * 0.4, size - pad * 0.5 - 0.3 * (k % 2)))
+        limb(m, at(0.97), e, r0 * 0.36, r0 * 0.1, 0.05, seed * 19 + k, col, 7, 6)
+        blobs.append((e, pad * g.uniform(0.85, 1.05)))
+    cd = Cards(f'{name}_leaves')
+    if kind == 'weeping':
+        for c, r in blobs:
+            for k in range(5):
+                a = g.uniform(0, TAU)
+                p = c + Vector((math.cos(a) * r * 0.85, math.sin(a) * r * 0.85, -0.1))
+                L = g.uniform(0.9, 2.0)
+                L = min(L, p.z - 0.6)
+                q = p + Vector((math.cos(a) * 0.22, math.sin(a) * 0.22, -L))
+                limb(m, p, q, 0.012, 0.005, -0.06, k, col, 4, 4)
+                w = 0.36
+                steps = max(2, int(L / 0.3))
+                for j in range(steps):
+                    t = (j + 0.4) / steps
+                    b = p.lerp(q, t)
+                    side = Vector((-math.sin(a + j), math.cos(a + j), 0))
+                    own = g.random()
+                    cd.card('blossom', b + Vector((0, 0, w * 0.5)), Vector((0, 0, -1)), side, w * (1.1 - 0.4 * t), w, lambda pt, tt, f, a=a: Vector((math.cos(a), math.sin(a), 0.5)), lambda tt, u, own=own, t=t: (0.6 - 0.25 * t, 0.95, own), bend=0.15, rows=2)
+    t = m.build(ground=True, reach=0.5, rays=20)
+    return under(t, canopy(name, blobs, 'blossom', 0.95 if kind == 'light' else 0.56, seed, 0.8 if kind == 'light' else 0.95, skip=0.8, floor=-0.5, inner=0.35, flat=0.5, cards=cd))
+
+
+def maple():
+    m = Model('maple_1', 5)
+    g = random.Random(5)
+    col = '#6e554c'
+    at = trunk(m, [(0, 0, 0), (0.12, 0.04, 0.6), (-0.08, 0.08, 1.2), (0.06, 0, 1.9)], 0.17, 0.07, 3, 5, 0.9, color=col, n=12)
+    blobs = []
+    for i in range(9):
+        a = i * 2.39996
+        d = 1.25 * math.sqrt((i + 0.6) / 9)
+        e = Vector((d * math.cos(a), d * math.sin(a), 3.2 - 1.25 * (d / 1.25) ** 1.5 + g.uniform(-0.12, 0.12)))
+        limb(m, at(g.uniform(0.5, 0.95)), e, 0.055, 0.015, 0.12, i, col, 6, 6)
+        blobs.append((e, g.uniform(0.55, 0.75)))
+    t = m.build(ground=True, reach=0.4, rays=20)
+    return under(t, canopy('maple_1_leaves', blobs, 'maple', 0.5, 5, 1.0, skip=0.8, inner=0.4, flat=0.5))
+
+
+def azalea(seed):
+    m = Model(f'azalea_{seed}', seed)
+    blobs = [(Vector((0, 0, 0.14)), 0.62)] + ([(Vector((0.55, 0.12, 0.08)), 0.42)] if seed % 2 else [(Vector((-0.45, 0.3, 0.06)), 0.4), (Vector((0.35, 0.45, 0.04)), 0.34)])
+    for c, r in blobs:
+        m.add(lumpy(ico(r * 0.86, 3), 0.08, 3, seed), 'moss', lambda p, n: mix('#22402a', '#a8507a', smooth(0, 0.4, p.z)), T(*c, s=(1, 1, 0.72)))
+    b = m.build(ground=False, reach=0.2, rays=12)
+    return under(b, canopy(f'azalea_{seed}_leaves', blobs, 'blossom', 0.27, seed, 1.7, skip=0.9, floor=-0.2, inner=0.0, flat=0.72))
 
 
 def bush(seed, flowers=False):
@@ -625,6 +751,8 @@ MODELS = {
     **{f'pine_{i}': (lambda i=i: pine(i)) for i in range(1, 5)},
     **{f'snowpine_{i}': (lambda i=i: pine(i, True)) for i in range(1, 4)},
     **{f'deadtree_{i}': (lambda i=i: deadtree(i)) for i in range(1, 3)},
+    **{f'cherry_{i + 1}': (lambda k=k: cherry(k)) for i, k in enumerate(('broad', 'twisted', 'weeping', 'young', 'light'))},
+    'maple_1': maple, 'azalea_1': lambda: azalea(1), 'azalea_2': lambda: azalea(2),
     'bush_1': lambda: bush(1), 'bush_2': lambda: bush(2), 'bush_3': lambda: bush(3, True), 'bush_4': lambda: bush(4, True),
     'fern_1': lambda: fern(1), 'fern_2': lambda: fern(2), 'plant_1': lambda: plant(1), 'plant_2': lambda: plant(2),
     **{f'flower_{i}': (lambda i=i: flower(i)) for i in range(1, 5)},
