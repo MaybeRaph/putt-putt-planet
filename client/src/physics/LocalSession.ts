@@ -7,6 +7,8 @@ import {
   type CardPlay,
   type Course,
   type GameMode,
+  type HeldCard,
+  type HopperState,
   type Loadout,
   type ScoreState,
   type Vec3,
@@ -117,12 +119,17 @@ export class LocalSession implements Session {
     this.match.shoot(this.localPlayerId, dirX, dirZ, power, play);
   }
 
-  hand(): CardId[] {
+  hand(): HeldCard[] {
     return this.match.hand(this.localPlayerId);
   }
 
-  act(card: CardId, dirX: number, dirZ: number): void {
-    this.match.act(this.localPlayerId, card, dirX, dirZ);
+  run(): HopperState | null {
+    return this.match instanceof HopperMatch ? this.match.hs : null;
+  }
+
+  act(card: CardId, dirX: number, dirZ: number, target?: string): void {
+    this.match.act(this.localPlayerId, card, dirX, dirZ, target);
+    this.flush();
   }
 
   reposition(): void {
@@ -142,14 +149,14 @@ export class LocalSession implements Session {
     this.bus.emit('emote', { from: this.localPlayerId, emote: id });
   }
 
-  hopperVote(option: number): void {
-    if (this.match instanceof HopperMatch) this.match.vote(this.localPlayerId, option);
+  hopperVote(option: number, drop?: CardId): void {
+    if (this.match instanceof HopperMatch) this.match.vote(this.localPlayerId, option, drop);
     this.flush();
   }
 
-  hopperShop(action: 'buy' | 'sell', item: string): string | null {
+  hopperShop(action: 'buy' | 'sell', item: string, drop?: CardId): string | null {
     return this.match instanceof HopperMatch
-      ? this.match.shop(this.localPlayerId, action, item)
+      ? this.match.shop(this.localPlayerId, action, item, drop)
       : 'No shop here';
   }
 

@@ -7,8 +7,11 @@ import {
   syncHopperHoles,
   type BallPhase,
   type CardId,
+  type CardPlay,
   type Course,
   type GameMode,
+  type HeldCard,
+  type HopperState,
   type MatchEvent,
   type RoomState,
   type S2CMsg,
@@ -311,17 +314,28 @@ export class RemoteSession implements Session {
     return ball?.phase === 'rest';
   }
 
-  shoot(dirX: number, dirZ: number, power: number): void {
+  shoot(dirX: number, dirZ: number, power: number, play?: CardPlay): void {
     this.pendingShotUntil = performance.now() + 1500;
-    this.net.send({ t: 'shot', seq: Date.now() % 1e9, dir: [dirX, dirZ], power });
+    this.net.send({
+      t: 'shot',
+      seq: Date.now() % 1e9,
+      dir: [dirX, dirZ],
+      power,
+      ...(play ? { card: play.card, amount: play.amount } : {}),
+    });
   }
 
-  /** Club Cards are not in online rooms yet. */
-  hand(): CardId[] {
-    return [];
+  hand(): HeldCard[] {
+    return this.scoreState.hopper?.hands[this.localPlayerId] ?? [];
   }
 
-  act(): void {}
+  run(): HopperState | null {
+    return this.scoreState.hopper ?? null;
+  }
+
+  act(card: CardId, dirX: number, dirZ: number, target?: string): void {
+    this.net.send({ t: 'cardAct', card, dir: [dirX, dirZ], target });
+  }
 
   reposition(): void {
     this.net.send({ t: 'reposition' });
@@ -331,12 +345,12 @@ export class RemoteSession implements Session {
     this.net.send({ t: 'next' });
   }
 
-  hopperVote(option: number): void {
-    this.net.send({ t: 'hopperVote', option });
+  hopperVote(option: number, drop?: CardId): void {
+    this.net.send({ t: 'hopperVote', option, drop });
   }
 
-  hopperShop(action: 'buy' | 'sell', item: string): string | null {
-    this.net.send({ t: 'hopperShop', action, item });
+  hopperShop(action: 'buy' | 'sell', item: string, drop?: CardId): string | null {
+    this.net.send({ t: 'hopperShop', action, item, drop });
     return null;
   }
 

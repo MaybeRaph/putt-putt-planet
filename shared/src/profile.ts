@@ -105,6 +105,7 @@ function mergeHopper(a: HopperProfile, b: HopperProfile): HopperProfile {
     wins: Math.max(a.wins, b.wins),
     bestStage: Math.max(a.bestStage, b.bestStage),
     bestPrestige: Math.max(a.bestPrestige ?? 0, b.bestPrestige ?? 0),
+    ...((b.role ?? a.role) ? { role: b.role ?? a.role } : {}),
   };
 }
 

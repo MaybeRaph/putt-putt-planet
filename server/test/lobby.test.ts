@@ -216,3 +216,53 @@ describe('Joining a game that has started', () => {
       c.send({ t: 'leave' });
     });
 });
+
+describe('Club Cards and roles online', () => {
+  it('plays cards for the player who holds them, and lets someone who left come back', async () => {
+    const a = fakeConn(),
+      b = fakeConn();
+    const alice = defaultProfile('g_cardA', 'Alice');
+    alice.hopper.role = 'medic';
+    a.send({ t: 'hello', profile: alice, content: CONTENT_VERSION });
+    b.send({ t: 'hello', profile: defaultProfile('g_cardB', 'Bob'), content: CONTENT_VERSION });
+    a.send({ t: 'createRoom' });
+    const code = a.last('joined')!.code;
+    b.send({ t: 'joinRoom', code });
+    const role = (id: string) => a.last('room')!.room.players.find((p) => p.id === id)?.role;
+    expect(role('g_cardA')).toBe('medic');
+    expect(role('g_cardB')).toBeUndefined();
+    const bob = defaultProfile('g_cardB', 'Bob');
+    bob.hopper.role = 'scout';
+    b.send({ t: 'profile', profile: bob });
+    expect(role('g_cardB')).toBe('scout');
+
+    a.send({ t: 'configure', courseId: 'meadow', mode: 'hopper', chaos: false });
+    a.send({ t: 'start', force: true });
+    const hs = () => a.last('score')!.score.hopper!;
+    expect(hs().roles).toEqual({ g_cardA: 'medic', g_cardB: 'scout' });
+    expect(hs().sparks).toEqual({ g_cardA: 1, g_cardB: 1 });
+
+    // Alice doesn't hold a Beacon; Bob does.
+    a.send({ t: 'cardAct', card: 'beacon', dir: [0, 0] });
+    expect(hs().beacon).toEqual([]);
+    b.send({ t: 'cardAct', card: 'beacon', dir: [0, 0] });
+    expect(hs().beacon).toEqual(['g_cardA', 'g_cardB']);
+    expect(hs().sparks.g_cardB).toBe(0);
+
+    // Bob putts; Alice takes it back for him.
+    b.send({ t: 'shot', seq: 1, dir: [1, 0], power: 0.12 });
+    await until(() => hs().undo.includes('g_cardB') && a.last('score')!.score.strokesThisHole.g_cardB === 1);
+    a.send({ t: 'cardAct', card: 'second', dir: [0, 0], target: 'g_cardB' });
+    expect(a.last('score')!.score.strokesThisHole.g_cardB).toBe(0);
+    const played = b.inbox.flatMap((m) => (m.t === 'ev' ? m.events : [])).filter((e) => e.type === 'card');
+    expect(played.at(-1)).toMatchObject({ card: 'second', entrant: 'g_cardB', by: 'g_cardA' });
+
+    // Leaving and coming back with the code: still in the run, and counted again.
+    b.send({ t: 'leaveRoom' });
+    b.send({ t: 'joinRoom', code });
+    const match = lobby.rooms.get(code)!.match!;
+    expect(match.players.find((p) => p.id === 'g_cardB')!.connected).toBe(true);
+    b.send({ t: 'leaveRoom' });
+    a.send({ t: 'leaveRoom' });
+  });
+});

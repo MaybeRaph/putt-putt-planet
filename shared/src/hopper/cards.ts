@@ -2,36 +2,103 @@
  * V2.0 Club Cards: a putt that breaks the rules. Everything about a card is in this file except
  * the physics itself, which Simulation applies (shoot, act and preStep).
  */
-export const CARD_IDS = ['lob', 'curve', 'brake', 'gust', 'split'] as const;
+export const CARD_IDS = ['lob', 'curve', 'brake', 'gust', 'split', 'called', 'second', 'beacon'] as const;
 export type CardId = (typeof CARD_IDS)[number];
+/** The cards anyone can pick up on a run. The others belong to a crew role (roles.ts). */
+export const POOL_CARDS: readonly CardId[] = ['lob', 'curve', 'brake', 'gust', 'split'];
+
+/** Picking up a card you already hold makes it stronger, once ("Lob+"). */
+export const MAX_CARD_LEVEL = 2;
+export interface HeldCard {
+  card: CardId;
+  level: number;
+}
+export const cardName = (c: CardId, level = 1): string => CARDS[c].name + (level > 1 ? '+' : '');
 
 export interface CardDef {
   id: CardId;
   icon: string;
   name: string;
   desc: string;
-  /** `putt`: picked before the shot and part of it. `roll`: played while the ball is rolling. */
-  when: 'putt' | 'roll';
+  /** What the stronger version does (cards that can be picked up). */
+  plus?: string;
+  /**
+   * `putt`: picked before the shot and part of it. `roll`: played while the ball is rolling.
+   * `now`: played by itself, without a putt, also after you have holed out.
+   */
+  when: 'putt' | 'roll' | 'now';
 }
 
 export const CARDS: Record<CardId, CardDef> = {
-  lob: { id: 'lob', icon: '🪽', name: 'Lob', desc: 'Fly over rails, water and machines.', when: 'putt' },
-  curve: { id: 'curve', icon: '🪝', name: 'Curve', desc: 'Bend the putt left or right.', when: 'putt' },
-  brake: { id: 'brake', icon: '✋', name: 'Brake', desc: 'Press again to stop dead.', when: 'roll' },
+  lob: {
+    id: 'lob',
+    icon: '🪽',
+    name: 'Lob',
+    desc: 'Fly over rails, water and machines.',
+    plus: 'Flies higher and further.',
+    when: 'putt',
+  },
+  curve: {
+    id: 'curve',
+    icon: '🪝',
+    name: 'Curve',
+    desc: 'Bend the putt left or right.',
+    plus: 'Bends much harder.',
+    when: 'putt',
+  },
+  brake: {
+    id: 'brake',
+    icon: '✋',
+    name: 'Brake',
+    desc: 'Stop your rolling ball dead.',
+    plus: 'One spark is good for two brakes.',
+    when: 'roll',
+  },
   gust: {
     id: 'gust',
     icon: '💨',
     name: 'Gust',
-    desc: 'Press again to blow it where you look.',
+    desc: 'Blow your rolling ball where you look.',
+    plus: 'Blows for longer.',
     when: 'roll',
   },
-  split: { id: 'split', icon: '🎳', name: 'Split', desc: 'Three balls. The best one counts.', when: 'putt' },
+  split: {
+    id: 'split',
+    icon: '🎳',
+    name: 'Split',
+    desc: 'Three balls. The best one counts.',
+    plus: 'Five balls.',
+    when: 'putt',
+  },
+  called: {
+    id: 'called',
+    icon: '🎯',
+    name: 'Called Shot',
+    desc: 'Hole this putt from 4 m or more: the team heals a heart.',
+    when: 'putt',
+  },
+  second: {
+    id: 'second',
+    icon: '💗',
+    name: 'Second Chance',
+    desc: 'Take back anyone’s last putt, ball and stroke.',
+    when: 'now',
+  },
+  beacon: {
+    id: 'beacon',
+    icon: '🧭',
+    name: 'Beacon',
+    desc: 'Everyone’s next putt curves towards the cup.',
+    when: 'now',
+  },
 };
 
 /** A card played with a putt. `amount` is the Curve's bend: -1 (hard left) to 1 (hard right). */
 export interface CardPlay {
   card: CardId;
   amount?: number;
+  /** 2: the stronger version. The host fills this in from the player's hand. */
+  level?: number;
 }
 
 export const LOB = {
@@ -42,6 +109,8 @@ export const LOB = {
   liftPower: 3.4,
   /** Share of the forward speed left after the first landing, so a lob can be aimed at a spot. */
   soft: 0.45,
+  /** Lob+ */
+  plus: { forward: 0.74, lift: 4.8 },
 };
 
 export const CURVE = {
@@ -49,10 +118,12 @@ export const CURVE = {
   rate: 1.7,
   /** The most a putt can turn in all (radians). */
   most: 2.1,
+  plus: { rate: 2.5, most: 3 },
 };
 
 export const GUST = {
   seconds: 0.4,
+  plus: { seconds: 0.62 },
   /** Push along the wind (m/s²). */
   push: 17,
   /** How quickly it kills sideways speed (1/s), so the ball really goes where it is blown. */
@@ -61,6 +132,14 @@ export const GUST = {
 
 /** How far each side ball of a Split sets off from the middle one (radians). */
 export const SPLIT_ANGLE = 0.21;
+export const splitAngles = (level = 1): number[] =>
+  level > 1 ? [-SPLIT_ANGLE, SPLIT_ANGLE, -2 * SPLIT_ANGLE, 2 * SPLIT_ANGLE] : [-SPLIT_ANGLE, SPLIT_ANGLE];
+
+/** A Called Shot counts from this far from the cup (metres). */
+export const CALLED_FROM = 4;
+
+/** Beacon: like the Homing Putts trinket combo, but stronger and from further away. */
+export const BEACON = { turn: 2.2, range: 9 };
 
 /** The extra balls of a Split are called after their owner: `lucas~1`, `lucas~2`. */
 export const TWIN_MARK = '~';

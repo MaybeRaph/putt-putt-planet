@@ -11,7 +11,7 @@ export const DT = 1 / TICK_RATE;
  * player builds the holes from their own copy of the game, so a room only takes players whose
  * number matches its host's. A game too old to send one counts as 1.
  */
-export const CONTENT_VERSION = 7;
+export const CONTENT_VERSION = 8;
 export const SNAPSHOT_RATE = 20; // Hz, server -> client ball state
 
 export type SurfaceKind =

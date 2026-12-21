@@ -1218,11 +1218,12 @@ input[type='checkbox'] {
   left: 50%;
   transform: translate(-50%, -50%) scale(0.5);
   font-family: var(--display);
-  font-size: clamp(40px, 8vw, 84px);
+  /* Long messages shrink until they fit across the screen. */
+  font-size: min(clamp(40px, 8vw, 84px), calc(165vw / var(--chars, 1)));
   color: #fff;
   opacity: 0;
   white-space: nowrap;
-  -webkit-text-stroke: 8px var(--ink);
+  -webkit-text-stroke: min(8px, 0.16em) var(--ink);
   paint-order: stroke fill;
   text-shadow:
     0 7px 0 var(--ink),

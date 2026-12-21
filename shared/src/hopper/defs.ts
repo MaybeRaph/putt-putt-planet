@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { CARD_IDS, MAX_CARD_LEVEL } from './cards';
+import { ROLE_IDS } from './roles';
 
 /**
  * Planet Hopper: a roguelike run through procedurally generated holes.
@@ -321,6 +323,14 @@ export const POWERUPS: Record<PowerupId, PowerupDef> = {
 /** Powerups that wait for the next golf hole (the rest apply when bought). */
 export const NEXT_HOLE_POWERUPS: readonly PowerupId[] = ['bigcup', 'fairweather', 'strokes', 'bubble'];
 
+/** V2.0: what a Club Card costs at the rest-stop shop, and how many are on sale. */
+export const CARD_PRICE = 9;
+export const CARDS_ON_SALE = 2;
+/** The Club Cards a player can hold besides their role's own. */
+export const MAX_PICKED_CARDS = 2;
+/** Cards a player may play on a hole. */
+export const sparksFor = (kind: StageKind): number => (kind === 'boss' ? 2 : 1);
+
 /** Shop coins a trinket sells for, by its level (rares are worth more; a curse is just a riddance). */
 export function sellPrice(t: TrinketId, level: number): number {
   if (isCurse(t)) return 2;
@@ -402,7 +412,7 @@ export const OMENS: Record<OmenId, { id: OmenId; icon: string; name: string; des
   fuse: { id: 'fuse', icon: '⏳', name: 'Short Fuse', desc: 'Stroke limit is par + 2.' },
 };
 
-export const REWARD_IDS = ['heal', 'dust', 'trinket', 'vitality', 'gamble'] as const;
+export const REWARD_IDS = ['heal', 'dust', 'trinket', 'vitality', 'gamble', 'card'] as const;
 export type RewardId = (typeof REWARD_IDS)[number];
 
 export const REWARDS: Record<RewardId, { id: RewardId; icon: string; name: string; desc: string }> = {
@@ -411,6 +421,7 @@ export const REWARDS: Record<RewardId, { id: RewardId; icon: string; name: strin
   trinket: { id: 'trinket', icon: '🎁', name: 'Trinket', desc: 'Choose 1 of 3 trinkets.' },
   vitality: { id: 'vitality', icon: '💖', name: 'Vitality', desc: '+1 max heart and heal 1.' },
   gamble: { id: 'gamble', icon: '🎲', name: 'Mystery Box', desc: 'Maybe a rare trinket… or 25 stardust.' },
+  card: { id: 'card', icon: '🃏', name: 'Club Card', desc: 'Everyone picks 1 of 3 cards.' },
 };
 
 /** Permanent Clubhouse upgrades bought with stardust. */
@@ -467,6 +478,7 @@ const Trinket = z.enum(TRINKET_IDS);
 const Omen = z.enum(OMEN_IDS);
 const Reward = z.enum(REWARD_IDS);
 const Powerup = z.enum(POWERUP_IDS);
+const Card = z.enum(CARD_IDS);
 
 /** Most stages a run can hold (about 20 prestige loops; nobody gets that far). */
 export const MAX_STAGES = 400;
@@ -501,7 +513,9 @@ export const ChoiceOptionSchema = z.object({
   par: z.number().int().optional(),
   name: z.string().max(40).optional(),
   /** v1.12 end of a loop: go round again (prestige) or cash out. */
-  action: z.enum(['prestige', 'cashout']).optional(),
+  action: z.enum(['prestige', 'cashout', 'keep']).optional(),
+  /** V2.0 card picks: everyone takes one for themselves (or keeps their hand, see action). */
+  card: Card.optional(),
   /** v1.19 route previews: the stage behind this door, so players can draw its map. */
   spec: StageSpecSchema.optional(),
 });
@@ -522,7 +536,7 @@ export const HopperStateSchema = z.object({
   strokeLimit: z.number().int(),
   choice: z
     .object({
-      kind: z.enum(['route', 'trinket', 'prestige']),
+      kind: z.enum(['route', 'trinket', 'prestige', 'card']),
       title: z.string().max(60),
       options: z.array(ChoiceOptionSchema).max(4),
       votes: z.record(z.string(), z.number().int()),
@@ -549,6 +563,23 @@ export const HopperStateSchema = z.object({
     .default([]),
   /** Powerups bought and waiting for the next golf hole. */
   boosts: z.array(Powerup).max(16).default([]),
+  /** V2.0, by player: crew role, Club Cards in hand, and cards they may still play on this hole. */
+  roles: z.record(z.string(), z.enum(ROLE_IDS)).default({}),
+  hands: z
+    .record(
+      z.string(),
+      z.array(z.object({ card: Card, level: z.number().int().min(1).max(MAX_CARD_LEVEL) })).max(4),
+    )
+    .default({}),
+  sparks: z.record(z.string(), z.number().int()).default({}),
+  /** A card a player may play once more on this hole without a spark (Brake+). */
+  again: z.record(z.string(), Card).default({}),
+  /** Whose next putt a Beacon is on. */
+  beacon: z.array(z.string()).default([]),
+  /** Whose last putt a Second Chance could take back. */
+  undo: z.array(z.string()).default([]),
+  /** Cards on sale at this rest stop. */
+  stock: z.array(Card).max(5).default([]),
 });
 export type HopperState = z.infer<typeof HopperStateSchema>;
 
@@ -563,6 +594,8 @@ export const HopperProfileSchema = z.object({
   bestStage: z.number().int().nonnegative(),
   /** v1.19: highest prestige a run has reached (what the name banner shows). */
   bestPrestige: z.number().int().nonnegative().optional(),
+  /** V2.0: the crew role picked last. */
+  role: z.string().max(20).optional(),
 });
 export type HopperProfile = z.infer<typeof HopperProfileSchema>;
 

@@ -5,7 +5,9 @@ import {
   cardCourse,
   HopperMatch,
   buildRunSummary,
+  fillRoles,
   hopperCourse,
+  isRole,
   OMEN_IDS,
   MoodSchema,
   MAX_STAGES,
@@ -296,7 +298,9 @@ export class Game {
       const p = this.profile.profile;
       const match = new HopperMatch({
         seed: Math.floor(Math.random() * 2 ** 31),
-        players: [{ id: p.id, name: p.name }],
+        players: fillRoles([
+          { id: p.id, name: p.name, role: isRole(p.hopper.role) ? p.hopper.role : null },
+        ]),
         upgrades: p.hopper.upgrades,
         keepsakes: [p.hopper.keepsake],
       });

@@ -197,6 +197,20 @@ export class AudioEngine {
         for (let i = 0; i < 3; i++)
           this.tone(420 + i * 160, 0.1, 'triangle', 0.32, { delay: i * 0.05, slide: 1.5 });
         break;
+      case 'called':
+        this.tone(660, 0.09, 'square', 0.12);
+        this.tone(990, 0.2, 'triangle', 0.3, { delay: 0.09 });
+        break;
+      case 'second':
+        // The putt played backwards.
+        this.noise(0.45, 0.3, 'bandpass', 2600, { q: 2, sweep: 0.25 });
+        this.tone(880, 0.4, 'sine', 0.28, { slide: 0.4 });
+        this.tone(523, 0.3, 'triangle', 0.25, { delay: 0.36 });
+        break;
+      case 'beacon':
+        for (let i = 0; i < 3; i++)
+          this.tone(523 * [1, 1.26, 1.5][i], 0.5, 'sine', 0.24, { delay: i * 0.09 });
+        break;
     }
   }
 

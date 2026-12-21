@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CALLED_FROM,
   CARDS,
   CASES,
   DEFAULT_LOADOUT,
@@ -22,7 +23,9 @@ import {
   Combo,
   isTwin,
   ownerOf,
-  SPLIT_ANGLE,
+  ROLES,
+  sparksFor,
+  splitAngles,
   trickTier,
   type CardId,
   type CardPlay,
@@ -109,6 +112,9 @@ export class PlayScene {
   private bend = 0.6;
   /** A card was played on the putt that is rolling. */
   private cardUsed = false;
+  /** Second Chance: whose putt to take back (null: the likeliest), and A/D on its way to the next. */
+  private target: string | null = null;
+  private targetTurn = 0;
   /** v1.12 photo mode (null when off). */
   private photo: { el: HTMLElement; state: PhotoOptions & { hideBalls: boolean } } | null = null;
 
@@ -136,10 +142,10 @@ export class PlayScene {
         onNext: () => this.session.advance(),
         onEmote: (e) => this.session.sendEmote(e),
         onChat: (t) => this.session.sendChat(t),
-        onVote: (i) => this.session.hopperVote(i),
+        onVote: (i, drop) => this.session.hopperVote(i, drop),
         onReroll: () => this.session.hopperReroll(),
-        onShop: (a, item) => {
-          const err = this.session.hopperShop(a, item);
+        onShop: (a, item, drop) => {
+          const err = this.session.hopperShop(a, item, drop);
           if (err) this.game.ui.toast(err, 'bad');
           else audio.ui('buy');
         },
@@ -157,19 +163,20 @@ export class PlayScene {
         !this.intro &&
         !this.replay &&
         !this.photo &&
+        !(this.card && CARDS[this.card].when === 'now') &&
         !this.lobbyBusy(),
       ballPos: () => this.myBallView()?.pos ?? null,
       onShoot: (angle, power) => this.shoot(angle, power),
       onAction: (a) => this.onAction(a),
       onAimStart: () => this.hud.hideTip(),
       onAimCancel: () => audio.ui('back'),
-      onPress: (how) => this.pressRolling(how),
+      onPress: (how) => this.press(how),
       onCard: (i) => {
-        const id = this.session.hand()[i];
-        if (id) this.pickCard(id);
+        const held = this.session.hand()[i];
+        if (held) this.pickCard(held.card);
       },
       onCardStep: (dir) => {
-        const ids = this.session.hand();
+        const ids = this.session.hand().map((c) => c.card);
         if (!ids.length) return;
         const at = this.card ? ids.indexOf(this.card) : dir > 0 ? -1 : ids.length;
         const id = ids[at + dir];
@@ -177,16 +184,25 @@ export class PlayScene {
         else if (this.card) this.pickCard(this.card); // past the end: no card
       },
       onBend: (by) => {
+        if (this.card === 'second') {
+          this.targetTurn += by;
+          if (Math.abs(this.targetTurn) >= 0.3) this.nextTarget(Math.sign(this.targetTurn));
+          return true;
+        }
         if (this.card !== 'curve' || !this.session.canShoot()) return false;
         this.bend = THREE.MathUtils.clamp(this.bend + by, -1, 1);
         return true;
       },
     });
-    if (session.hand().length) {
+    if (session.lab || session.course.id === 'hopper') {
       const lab = session.lab;
       this.hand = new CardHand(
         this.hud.root,
-        { pick: (id) => this.pickCard(id), bend: (v) => (this.bend = v) },
+        {
+          pick: (id) => this.pickCard(id),
+          bend: (v) => (this.bend = v),
+          target: (id) => (this.target = id),
+        },
         lab && { go: (by) => lab.go(by), again: () => session.reposition() },
       );
     }
@@ -460,6 +476,7 @@ export class PlayScene {
     // Laser Sight stretches the aim preview.
     const hs = score.hopper;
     this.aim.laser = hs?.trinkets.includes('laser') ? Math.min(3, hs.levels?.laser ?? 1) : 0;
+    this.aim.sniper = hs?.roles[this.session.localPlayerId] === 'sniper';
   }
 
   // ------------------------------------------------------------------------------------------
@@ -468,27 +485,90 @@ export class PlayScene {
 
   /** The card that goes with the next putt, if the one picked is that kind. */
   private playWithPutt(): CardPlay | undefined {
-    if (!this.card || CARDS[this.card].when !== 'putt') return undefined;
-    return this.card === 'curve' ? { card: 'curve', amount: this.bend } : { card: this.card };
+    if (!this.card || CARDS[this.card].when !== 'putt' || this.blocked(this.card)) return undefined;
+    const level = this.session.hand().find((c) => c.card === this.card)?.level;
+    return { card: this.card, level, ...(this.card === 'curve' ? { amount: this.bend } : {}) };
+  }
+
+  /** A card the rules won't let me play at the moment: no spark left, or nothing for it to do. */
+  private blocked(id: CardId): boolean {
+    const run = this.session.run();
+    if (!run) return false;
+    const me = this.session.localPlayerId;
+    if (!run.sparks[me] && run.again[me] !== id) return true;
+    const rest = run.stages[run.stage]?.kind === 'rest';
+    if (id === 'called') {
+      const b = this.myBallView();
+      const cup = this.session.course.holes[this.loadedHole]?.cup;
+      return rest || !b || !cup || Math.hypot(b.pos.x - cup[0], b.pos.z - cup[2]) < CALLED_FROM;
+    }
+    if (id === 'beacon') return rest || run.beacon.length > 0;
+    return id === 'second' && (rest || !run.undo.length);
+  }
+
+  /** Whose putt a Second Chance takes back: the one chosen, or who I'm watching, or mine. */
+  private takeBack(): string | null {
+    const can = this.session.run()?.undo ?? [];
+    const likely = [this.target, this.lastPhaseDone ? this.spectateId : null, this.session.localPlayerId];
+    return likely.find((id) => id && can.includes(id)) ?? can[0] ?? null;
+  }
+
+  private nextTarget(by: number): void {
+    this.targetTurn = 0;
+    const can = this.session.run()?.undo ?? [];
+    if (can.length < 2) return;
+    const at = can.indexOf(this.takeBack()!);
+    this.target = can[(at + by + can.length) % can.length];
+    audio.ui('click');
+  }
+
+  /** I have finished this hole. */
+  private get lastPhaseDone(): boolean {
+    return this.myLastPhase === 'holed';
   }
 
   /** Pick a card, or put it back. A Brake or Gust picked while the ball rolls is played at once. */
   private pickCard(id: CardId): void {
     if (this.game.paused || this.intro || this.replay || this.photo) return;
+    const run = this.session.run();
+    const me = this.session.localPlayerId;
+    const spent = !!run && !run.sparks[me] && run.again[me] !== id;
+    // (A Called Shot from too close can be picked: the hint says why it won't count yet.)
+    if (this.card !== id && (spent || (id !== 'called' && this.blocked(id)))) {
+      this.hud.message(
+        spent
+          ? 'No spark left on this hole'
+          : id === 'second'
+            ? 'No putt to take back yet'
+            : 'Nothing to do with that here',
+        'info',
+        1300,
+      );
+      audio.ui('back');
+      return;
+    }
     if (CARDS[id].when === 'roll' && this.myLastPhase === 'moving' && !this.cardUsed) {
       this.card = id;
       this.playRolling();
       return;
     }
     this.card = this.card === id ? null : id;
+    this.target = null;
     audio.ui(this.card ? 'click' : 'back');
   }
 
-  /** The putt button while my ball rolls: Brake bites as the finger lands, Gust waits for a tap, so
-   *  you can still drag to look where it should blow. */
-  private pressRolling(how: 'down' | 'tap' | 'key'): void {
-    if (this.myLastPhase !== 'moving' || this.cardUsed || !this.card) return;
-    if (this.game.paused || this.replay || this.photo) return;
+  /** The putt button when there is no putt to aim. A card that works by itself is played; on my
+   *  rolling ball Brake bites as the finger lands, and Gust waits for a tap, so you can still drag
+   *  to look where it should blow. */
+  private press(how: 'down' | 'tap' | 'key'): void {
+    if (!this.card || this.game.paused || this.replay || this.photo || this.intro) return;
+    if (CARDS[this.card].when === 'now') {
+      if (how === 'down' || this.blocked(this.card)) return;
+      this.session.act(this.card, 0, 0, this.card === 'second' ? (this.takeBack() ?? undefined) : undefined);
+      this.card = null;
+      return;
+    }
+    if (this.myLastPhase !== 'moving' || this.cardUsed || this.blocked(this.card)) return;
     if (how !== 'key' && how !== (this.card === 'brake' ? 'down' : 'tap')) return;
     this.playRolling();
   }
@@ -539,6 +619,32 @@ export class PlayScene {
       case 'split':
         puff(['#ffe07a', '#ffffff', '#ffb81c'], 24, 2.6, 0.5, 1);
         break;
+      case 'called':
+        puff(['#ffb070', '#ffffff'], 14, 1.4, 0.2);
+        break;
+      case 'second':
+        puff(['#ff8fc4', '#ffffff', '#ffd0e6'], 26, 2.2, 0.6, 1);
+        break;
+      case 'beacon': {
+        // The light goes up at the cup, where everyone will see it.
+        const cup = v3(this.session.course.holes[this.loadedHole].cup);
+        for (let i = 0; i < 4; i++)
+          setTimeout(
+            () =>
+              this.particles.burst(cup.clone().setY(cup.y + 0.2 + i * 0.5), {
+                count: 16,
+                colors: ['#b9f27c', '#ffffff', '#63c24d'],
+                speed: 1.6,
+                spread: 0.5,
+                up: 1.5,
+                life: 0.9,
+                size: 0.11,
+                gravity: -0.6,
+              }),
+            i * 110,
+          );
+        break;
+      }
     }
   }
 
@@ -563,6 +669,7 @@ export class PlayScene {
       reach.distance,
       reach.bounces,
       play,
+      !!this.session.run()?.beacon.includes(this.session.localPlayerId),
     );
   }
 
@@ -725,6 +832,11 @@ export class PlayScene {
     return this.session.players().find((p) => p.id === entrantOrPlayer)?.name ?? 'Someone';
   }
 
+  private roleIcon(playerId: string): string {
+    const role = this.lastScore?.hopper?.roles[playerId];
+    return role ? `${ROLES[role].icon} ` : '';
+  }
+
   /** Follow each ball's trick combo from the same events the match scores it from. */
   private trackTricks(ev: MatchEvent): void {
     if (this.practice || this.isRestStop() || !('entrant' in ev)) return;
@@ -793,6 +905,7 @@ export class PlayScene {
     this.trackTricks(ev);
     switch (ev.type) {
       case 'holeStart':
+        if (!this.session.lab) this.card = null;
         if (this.session.lab) {
           // Same hole again: everything is already standing, so only tidy up.
           this.view?.restoreItems();
@@ -821,11 +934,15 @@ export class PlayScene {
             gravity: -2,
           });
         break;
-      case 'card':
-        if (mine) this.cardUsed = true;
-        else this.hud.feed(`${this.nameOf(ev.entrant)} played ${CARDS[ev.card].name}`);
+      case 'card': {
+        const by = ev.by ?? ev.entrant;
+        if (by === this.session.localPlayerId) {
+          if (CARDS[ev.card].when !== 'now') this.cardUsed = true;
+          if (!this.session.lab) this.hand?.learned();
+        } else this.hud.feed(`${this.nameOf(by)} played ${CARDS[ev.card].name}`);
         this.cardFx(ev.card, bv, mine);
         break;
+      }
       case 'land':
         audio.land(ev.speed);
         bv?.impact(Math.min(1, ev.speed / 6));
@@ -1078,6 +1195,32 @@ export class PlayScene {
     this.hud.hopper?.toggleShop(parked);
   }
 
+  private updateHand(phase: string | undefined): void {
+    const run = this.session.run();
+    const cards = this.session.hand();
+    const rolling = phase === 'moving' || phase === 'sinking';
+    // A card that has been spent goes back in the hand, so the next putt starts without one.
+    if (run && this.card && !rolling && this.cardUsed) this.card = null;
+    if (!rolling) this.cardUsed &&= !this.session.canShoot();
+    if (this.card && !cards.some((c) => c.card === this.card)) this.card = null;
+    const nameFor = (id: string) => (id === this.session.localPlayerId ? 'You' : this.nameOf(id));
+    // While everyone is choosing the next hole the hand is out of the way.
+    this.hand!.root.classList.toggle('away', !!run?.choice);
+    this.hand!.update({
+      cards,
+      picked: this.card,
+      bend: Math.round(this.bend * 20) / 20,
+      rolling,
+      done: phase === 'holed',
+      used: this.cardUsed,
+      sparks: run ? (run.sparks[this.session.localPlayerId] ?? 0) : null,
+      most: run ? sparksFor(run.stages[run.stage]?.kind ?? 'hole') : 1,
+      blocked: run ? cards.map((c) => c.card).filter((c) => this.blocked(c)) : [],
+      targets: this.card === 'second' ? (run?.undo ?? []).map((id) => ({ id, name: nameFor(id) })) : [],
+      target: this.card === 'second' ? this.takeBack() : null,
+    });
+  }
+
   /** Rest stop crate labels and the wind gauge (Planet Hopper). */
   private updateHopperWorld(): void {
     const hs = this.session.score().hopper;
@@ -1256,8 +1399,8 @@ export class PlayScene {
           this.practice
             ? `${b.id === this.game.room?.hostId ? '👑 ' : ''}${this.nameOf(b.id)}${this.roomPlayer(b.id)?.ready ? ' ✓' : ''}`
             : this.game.settings.worldHud
-              ? `${this.nameOf(b.id)} · ${this.lastScore?.strokesThisHole[b.id] ?? 0}`
-              : this.nameOf(b.id),
+              ? `${this.roleIcon(b.id)}${this.nameOf(b.id)} · ${this.lastScore?.strokesThisHole[b.id] ?? 0}`
+              : `${this.roleIcon(b.id)}${this.nameOf(b.id)}`,
           b.phase === 'holed' ? null : pos.clone().setY(pos.y + 0.45),
           this.renderer.camera,
         );
@@ -1379,14 +1522,15 @@ export class PlayScene {
     if (canShoot && myView) {
       const power = this.controls.aiming ? this.controls.power : 0;
       const path = this.predictPath(myView.pos, power);
-      const sides = path && this.card === 'split' ? [-SPLIT_ANGLE, SPLIT_ANGLE] : [];
+      const play = path && this.playWithPutt();
+      const sides = play && play.card === 'split' ? splitAngles(play.level) : [];
       this.aim.show(
         myView.pos,
         this.controls.aimAngle,
         power,
         path,
         sides.map((a) => this.predictPath(myView.pos, power, a)!),
-        !path || this.card !== 'lob' ? 'no' : this.predictor?.endsLost(path) ? 'lost' : 'yes',
+        !path || !play || play.card !== 'lob' ? 'no' : this.predictor?.endsLost(path) ? 'lost' : 'yes',
       );
       myView.showPutter(
         true,
@@ -1395,24 +1539,12 @@ export class PlayScene {
         this.roomBehind(myView.pos, this.controls.aimAngle, view),
       );
     } else {
-      if (
-        myView &&
-        this.card === 'gust' &&
-        !this.cardUsed &&
-        me?.phase === 'moving' &&
-        this.session.hand().length
-      )
+      if (myView && this.card === 'gust' && !this.cardUsed && me?.phase === 'moving' && !this.blocked('gust'))
         this.aim.showWind(myView.pos, this.rig.yaw);
       else this.aim.hide();
       myView?.showPutter(false);
     }
-    this.hand?.update({
-      cards: this.session.hand(),
-      picked: this.card,
-      bend: Math.round(this.bend * 20) / 20,
-      rolling: me?.phase === 'moving' || me?.phase === 'sinking',
-      used: this.cardUsed,
-    });
+    if (this.hand) this.updateHand(me?.phase);
     this.hud.setMeter(!world && this.controls.aiming && canShoot, this.controls.power);
     if (canShoot && !this.lastCanShoot) this.lastScore = this.session.score();
     const hole = this.session.course.holes[this.loadedHole];

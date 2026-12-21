@@ -8,6 +8,7 @@ import {
   type CaseId,
   type CaseOpening,
   type HopperMatch,
+  type RoleId,
   type UpgradeId,
   buyCosmetic,
   defaultProfile,
@@ -93,6 +94,8 @@ export class ProfileStore {
   /** Server copy arrived: keep the union of both (never lose offline progress). */
   mergeFrom(server: Profile): void {
     const merged = mergeProfiles(this.profile, server);
+    // The role is picked here: an answer to an earlier pick must not undo a newer one.
+    if (this.profile.hopper.role) merged.hopper.role = this.profile.hopper.role;
     // No-op merges must not emit, otherwise client and server would echo forever.
     if (JSON.stringify(merged) === JSON.stringify(this.profile)) return;
     this.replace(merged);
@@ -153,6 +156,10 @@ export class ProfileStore {
 
   setKeepsake(id: string | null): void {
     this.replace(setKeepsake(this.profile, id));
+  }
+
+  setRole(role: RoleId): void {
+    this.replace({ ...this.profile, hopper: { ...this.profile.hopper, role } });
   }
 
   loadout(): Loadout {

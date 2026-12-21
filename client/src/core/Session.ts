@@ -4,6 +4,8 @@ import type {
   CardPlay,
   Course,
   GameMode,
+  HeldCard,
+  HopperState,
   Loadout,
   MatchEvent,
   ScoreState,
@@ -67,9 +69,11 @@ export interface Session {
   /** Take the putt, perhaps with a Club Card. */
   shoot(dirX: number, dirZ: number, power: number, play?: CardPlay): void;
   /** The Club Cards I may play now (empty where there are none). */
-  hand(): CardId[];
-  /** Play a card on my rolling ball. */
-  act(card: CardId, dirX: number, dirZ: number): void;
+  hand(): HeldCard[];
+  /** The Planet Hopper run, live (null in every other mode). */
+  run(): HopperState | null;
+  /** Play a card without putting: on my rolling ball, or on a teammate (`target`). */
+  act(card: CardId, dirX: number, dirZ: number, target?: string): void;
   /** The Card Green: step to another hole. */
   readonly lab?: { count: number; go(by: number): void };
   reposition(): void;
@@ -79,10 +83,11 @@ export interface Session {
   sendEmote(id: string): void;
   sendChat(text: string): void;
   /** Planet Hopper: vote for a fork/trinket option, or spend a reroll. */
-  hopperVote(option: number): void;
+  /** (`drop`: the Club Card to give up for the new one, if my hand is full.) */
+  hopperVote(option: number, drop?: CardId): void;
   hopperReroll(): void;
   /** v1.12 rest-stop shop. Local sessions answer with an error message (or null); online the host does. */
-  hopperShop(action: 'buy' | 'sell', item: string): string | null;
+  hopperShop(action: 'buy' | 'sell', item: string, drop?: CardId): string | null;
   /** Network stats for the debug overlay. */
   netStats(): Record<string, string | number>;
   timeScale: number;

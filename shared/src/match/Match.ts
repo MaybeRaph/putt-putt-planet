@@ -3,7 +3,7 @@ import type { CollectibleKind, Hole, Vec3 } from '../schema';
 import { progressAlong } from '../math';
 import { Combo } from '../tricks';
 import { Simulation, type BallState, type SimEvent } from '../sim/Simulation';
-import { CARDS, type CardId, type CardPlay } from '../hopper/cards';
+import { CARDS, type CardId, type CardPlay, type HeldCard } from '../hopper/cards';
 import type { HopperState } from '../hopper/defs';
 
 export type GameMode = 'solo' | 'relay' | 'parallel' | 'versus' | 'daily' | 'hopper';
@@ -271,22 +271,41 @@ export class Match {
   }
 
   /** The Club Cards this player may play right now (none outside Planet Hopper). */
-  hand(_playerId: string): CardId[] {
+  hand(_playerId: string): HeldCard[] {
     return [];
   }
 
-  /** Whether an entrant has already played a card on the putt that is rolling. */
-  protected readonly cardPlayed: Record<string, boolean> = {};
+  /** The card each entrant has played on their current putt, if any (one card a putt). */
+  protected readonly cardPlayed: Record<string, CardId | null> = {};
+
+  /** The card in a player's hand, if it is this kind and may be played right now. */
+  private playable(playerId: string, card: CardId, when: 'putt' | 'roll' | 'now'): HeldCard | null {
+    const held = this.hand(playerId).find((c) => c.card === card);
+    return held && CARDS[card].when === when && this.mayPlay(playerId, held) ? held : null;
+  }
+
+  /** Hooks for Planet Hopper: sparks, the crew cards, and a Beacon on the next putt. */
+  protected mayPlay(_playerId: string, _held: HeldCard): boolean {
+    return true;
+  }
+  protected onCardPlayed(_playerId: string, _held: HeldCard): void {}
+  protected playNow(_playerId: string, _card: CardId, _target: string): boolean {
+    return false;
+  }
+  protected beaconOn(_e: string): boolean {
+    return false;
+  }
 
   shoot(playerId: string, dirX: number, dirZ: number, power: number, play?: CardPlay): boolean {
     if (!this.canShoot(playerId)) return false;
-    if (play && (CARDS[play.card].when !== 'putt' || !this.hand(playerId).includes(play.card)))
-      play = undefined;
+    // A card they can't play is left out: the putt itself still counts.
+    const held = play ? this.playable(playerId, play.card, 'putt') : null;
+    const shot = held ? { card: held.card, amount: play!.amount, level: held.level } : undefined;
     const e = this.entrantOf(playerId)!;
     [dirX, dirZ] = this.aimShot(playerId, e, dirX, dirZ);
     const from = this.sim.getBall(e)?.pos;
-    if (!this.sim.shoot(e, dirX, dirZ, power, play)) return false;
-    this.cardPlayed[e] = !!play;
+    if (!this.sim.shoot(e, dirX, dirZ, power, shot, this.beaconOn(e))) return false;
+    this.cardPlayed[e] = held?.card ?? null;
     if (from) this.shotFrom[e] = [from[0], from[1], from[2]];
     this.shotsThisHole[e] = (this.shotsThisHole[e] ?? 0) + 1;
     const st = this.stats[e];
@@ -300,17 +319,28 @@ export class Match {
     this.bankContacts[e] = 0;
     this.combos[e]?.reset();
     this.rescue.delete(e);
+    if (held) this.onCardPlayed(playerId, held);
     return true;
   }
 
-  /** Play a card on your ball while it rolls (one card a putt). */
-  act(playerId: string, card: CardId, dirX: number, dirZ: number): boolean {
+  /**
+   * Play a card without putting: on your ball while it rolls (one card a putt), or one that works
+   * by itself, perhaps on a teammate (`target`).
+   */
+  act(playerId: string, card: CardId, dirX: number, dirZ: number, target = playerId): boolean {
     const e = this.entrantOf(playerId);
-    if (!e || this.phase !== 'playing' || this.done[e] || this.cardPlayed[e]) return false;
-    if (this.lastShooter[e] !== playerId) return false;
-    if (CARDS[card].when !== 'roll' || !this.hand(playerId).includes(card)) return false;
-    if (!this.sim.act(e, card, dirX, dirZ)) return false;
-    this.cardPlayed[e] = true;
+    if (!e || this.phase !== 'playing') return false;
+    if (CARDS[card].when === 'now') {
+      const now = this.playable(playerId, card, 'now');
+      if (!now || !this.playNow(playerId, card, target)) return false;
+      this.onCardPlayed(playerId, now);
+      return true;
+    }
+    if (this.done[e] || this.cardPlayed[e] || this.lastShooter[e] !== playerId) return false;
+    const held = this.playable(playerId, card, 'roll');
+    if (!held || !this.sim.act(e, card, dirX, dirZ, held.level)) return false;
+    this.cardPlayed[e] = card;
+    this.onCardPlayed(playerId, held);
     return true;
   }
 

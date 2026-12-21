@@ -248,7 +248,7 @@ describe('v1.12 rest-stop shop and shop coins', () => {
   });
 
   it('sells trinkets for coins (Iron Heart takes its hearts with it)', () => {
-    const m = new HopperMatch({ seed: 13, players: solo, upgrades: {}, keepsakes: [] });
+    const m = new HopperMatch({ seed: 14, players: solo, upgrades: {}, keepsakes: [] });
     playTo(m, 4);
     const max = m.hs.maxHearts;
     priv(m).addTrinket('ironheart');

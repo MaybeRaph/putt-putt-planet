@@ -44,10 +44,16 @@ import {
   POWERUPS,
   activeCombos,
   type PowerupId,
+  CARDS,
+  ROLES,
+  isRole,
+  type CardId,
+  type RoleId,
   prestigeReached,
 } from '@ppp/shared';
 import { bannerClass, bannerCrest, bannerTitle } from './prestigeBanner';
 import { WORLD_LABEL, comboChip, heartsEl, trinketChip } from './HopperHud';
+import { roleChip, rolePicker } from './rolePicker';
 import { awardsEl } from './awards';
 import { deliverFile } from './deliverFile';
 import {
@@ -1308,6 +1314,7 @@ export class Screens {
       !!g.desk,
       this.p.level,
       starsTotal(this.p),
+      this.p.hopper.role,
       green,
     ]);
     const shown = g.ui.screenLayer.querySelector('.screen.lobby');
@@ -1345,7 +1352,9 @@ export class Screens {
             'div',
             { class: 'lb-name' },
             h('span', { class: 'lb-title' }, h('b', {}, p.name), bannerCrest(p.prestige)),
-            h('small', {}, `Lv ${p.level}${hat && hat.id !== 'hat.none' ? ` · ${hat.name}` : ''}`),
+            room.mode === 'hopper' && p.role
+              ? roleChip(p.role)
+              : h('small', {}, `Lv ${p.level}${hat && hat.id !== 'hat.none' ? ` · ${hat.name}` : ''}`),
           ),
           h(
             'span',
@@ -1503,6 +1512,17 @@ export class Screens {
         h('span', { class: 'lb-count' }, `${room.players.length}/${RULES.maxPlayers}`),
       ),
       players,
+      hopper
+        ? h(
+            'div',
+            { class: 'lb-config card2' },
+            h('h3', { class: 'lb-h ink' }, 'Your role'),
+            rolePicker(this.p.hopper.role, (r) => {
+              this.pickRole(r);
+              this.lobby();
+            }),
+          )
+        : null,
       h(
         'div',
         { class: 'lb-config card2' },
@@ -3281,6 +3301,24 @@ export class Screens {
         h(
           'div',
           { class: 'ch-sec' },
+          h('h3', { class: 'sticker-h' }, 'Your role'),
+          h(
+            'span',
+            { class: 'ch-sec-note on-tint' },
+            'Something you’re always good at, and a Club Card only you hold.',
+          ),
+        ),
+        h(
+          'div',
+          { class: 'ch-role card2' },
+          rolePicker(hp.role, (r) => {
+            this.pickRole(r);
+            this.clubhouse();
+          }),
+        ),
+        h(
+          'div',
+          { class: 'ch-sec' },
           h('h3', { class: 'sticker-h' }, 'Upgrades'),
           h('span', { class: 'ch-sec-note on-tint' }, 'Permanent · paid with stardust'),
         ),
@@ -3324,6 +3362,11 @@ export class Screens {
         ),
       ),
     );
+  }
+
+  private pickRole(role: RoleId): void {
+    this.game.profile.setRole(role);
+    audio.ui('click');
   }
 
   private entrantName(e: string, players: SessionPlayer[]): string {
@@ -3379,8 +3422,9 @@ export class Screens {
       const card = score.card[e] ?? [];
       const tot = card.reduce<number>((a, b) => a + (b ?? 0), 0);
       const par = card.reduce<number>((a, b, i) => a + (b == null ? 0 : (score.pars[i] ?? 0)), 0);
+      const role = hs.roles?.[e];
       return row(
-        players.find((p) => p.id === e)?.name ?? '?',
+        `${role ? `${ROLES[role].icon} ` : ''}${players.find((p) => p.id === e)?.name ?? '?'}`,
         h('b', {}, `${tot} strokes (${relScore(tot, par)})`),
       );
     });
@@ -3514,7 +3558,9 @@ export class Screens {
                 ? wideRow(
                     'Shop',
                     ...bought.map((x) => {
-                      const p = POWERUPS[x.item as PowerupId];
+                      const p = x.item.startsWith('card:')
+                        ? CARDS[x.item.slice(5) as CardId]
+                        : POWERUPS[x.item as PowerupId];
                       return h(
                         'span',
                         { class: 'receipt-item', title: p?.desc ?? '' },

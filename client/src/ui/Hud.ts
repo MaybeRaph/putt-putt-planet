@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RULES, MODE_INFO, type Course, type ScoreState } from '@ppp/shared';
+import { RULES, MODE_INFO, type CardId, type Course, type ScoreState } from '@ppp/shared';
 import { h, clear, pulse, scoreName, relScore, tweenNumber, esc } from './dom';
 import type { SessionPlayer } from '../core/Session';
 import { powerColor, type Palette } from '../rendering/AimView';
@@ -26,10 +26,10 @@ export interface HudCallbacks {
   onNext(): void;
   onEmote(e: string): void;
   onChat(text: string): void;
-  onVote(option: number): void;
+  onVote(option: number, drop?: CardId): void;
   onReroll(): void;
-  /** Rest-stop shop: buy a powerup / sell a trinket. */
-  onShop(action: 'buy' | 'sell', item: string): void;
+  /** Rest-stop shop: buy a powerup or a Club Card / sell a trinket. */
+  onShop(action: 'buy' | 'sell', item: string, drop?: CardId): void;
   /** Watch the next (1) or previous (-1) player still playing the hole. */
   onSpectate(dir: 1 | -1): void;
 }
@@ -218,9 +218,9 @@ export class Hud {
     parent.appendChild(this.root);
     if (course.id === 'hopper')
       this.hopper = new HopperHud(this.root, {
-        vote: (i) => cb.onVote(i),
+        vote: (i, drop) => cb.onVote(i, drop),
         reroll: () => cb.onReroll(),
-        shop: (a, item) => cb.onShop(a, item),
+        shop: (a, item, drop) => cb.onShop(a, item, drop),
       });
   }
 
@@ -398,6 +398,7 @@ export class Hud {
   message(text: string, kind: 'good' | 'bad' | 'info' | 'epic' = 'info', ms = 1600): void {
     this.msg.className = `big-msg ${kind}`;
     this.msg.textContent = text;
+    this.msg.style.setProperty('--chars', `${text.length}`);
     pulse(this.msg, 'show');
     clearTimeout(this.msgTimer);
     this.msgTimer = window.setTimeout(() => this.msg.classList.remove('show'), ms);

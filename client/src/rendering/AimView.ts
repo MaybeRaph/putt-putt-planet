@@ -26,11 +26,13 @@ export class AimView {
   private readonly dots: THREE.InstancedMesh;
   private readonly ticks: THREE.Mesh[] = [];
   palette: Palette = 'default';
-  private readonly MAX_DOTS = 150;
+  private readonly MAX_DOTS = 260;
   /** Where a Lob comes down. */
   private readonly spot: THREE.Mesh;
   /** v1.12 Planet Hopper Laser Sight level (0-3): a longer preview with extra bounces. */
   laser = 0;
+  /** V2.0 Sniper: the preview reaches twice as far. */
+  sniper = false;
 
   constructor() {
     const shape = new THREE.Shape();
@@ -89,8 +91,11 @@ export class AimView {
 
   /** How much of a putt's path the preview shows: a length, and how many bounces beyond one. */
   reach(power: number): { distance: number; bounces: number } {
-    const k = 1 + 0.45 * this.laser;
-    return { distance: Math.min(5.5 * k, (0.6 + power * 6.5) * k), bounces: this.laser };
+    const k = (1 + 0.45 * this.laser) * (this.sniper ? 2 : 1);
+    return {
+      distance: Math.min(5.5 * k, (0.6 + power * 6.5) * k),
+      bounces: this.laser + (this.sniper ? 1 : 0),
+    };
   }
 
   /**

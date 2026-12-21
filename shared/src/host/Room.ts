@@ -12,6 +12,7 @@ import { randomToken } from './util';
 import { HopperMatch } from '../hopper/HopperMatch';
 import { prestigeReached } from '../hopper/defs';
 import { hopperCourse } from '../hopper/generate';
+import { fillRoles, isRole, missingRole, type RoleId } from '../hopper/roles';
 import { applyHopperRun } from '../hopper/rewards';
 import type { Conn, Lobby } from './Lobby';
 import { PracticeGreen } from './PracticeGreen';
@@ -28,6 +29,7 @@ const SCORE_EVENTS = new Set<MatchEvent['type']>([
   'rest',
   'stuck',
   'collected',
+  'card',
   'strokeLimit',
   'courseComplete',
   'note',
@@ -44,6 +46,8 @@ export interface Member {
   ping: number;
   level: number;
   prestige: number;
+  /** Their crew role for Planet Hopper, once picked. */
+  role: RoleId | null;
   loadout: Loadout;
   lastShotAt: number;
   chatTimes: number[];
@@ -116,6 +120,7 @@ export class Room {
       ping: 0,
       level: p.level,
       prestige: prestigeReached(p.hopper),
+      role: roleOf(p),
       loadout: sanitizeLoadout(p.loadout, new Set(p.owned)),
       lastShotAt: 0,
       chatTimes: [],
@@ -127,7 +132,12 @@ export class Room {
     this.lobby.tokens.set(m.token, { code: this.code, playerId: m.id });
     this.send(m, { t: 'joined', code: this.code, token: m.token });
     if (this.phase === 'playing' && this.match) {
-      this.match.addPlayer({ id: m.id, name: m.name });
+      const p = { id: m.id, name: m.name };
+      if (this.match instanceof HopperMatch)
+        this.match.addPlayer({ ...p, role: m.role ?? missingRole(Object.values(this.match.hs.roles)) });
+      else this.match.addPlayer(p);
+      // Someone who left and came back is already in the match, as gone.
+      this.match.setConnected(m.id, true);
       m.ready = true;
       this.broadcastRoom();
       this.sendMatchStart(m);
@@ -290,21 +300,28 @@ export class Room {
         if (now - m.lastShotAt < RULES.shotCooldown * 1000) return;
         // Server clamps and normalises: clients cannot exceed max power or send NaNs.
         const power = Math.min(1, Math.max(0, msg.power));
-        if (game.shoot(m.id, msg.dir[0], msg.dir[1], power)) m.lastShotAt = now;
+        const play = msg.card && { card: msg.card, amount: msg.amount };
+        if (game.shoot(m.id, msg.dir[0], msg.dir[1], power, play)) m.lastShotAt = now;
         break;
       }
+      case 'cardAct':
+        if (this.match) {
+          this.match.act(m.id, msg.card, msg.dir[0], msg.dir[1], msg.target);
+          this.flushEvents();
+        }
+        break;
       case 'reposition':
         this.match?.reposition(m.id);
         break;
       case 'hopperVote':
         if (this.match instanceof HopperMatch) {
-          this.match.vote(m.id, msg.option);
+          this.match.vote(m.id, msg.option, msg.drop);
           this.flushEvents();
         }
         break;
       case 'hopperShop':
         if (this.match instanceof HopperMatch) {
-          const err = this.match.shop(m.id, msg.action, msg.item);
+          const err = this.match.shop(m.id, msg.action, msg.item, msg.drop);
           if (err) this.error(m, 'shop', err);
           this.flushEvents();
         }
@@ -352,6 +369,7 @@ export class Room {
     m.name = p.name;
     m.level = p.level;
     m.prestige = prestigeReached(p.hopper);
+    m.role = roleOf(p);
     this.broadcastRoom();
   }
 
@@ -421,12 +439,12 @@ export class Room {
   startMatch(): void {
     const players = [...this.members.values()]
       .filter((m) => m.disconnectedAt === null)
-      .map((m) => ({ id: m.id, name: m.name }));
+      .map((m) => ({ id: m.id, name: m.name, role: m.role }));
     if (this.mode === 'hopper' && !this.daily) {
       const host = this.members.get(this.hostId)?.conn?.profile;
       const match = new HopperMatch({
         seed: Math.floor(Math.random() * 2 ** 31),
-        players,
+        players: fillRoles(players),
         upgrades: host?.hopper.upgrades ?? {},
         // v1.12: only the host's keepsake joins the run (one per player made co-op too easy).
         keepsakes: [host?.hopper.keepsake],
@@ -589,6 +607,7 @@ export class Room {
         ping: Math.round(m.ping),
         level: m.level,
         prestige: m.prestige,
+        ...(m.role ? { role: m.role } : {}),
         loadout: m.loadout,
       })),
     };
@@ -630,6 +649,8 @@ export class Room {
     this.send(m, { t: 'error', code, message });
   }
 }
+
+const roleOf = (p: Profile): RoleId | null => (isRole(p.hopper.role) ? p.hopper.role : null);
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 

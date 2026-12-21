@@ -1,9 +1,23 @@
 import { DT, isHopperWorld } from '../config';
 import { Match, type ScoreState } from '../match/Match';
-import type { CollectibleKind } from '../schema';
+import type { CollectibleKind, Vec3 } from '../schema';
 import { hashString, rng } from '../rng';
 import {
+  CALLED_FROM,
+  CARDS,
+  MAX_CARD_LEVEL,
+  POOL_CARDS,
+  cardName,
+  type CardId,
+  type CardPlay,
+  type HeldCard,
+} from './cards';
+import { ROLES, type RoleId } from './roles';
+import {
+  CARDS_ON_SALE,
+  CARD_PRICE,
   JITTER_DEGREES,
+  MAX_PICKED_CARDS,
   MAX_DEPTH,
   NEXT_HOLE_POWERUPS,
   OMEN_IDS,
@@ -22,6 +36,7 @@ import {
   maxLevelOf,
   sellPrice,
   skeletonAt,
+  sparksFor,
   stageDepth,
   type ChoiceOption,
   type ComboId,
@@ -38,7 +53,8 @@ import { CASES, caseOfItem } from '../cases';
 
 export interface HopperSetup {
   seed: number;
-  players: { id: string; name: string }[];
+  /** `role`: the crew role each player picked (without one they get no card of their own). */
+  players: { id: string; name: string; role?: RoleId | null }[];
   /** Clubhouse upgrades of the player who started the run. */
   upgrades: Record<string, number>;
   /**
@@ -81,6 +97,8 @@ const CURSE_WEIGHT = 0.35;
 const REST_REWARDS: RewardId[] = ['heal', 'dust', 'trinket', 'vitality', 'gamble'];
 /** How often a fork offers a trinket route, against stardust at 1 (0.9 before v1.19). */
 export const TRINKET_ROUTE_WEIGHT = 0.45;
+/** How often a fork offers a Club Card route. */
+export const CARD_ROUTE_WEIGHT = 0.8;
 /**
  * Small teams (1–2 players) play by harder heart rules (v1.9; a fully upgraded solo player won
  * 9 runs out of 9): under par heals at most 1 heart (a hole-in-one still 2), from the second
@@ -105,10 +123,11 @@ export function runWorlds(seed: number): string[] {
 
 /**
  * Team-size balance. Hearts are shared, but each player's result moves them, so a bigger team
- * swings the pool harder. The pools are tuned (with a model of whole runs at the v1.6 pars) so
- * an average team of any size finishes roughly a third of its runs.
+ * swings the pool harder. The pools are tuned with a model of whole runs
+ * (`scripts/balance-hopper.ts`) so an average team of any size finishes roughly a third of its
+ * runs. V2.0: smaller ones, because every player now brings cards and a role.
  */
-const TEAM_HEARTS = [3, 6, 12, 16, 22, 27];
+const TEAM_HEARTS = [3, 5, 7, 10, 13, 16];
 const PICNIC_HEAL = [1, 2, 2, 3, 3, 4];
 const SECOND_WIND = [2, 3, 3, 4, 4, 5];
 const byTeam = (table: number[], n: number) => table[Math.max(0, Math.min(table.length, n) - 1)];
@@ -126,11 +145,15 @@ export class HopperMatch extends Match {
   readonly worlds: string[];
   readonly upgrades: Record<string, number>;
   readonly hs: HopperState;
-  private queue: ('trinket' | 'route' | 'prestige')[] = [];
+  private queue: ('trinket' | 'route' | 'prestige' | 'card')[] = [];
   private optionSpecs: StageSpec[] = [];
   private nextSpec: StageSpec | null = null;
   private choiceTimer = 0;
   private voteOrder: string[] = [];
+  /** Card picks: the card each player gives up if their hand is full. */
+  private drops: Record<string, CardId | undefined> = {};
+  /** Where each ball was, and its strokes, before its last putt (for a Second Chance). */
+  private before: Record<string, { pos: Vec3; strokes: number; penalties: number }> = {};
   private rerollsUsed = 0;
   private shieldUsed = 0;
   private restClaimed = false;
@@ -166,7 +189,15 @@ export class HopperMatch extends Match {
       coinsSpent: 0,
       shopLog: [],
       boosts: [],
+      roles: {},
+      hands: {},
+      sparks: {},
+      again: {},
+      beacon: [],
+      undo: [],
+      stock: [],
     };
+    for (const p of setup.players) this.dealIn(p);
     // v1.12: only the host's keepsake joins the run.
     const keepsake = setup.keepsakes[0];
     if (isTrinket(keepsake) && !isCurse(keepsake)) this.addTrinket(keepsake, false);
@@ -183,6 +214,166 @@ export class HopperMatch extends Match {
 
   private rank(id: UpgradeId): number {
     return Math.min(UPGRADES[id].costs.length, Math.max(0, Math.floor(this.upgrades[id] ?? 0)));
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // V2.0 crew roles and Club Cards
+  // ------------------------------------------------------------------------------------------
+
+  /** A player's starting hand: their role's own card and one to play with, different for everyone. */
+  private dealIn(p: { id: string; role?: RoleId | null }): void {
+    if (p.role) this.hs.roles[p.id] = p.role;
+    const own = p.role ? ROLES[p.role].card : null;
+    const r = rng(hashString(`hand:${this.seed}`));
+    const deck = [...POOL_CARDS];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    const at = Object.keys(this.hs.hands).length;
+    const dealt = deck[at % deck.length] === own ? deck[(at + 1) % deck.length] : deck[at % deck.length];
+    this.hs.hands[p.id] = [...(own ? [own] : []), dealt].map((card) => ({ card, level: 1 }));
+  }
+
+  /** Someone on the crew has this role: team perks count once, however many do. */
+  private crewHas(role: RoleId): boolean {
+    return Object.values(this.hs.roles).includes(role);
+  }
+
+  override hand(playerId: string): HeldCard[] {
+    return this.hs.hands[playerId] ?? [];
+  }
+
+  protected override mayPlay(playerId: string, held: HeldCard): boolean {
+    if (held.card === 'called') {
+      const b = this.sim.getBall(playerId);
+      const cup = this.hole.cup;
+      if (!b || Math.hypot(b.pos[0] - cup[0], b.pos[2] - cup[2]) < CALLED_FROM) return false;
+    }
+    return (this.hs.sparks[playerId] ?? 0) > 0 || this.hs.again[playerId] === held.card;
+  }
+
+  protected override onCardPlayed(playerId: string, held: HeldCard): void {
+    if (this.hs.again[playerId] === held.card) delete this.hs.again[playerId];
+    else {
+      this.hs.sparks[playerId]--;
+      if (held.card === 'brake' && held.level > 1) this.hs.again[playerId] = 'brake';
+    }
+    this.changed();
+  }
+
+  protected override beaconOn(e: string): boolean {
+    return this.hs.beacon.includes(e);
+  }
+
+  override shoot(playerId: string, dirX: number, dirZ: number, power: number, play?: CardPlay): boolean {
+    const b = this.sim.getBall(playerId);
+    const before = b && {
+      pos: [...b.pos] as Vec3,
+      strokes: this.strokes[playerId],
+      penalties: this.penalties[playerId],
+    };
+    if (!super.shoot(playerId, dirX, dirZ, power, play)) return false;
+    if (before) this.before[playerId] = before;
+    if (this.beaconOn(playerId)) this.hs.beacon = this.hs.beacon.filter((x) => x !== playerId);
+    return true;
+  }
+
+  /** Can a Second Chance take back this player's last putt? Also one that ended in a pick-up. */
+  private canTakeBack(e: string): boolean {
+    if (this.phase !== 'playing' || !this.before[e]) return false;
+    if (this.done[e]) return !!this.results[e][this.holeIndex]?.pickedUp;
+    return this.sim.getBall(e)?.phase === 'rest';
+  }
+
+  protected override playNow(playerId: string, card: CardId, target: string): boolean {
+    if (this.spec.kind === 'rest') return false;
+    if (card === 'beacon') {
+      const crew = this.players.filter((p) => p.connected && !this.done[p.id]).map((p) => p.id);
+      if (!crew.length || crew.every((e) => this.beaconOn(e))) return false;
+      this.hs.beacon = crew;
+      this.events.push({ type: 'card', ball: playerId, entrant: playerId, card });
+      this.note('🧭 Next putt curves to the cup!', 'good');
+      return true;
+    }
+    if (card !== 'second' || !this.canTakeBack(target)) return false;
+    const { pos, strokes, penalties } = this.before[target];
+    delete this.before[target];
+    this.done[target] = false;
+    this.card[target][this.holeIndex] = null;
+    delete this.results[target][this.holeIndex];
+    this.rescue.delete(target);
+    this.strokes[target] = strokes;
+    this.penalties[target] = penalties;
+    this.sim.placeBall(target, pos);
+    this.events.push({ type: 'card', ball: target, entrant: target, card, by: playerId });
+    const name = this.players.find((p) => p.id === target)?.name ?? '';
+    this.note(this.players.length > 1 ? `💗 Second Chance for ${name}!` : '💗 Second Chance!', 'good');
+    return true;
+  }
+
+  protected override finishEntrant(e: string, pickedUp: boolean, extra = 0, gimme = false): void {
+    const called = !this.done[e] && !pickedUp && !gimme && this.cardPlayed[e] === 'called';
+    super.finishEntrant(e, pickedUp, extra, gimme);
+    if (!called || this.spec.kind === 'rest') return;
+    const full = this.hs.hearts >= this.hs.maxHearts;
+    this.heal(1);
+    this.note(full ? '🎯 Called it!' : '🎯 Called it! +1 ❤️', 'epic');
+    this.changed();
+  }
+
+  /**
+   * Put a card in a player's hand: a stronger version of one they hold, a new one, or one in place
+   * of `drop` when their hand is full. Returns what they got, or null if it changes nothing.
+   */
+  private takeCard(playerId: string, card: CardId, drop?: CardId): string | null {
+    const hand = this.hs.hands[playerId];
+    if (!hand) return null;
+    const held = hand.find((c) => c.card === card);
+    if (held) {
+      if (held.level >= MAX_CARD_LEVEL) return null;
+      held.level++;
+      return cardName(card, held.level);
+    }
+    const role = this.hs.roles[playerId];
+    const picked = hand.filter((c) => !role || c.card !== ROLES[role].card);
+    if (picked.length < MAX_PICKED_CARDS) hand.push({ card, level: 1 });
+    else {
+      const out = picked.find((c) => c.card === drop) ?? picked.sort((a, b) => a.level - b.level)[0];
+      hand[hand.indexOf(out)] = { card, level: 1 };
+    }
+    return cardName(card);
+  }
+
+  /** The same three cards for everyone, and the choice to keep your hand as it is. */
+  private cardOptions(): ChoiceOption[] {
+    const r = rng(hashString(`cards:${this.seed}:${this.hs.stage}:${this.rerollsUsed}`));
+    const pool = [...POOL_CARDS];
+    const out: ChoiceOption[] = [];
+    while (out.length < 3) out.push({ card: pool.splice(Math.floor(r() * pool.length), 1)[0] });
+    return [...out, { action: 'keep' }];
+  }
+
+  /** Everyone takes the card they picked. Someone who didn't choose gets one if they have room. */
+  private dealPicks(options: ChoiceOption[], votes: Record<string, number>): void {
+    const got: string[] = [];
+    for (const p of this.players) {
+      const role = this.hs.roles[p.id];
+      const full =
+        this.hand(p.id).filter((c) => !role || c.card !== ROLES[role].card).length >= MAX_PICKED_CARDS;
+      const card = options[votes[p.id] ?? (full ? options.length - 1 : 0)]?.card;
+      const name = card && this.takeCard(p.id, card, this.drops[p.id]);
+      if (name) got.push(this.players.length > 1 ? `${p.name}: ${name}` : `${name}!`);
+    }
+    if (got.length) this.note(`🃏 ${got.join(' · ')}`.slice(0, 120), 'info');
+  }
+
+  override addPlayer(p: { id: string; name: string; role?: RoleId | null }): void {
+    const known = this.players.some((x) => x.id === p.id);
+    super.addPlayer({ id: p.id, name: p.name });
+    if (known) return;
+    this.dealIn(p);
+    this.hs.sparks[p.id] = sparksFor(this.spec.kind);
   }
 
   private has(t: TrinketId): boolean {
@@ -296,7 +487,13 @@ export class HopperMatch extends Match {
   override startHole(index: number): void {
     this.restClaimed = false;
     this.shieldUsed = 0;
+    this.before = {};
     super.startHole(index);
+    // Sparks don't carry over, so there is nothing to save them for.
+    this.hs.sparks = Object.fromEntries(this.players.map((p) => [p.id, sparksFor(this.spec.kind)]));
+    this.hs.again = {};
+    this.hs.beacon = [];
+    this.hs.stock = this.spec.kind === 'rest' ? this.dealStock() : [];
     this.hs.strokeLimit = this.strokeLimit();
     this.hs.lastDelta = null;
     const spec = this.spec;
@@ -307,6 +504,13 @@ export class HopperMatch extends Match {
         this.note(`🛒 Putt into the shop stall: ${this.hs.coins} coins to spend`, 'info');
     } else if (spec.kind === 'boss') this.note(`☠️ Boss hole: ${this.hole.name}`, 'epic');
     this.changed();
+  }
+
+  /** The Club Cards this rest stop's shop sells. */
+  private dealStock(): CardId[] {
+    const r = rng(hashString(`stock:${this.seed}:${this.hs.stage}`));
+    const pool = [...POOL_CARDS];
+    return Array.from({ length: CARDS_ON_SALE }, () => pool.splice(Math.floor(r() * pool.length), 1)[0]);
   }
 
   protected override hazardPenalty(e: string): number {
@@ -331,8 +535,9 @@ export class HopperMatch extends Match {
   }
 
   protected override holedStrokes(e: string, strokes: number): number {
-    if (this.has('bank') && (this.bankContacts[e] ?? 0) > 0 && strokes > 1) {
-      const refund = Math.min(strokes - 1, this.lv('bank'));
+    const most = this.lv('bank') + (this.hs.roles[e] === 'trickster' ? 1 : 0);
+    if (most && (this.bankContacts[e] ?? 0) > 0 && strokes > 1) {
+      const refund = Math.min(strokes - 1, most);
       this.note(`🎱 Bank shot! −${refund} stroke${refund > 1 ? 's' : ''}`, 'good');
       return strokes - refund;
     }
@@ -437,13 +642,26 @@ export class HopperMatch extends Match {
     return this.spec?.kind === 'rest' && this.hs.result === 'running' && this.phase !== 'courseEnd';
   }
 
-  /** Buy a powerup or sell a trinket. Returns an error message, or null when it worked. */
-  shop(playerId: string, action: 'buy' | 'sell', item: string): string | null {
+  /**
+   * Buy a powerup, buy yourself a Club Card (`card:lob`, with the card to give up if your hand is
+   * full) or sell a trinket. Returns an error message, or null when it worked.
+   */
+  shop(playerId: string, action: 'buy' | 'sell', item: string, drop?: CardId): string | null {
     if (!this.players.some((p) => p.id === playerId)) return 'Not in this run';
     if (!this.shopOpen) return 'The shop is only open at rest stops';
     const who = this.players.find((p) => p.id === playerId)?.name ?? '';
     const by = this.players.length > 1 && who ? ` (${who})` : '';
-    if (action === 'buy') {
+    if (action === 'buy' && item.startsWith('card:')) {
+      const card = this.hs.stock.find((c) => item === `card:${c}`);
+      if (!card) return 'That card is not for sale';
+      if (this.hs.coins < CARD_PRICE) return 'Not enough coins';
+      const got = this.takeCard(playerId, card, drop);
+      if (!got) return `Your ${CARDS[card].name} is already as strong as it gets`;
+      this.hs.coins -= CARD_PRICE;
+      this.hs.coinsSpent += CARD_PRICE;
+      this.hs.shopLog.push({ item, coins: CARD_PRICE });
+      this.note(`🛒 ${CARDS[card].icon} ${got} bought${by}`, 'good');
+    } else if (action === 'buy') {
       const def = POWERUPS[item as PowerupId];
       if (!def) return 'Unknown item';
       if (NEXT_HOLE_POWERUPS.includes(def.id) && this.hs.boosts.includes(def.id)) return 'Already bought';
@@ -496,7 +714,8 @@ export class HopperMatch extends Match {
         this.note('💖 +1 max heart', 'good');
         break;
       case 'trinket':
-        this.queue.unshift('trinket');
+      case 'card':
+        this.queue.unshift(reward);
         break;
       case 'gamble': {
         const r = rng(hashString(`gamble:${this.seed}:${this.hs.stage}`));
@@ -547,7 +766,8 @@ export class HopperMatch extends Match {
         if (!res.pickedUp && res.strokes < res.par) underPar++;
         if (!res.pickedUp && res.bankContacts > 0) bankHoled = true;
         let d = res.pickedUp
-          ? -[3, 2, 2, 1][this.lv('overtime')] - PRESTIGE.pickUpHearts(this.loop)
+          ? -Math.max(1, [3, 2, 2, 1][this.lv('overtime')] - (this.crewHas('medic') ? 1 : 0)) -
+            PRESTIGE.pickUpHearts(this.loop)
           : res.holeInOne
             ? 2
             : Math.max(-3, Math.min(small || this.loop > 0 ? 1 : 2, res.par - bossPar - res.strokes));
@@ -625,8 +845,13 @@ export class HopperMatch extends Match {
   // Flow: hole end -> choices -> next stage
   // ------------------------------------------------------------------------------------------
 
+  private refreshUndo(): void {
+    if (this.crewHas('medic')) this.hs.undo = this.entrants.filter((e) => this.canTakeBack(e));
+  }
+
   override step(): void {
     super.step();
+    this.refreshUndo();
     if (this.hs.choice && this.hs.choice.secondsLeft >= 0) {
       this.choiceTimer -= DT;
       const s = Math.max(0, Math.ceil(this.choiceTimer));
@@ -680,13 +905,15 @@ export class HopperMatch extends Match {
     this.startHole(i);
   }
 
-  private openChoice(kind: 'trinket' | 'route' | 'prestige'): boolean {
+  private openChoice(kind: 'trinket' | 'route' | 'prestige' | 'card'): boolean {
     const options: ChoiceOption[] =
       kind === 'route'
         ? this.routeOptions()
         : kind === 'prestige'
           ? [{ action: 'prestige' }, { action: 'cashout' }]
-          : this.trinketOptions();
+          : kind === 'card'
+            ? this.cardOptions()
+            : this.trinketOptions();
     if (!options.length) {
       if (kind === 'trinket') {
         this.hs.dust += 15;
@@ -702,13 +929,16 @@ export class HopperMatch extends Match {
           ? 'Choose your route'
           : kind === 'prestige'
             ? `Every planet conquered${this.hs.prestige ? ` ×${this.hs.prestige + 1}` : ''}!`
-            : 'Choose a trinket',
+            : kind === 'card'
+              ? 'Pick a Club Card'
+              : 'Choose a trinket',
       options,
       votes: {},
       secondsLeft: solo ? -1 : VOTE_SECONDS,
     };
     this.choiceTimer = VOTE_SECONDS;
     this.voteOrder = [];
+    this.drops = {};
     this.changed();
     return true;
   }
@@ -717,7 +947,7 @@ export class HopperMatch extends Match {
     const i = this.hs.stage + 1;
     const r = rng(hashString(`fork:${this.seed}:${i}:${this.rerollsUsed}`));
     const t = stageDepth(i) / 15;
-    const n = 2 + (this.rank('cartographer') > 0 ? 1 : 0);
+    const n = 2 + (this.rank('cartographer') > 0 ? 1 : 0) + (this.crewHas('scout') ? 1 : 0);
     const out: ChoiceOption[] = [];
     this.optionSpecs = [];
     const used = new Set<RewardId>();
@@ -732,6 +962,7 @@ export class HopperMatch extends Match {
         ['trinket', TRINKET_ROUTE_WEIGHT * (justHadOne ? 0.4 : 1)],
         ['vitality', 0.25],
         ['gamble', 0.2],
+        ['card', CARD_ROUTE_WEIGHT],
       ];
       const avail = weights.filter(([id]) => !used.has(id));
       const total = avail.reduce((a, [, w]) => a + w, 0);
@@ -795,12 +1026,16 @@ export class HopperMatch extends Match {
     return out;
   }
 
-  /** A player picks option `i` (solo: applies immediately; co-op: majority vote). */
-  vote(playerId: string, i: number): boolean {
+  /**
+   * A player picks option `i` (solo: applies immediately; co-op: majority vote). Club Cards are
+   * everyone's own pick instead; `drop` is the card to give up if their hand is full.
+   */
+  vote(playerId: string, i: number, drop?: CardId): boolean {
     const c = this.hs.choice;
     if (!c || !Number.isInteger(i) || i < 0 || i >= c.options.length) return false;
     if (!this.players.some((p) => p.id === playerId)) return false;
     c.votes[playerId] = i;
+    this.drops[playerId] = drop;
     this.voteOrder = [...this.voteOrder.filter((x) => x !== playerId), playerId];
     this.recount();
     return true;
@@ -810,7 +1045,7 @@ export class HopperMatch extends Match {
   majorityOption(): number | null {
     const c = this.hs.choice;
     const voters = this.players.filter((p) => p.connected);
-    if (!c || voters.length <= 2) return null;
+    if (!c || c.kind === 'card' || voters.length <= 2) return null;
     const tally = new Map<number, number>();
     for (const p of voters) {
       const v = c.votes[p.id];
@@ -856,10 +1091,15 @@ export class HopperMatch extends Match {
   reroll(playerId: string): boolean {
     const c = this.hs.choice;
     if (!c || this.hs.rerolls <= 0 || !this.players.some((p) => p.id === playerId)) return false;
+    if (c.kind === 'prestige') return false;
     this.hs.rerolls--;
     this.rerollsUsed++;
-    if (c.kind === 'prestige') return false;
-    c.options = c.kind === 'route' ? this.routeOptions() : this.trinketOptions();
+    c.options =
+      c.kind === 'route'
+        ? this.routeOptions()
+        : c.kind === 'card'
+          ? this.cardOptions()
+          : this.trinketOptions();
     if (!c.options.length) {
       this.hs.choice = null;
       this.advance();
@@ -878,6 +1118,13 @@ export class HopperMatch extends Match {
   private resolve(): void {
     const c = this.hs.choice;
     if (!c) return;
+    if (c.kind === 'card') {
+      this.hs.choice = null;
+      this.dealPicks(c.options, c.votes);
+      this.changed();
+      this.advance();
+      return;
+    }
     // Connected players' votes decide (all votes if nobody connected has voted).
     const live = new Set(this.players.filter((p) => p.connected).map((p) => p.id));
     const counted = Object.entries(c.votes).some(([id]) => live.has(id))
@@ -940,6 +1187,7 @@ export class HopperMatch extends Match {
   }
 
   override score(): ScoreState {
+    this.refreshUndo();
     return { ...super.score(), hopper: structuredClone(this.hs) };
   }
 }

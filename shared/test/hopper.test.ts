@@ -196,7 +196,7 @@ describe('Planet Hopper', () => {
       upgrades: { vigor: 1 },
       keepsakes: ['magnet', 'glove', 'nope'],
     });
-    expect(m.hs.maxHearts).toBe(6 + 1);
+    expect(m.hs.maxHearts).toBe(5 + 1);
     // v1.12: only the host's keepsake (the first) joins the run.
     expect(m.hs.trinkets).toEqual(['magnet']);
     expect(m.hs.levels.magnet).toBe(1);
@@ -207,7 +207,7 @@ describe('Planet Hopper', () => {
     finishHole(m, (e) => (e === 'a' ? 1 : par + 2));
     expect(m.phase).toBe('holeEnd');
     expect(m.hs.lastDelta).toEqual({ by: { a: 2, b: -2 }, net: 0 });
-    expect(m.hs.hearts).toBe(7);
+    expect(m.hs.hearts).toBe(6);
     m.advance();
     const c = m.hs.choice!;
     expect(c.kind).toBe('route');
@@ -250,7 +250,7 @@ describe('Planet Hopper', () => {
         upgrades: {},
         keepsakes: [],
       });
-    expect([1, 2, 3, 4].map((n) => team(n).hs.maxHearts)).toEqual([3, 6, 12, 16]);
+    expect([1, 2, 3, 4].map((n) => team(n).hs.maxHearts)).toEqual([3, 5, 7, 10]);
     expect([1, 2, 3, 4].map((n) => picnicHeal(n))).toEqual([1, 2, 2, 3]);
   });
 

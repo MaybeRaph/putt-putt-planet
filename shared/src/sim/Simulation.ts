@@ -1,7 +1,17 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, PHYSICS, SURFACES, type SurfaceKind } from '../config';
 import type { Collectible, Hole, Obstacle, Solid, Vec3, Zone } from '../schema';
-import { CURVE, GUST, LOB, SPLIT_ANGLE, TWIN_MARK, type CardId, type CardPlay } from '../hopper/cards';
+import {
+  BEACON,
+  CARDS,
+  CURVE,
+  GUST,
+  LOB,
+  TWIN_MARK,
+  splitAngles,
+  type CardId,
+  type CardPlay,
+} from '../hopper/cards';
 import {
   clamp,
   dirVec,
@@ -55,7 +65,7 @@ export type SimEvent =
   | { type: 'stuck'; ball: string }
   | { type: 'collect'; ball: string; item: string }
   /** A Club Card was played: with the putt, or while the ball was rolling. */
-  | { type: 'card'; ball: string; card: CardId };
+  | { type: 'card'; ball: string; card: CardId; by?: string };
 
 /** A ball on its way down a pipe: the line it follows and how far along it is. */
 interface PipeRide {
@@ -108,6 +118,8 @@ interface BallInternal {
   lob: boolean;
   /** Curve: how fast the ball turns (radians per second), and how much it has left to turn. */
   bend: { rate: number; left: number } | null;
+  /** Beacon: this putt curves towards the cup. */
+  beacon: boolean;
   /** Brake: held still until it rests. */
   braked: boolean;
   /** Gust: which way it blows, and for how much longer. */
@@ -333,6 +345,7 @@ export class Simulation {
       solid,
       lob: false,
       bend: null,
+      beacon: false,
       braked: false,
       gust: null,
       owner: null,
@@ -396,9 +409,10 @@ export class Simulation {
 
   /**
    * Strike the ball, perhaps with a Club Card. Returns false if the shot is invalid (ball not at
-   * rest, etc.). Cards that are played while the ball rolls go through `act`.
+   * rest, etc.). Cards that are played while the ball rolls go through `act`. `beacon`: a
+   * teammate's Beacon is on this putt.
    */
-  shoot(id: string, dirX: number, dirZ: number, power: number, play?: CardPlay): boolean {
+  shoot(id: string, dirX: number, dirZ: number, power: number, play?: CardPlay, beacon = false): boolean {
     const b = this.balls.get(id);
     if (!b || b.state.phase !== 'rest') return false;
     if (!Number.isFinite(dirX) || !Number.isFinite(dirZ) || !Number.isFinite(power)) return false;
@@ -408,18 +422,22 @@ export class Simulation {
     if (p < PHYSICS.minPower) return false;
     const speed = Simulation.shotSpeed(p) * this.hole.powerScale;
     this.clearCards(b);
+    b.beacon = beacon;
+    const plus = (play?.level ?? 1) > 1;
     this.launch(b, dirX / l, dirZ / l, speed);
     this.events.push({ type: 'shot', ball: id, power: p });
     if (play?.card === 'lob') {
       b.lob = true;
-      const flat = speed * LOB.forward;
-      const up = (LOB.lift + LOB.liftPower * p) * Math.sqrt(this.hole.gravityScale);
+      const { forward, lift } = plus ? LOB.plus : LOB;
+      const flat = speed * forward;
+      const up = (lift + LOB.liftPower * p) * Math.sqrt(this.hole.gravityScale);
       b.body.setLinvel({ x: (dirX / l) * flat, y: up, z: (dirZ / l) * flat }, true);
     } else if (play?.card === 'curve') {
       const amount = clamp(Number.isFinite(play.amount) ? play.amount! : 0, -1, 1);
-      b.bend = { rate: CURVE.rate * amount, left: CURVE.most * Math.abs(amount) };
-    } else if (play?.card === 'split') this.split(b, dirX / l, dirZ / l, speed);
-    if (play && ['lob', 'curve', 'split'].includes(play.card))
+      const { rate, most } = plus ? CURVE.plus : CURVE;
+      b.bend = { rate: rate * amount, left: most * Math.abs(amount) };
+    } else if (play?.card === 'split') this.split(b, dirX / l, dirZ / l, speed, play.level);
+    if (play && CARDS[play.card].when === 'putt')
       this.events.push({ type: 'card', ball: id, card: play.card });
     return true;
   }
@@ -439,14 +457,14 @@ export class Simulation {
    * Play a card on a ball that is rolling: the Brake, or a Gust along (dirX, dirZ). Returns false
    * if there is nothing to act on (at rest, in the cup, or inside a loop or a pipe).
    */
-  act(id: string, card: CardId, dirX = 0, dirZ = 0): boolean {
+  act(id: string, card: CardId, dirX = 0, dirZ = 0, level = 1): boolean {
     const b = this.balls.get(id);
     if (!b || b.state.phase !== 'moving' || b.loop || b.ride || b.parked) return false;
     if (card === 'brake') b.braked = true;
     else if (card === 'gust') {
       const l = Math.hypot(dirX, dirZ);
       if (!Number.isFinite(l) || l < 1e-6) return false;
-      b.gust = { dir: [dirX / l, 0, dirZ / l], left: GUST.seconds };
+      b.gust = { dir: [dirX / l, 0, dirZ / l], left: (level > 1 ? GUST.plus : GUST).seconds };
     } else return false;
     this.events.push({ type: 'card', ball: id, card });
     return true;
@@ -455,23 +473,25 @@ export class Simulation {
   private clearCards(b: BallInternal): void {
     b.lob = false;
     b.bend = null;
+    b.beacon = false;
     b.braked = false;
     b.gust = null;
     b.parked = null;
   }
 
   // ------------------------------------------------------------------------------------------
-  // Split: two side balls that belong to the first one. Everyone outside this class sees one ball
+  // Split: side balls (two, or four with Split+) that belong to the first one. Everyone outside this class sees one ball
   // with one outcome: side balls raise no events of their own (but do pick things up), and the
   // owner takes the place of whichever ball did best.
   // ------------------------------------------------------------------------------------------
 
-  private split(b: BallInternal, dirX: number, dirZ: number, speed: number): void {
-    [-SPLIT_ANGLE, SPLIT_ANGLE].forEach((a, i) => {
+  private split(b: BallInternal, dirX: number, dirZ: number, speed: number, level?: number): void {
+    splitAngles(level).forEach((a, i) => {
       const id = `${b.state.id}${TWIN_MARK}${i + 1}`;
       this.addBall(id, [...b.state.pos]);
       const t = this.balls.get(id)!;
       t.owner = b;
+      t.beacon = b.beacon;
       t.solid = false;
       t.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD));
       const c = Math.cos(a),
@@ -815,19 +835,20 @@ export class Simulation {
       v = [v[0] + wind[0] * DT, v[1], v[2] + wind[1] * DT];
     // Homing Putts: bend a ball that is rolling towards the cup a little further towards it.
     // It turns the velocity without speeding it up, so it never adds energy.
-    const homing = this.hole.homing ?? 0;
+    const homing = Math.max(this.hole.homing ?? 0, b.beacon ? BEACON.turn : 0);
     if (homing > 0 && ground) {
+      const range = b.beacon ? BEACON.range : HOMING_RANGE;
       const cup = this.hole.cup;
       const dx = cup[0] - pos[0],
         dz = cup[2] - pos[2];
       const dist = Math.hypot(dx, dz);
       const speed = Math.hypot(v[0], v[2]);
-      if (speed > 0.4 && dist > 0.12 && dist < HOMING_RANGE && Math.abs(cup[1] - pos[1]) < 1) {
+      if (speed > 0.4 && dist > 0.12 && dist < range && Math.abs(cup[1] - pos[1]) < 1) {
         const cosA = (v[0] * dx + v[2] * dz) / (speed * dist);
         if (cosA > 0.2) {
           const want = Math.atan2(dz, dx) - Math.atan2(v[2], v[0]);
           const diff = Math.atan2(Math.sin(want), Math.cos(want));
-          const rate = homing * (1 - dist / HOMING_RANGE);
+          const rate = homing * (1 - dist / range);
           const turn = Math.max(-rate * DT, Math.min(rate * DT, diff));
           const c = Math.cos(turn),
             sn = Math.sin(turn);

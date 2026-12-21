@@ -1,21 +1,30 @@
 import {
+  CARDS,
+  CARD_PRICE,
   COMBOS,
+  MAX_CARD_LEVEL,
+  MAX_PICKED_CARDS,
   OMENS,
   POWERUPS,
   POWERUP_IDS,
   PRESTIGE,
   REWARDS,
+  ROLES,
   SKELETON,
   TRINKETS,
   activeCombos,
+  cardName,
   isCurse,
   maxLevelOf,
   sellPrice,
+  type CardId,
   type ChoiceOption,
+  type HeldCard,
   type HopperState,
   type ScoreState,
   type TrinketId,
 } from '@ppp/shared';
+import { cardArt } from './CardHand';
 import { h, clear, pulse } from './dom';
 import { icon } from './icons';
 import { holeShot } from '../rendering/holeShot';
@@ -73,8 +82,50 @@ export function comboChip(id: keyof typeof COMBOS): HTMLElement {
   );
 }
 
+/** What picking up a card would do to this player's hand. */
+export function cardOffer(
+  card: CardId,
+  hs: HopperState,
+  me: string,
+): { kind: 'new' | 'plus' | 'maxed' | 'swap'; held: HeldCard[] } {
+  const hand = hs.hands[me] ?? [];
+  const own = hs.roles[me] ? ROLES[hs.roles[me]].card : null;
+  const picked = hand.filter((c) => c.card !== own);
+  const same = hand.find((c) => c.card === card);
+  const kind = same
+    ? same.level >= MAX_CARD_LEVEL
+      ? 'maxed'
+      : 'plus'
+    : picked.length >= MAX_PICKED_CARDS
+      ? 'swap'
+      : 'new';
+  return { kind, held: picked };
+}
+
 /** Card content for one fork route or trinket option. */
-export function optionCard(o: ChoiceOption, hs?: HopperState): (HTMLElement | null)[] {
+export function optionCard(o: ChoiceOption, hs?: HopperState, me = ''): (HTMLElement | null)[] {
+  if (o.card && hs) {
+    const def = CARDS[o.card];
+    const { kind } = cardOffer(o.card, hs, me);
+    const plus = kind === 'plus' || kind === 'maxed';
+    return [
+      h(
+        'div',
+        { class: 'tc-ribbon' },
+        plus ? (kind === 'maxed' ? 'You have this' : 'Stronger') : 'Club Card',
+      ),
+      cardArt(o.card, 'co-art'),
+      h('div', { class: 'oc-name' }, cardName(o.card, plus ? 2 : 1)),
+      h('div', { class: 'oc-desc' }, plus ? (def.plus ?? def.desc) : def.desc),
+    ];
+  }
+  if (o.action === 'keep')
+    return [
+      h('div', { class: 'tc-ribbon' }, 'No thanks'),
+      h('div', { class: 'co-hand' }, ...(hs?.hands[me] ?? []).map((c) => cardArt(c.card, 'co-mini'))),
+      h('div', { class: 'oc-name' }, 'Keep my hand'),
+      h('div', { class: 'oc-desc' }, 'Leave these cards and play on.'),
+    ];
   if (o.action) {
     const next = (hs?.prestige ?? 0) + 1;
     return o.action === 'prestige'
@@ -178,8 +229,10 @@ const WORLD_SKY: Record<string, [string, string, string, string]> = {
 };
 
 /** "Combo with 🧲!" hints on a trinket card that would complete a pair the team half has. */
-/** The trinket card's look: cursed, rare, a level-up, or plain. */
+/** The trinket card's look: cursed, rare, a level-up, or plain. (Club Cards wear their colour.) */
 function trinketLook(o: ChoiceOption): string {
+  if (o.card) return `tc co c-${o.card}`;
+  if (o.action === 'keep') return 'tc co keep';
   if (!o.trinket) return '';
   const t = TRINKETS[o.trinket];
   return t.curse ? 'tc tc-curse' : (o.level ?? 1) > 1 ? 'tc tc-up' : t.rare ? 'tc tc-rare' : 'tc';
@@ -205,6 +258,10 @@ export class HopperHud {
   private readonly shopBtn: HTMLButtonElement;
   private readonly shopPanel: HTMLElement;
   private shopKey = '';
+  /** A card picked with a full hand, waiting for which one it replaces. */
+  private swap: { from: 'choice' | 'shop'; card: CardId; option: number } | null = null;
+  private lastPlayers: SessionPlayer[] = [];
+  private me = '';
   private lastHs: HopperState | null = null;
   private choiceKey = '';
   private barKey = '';
@@ -217,9 +274,9 @@ export class HopperHud {
   constructor(
     parent: HTMLElement,
     private readonly cb: {
-      vote(i: number): void;
+      vote(i: number, drop?: CardId): void;
       reroll(): void;
-      shop(action: 'buy' | 'sell', item: string): void;
+      shop(action: 'buy' | 'sell', item: string, drop?: CardId): void;
     },
   ) {
     this.bar = h('div', { class: 'hop-bar panel' });
@@ -261,9 +318,47 @@ export class HopperHud {
     const hs = score.hopper;
     if (!hs) return;
     this.lastHs = hs;
+    this.lastPlayers = players;
+    this.me = myId;
     this.renderBar(hs);
     this.renderChoice(hs, players, myId);
     this.renderShop(hs);
+  }
+
+  /** Take a card: straight away, or after choosing which one of a full hand it replaces. */
+  private takeCard(from: 'choice' | 'shop', card: CardId, option: number, drop?: CardId): void {
+    const hs = this.lastHs!;
+    if (!drop && cardOffer(card, hs, this.me).kind === 'swap') this.swap = { from, card, option };
+    else {
+      this.swap = null;
+      if (from === 'choice') this.cb.vote(option, drop);
+      else this.cb.shop('buy', `card:${card}`, drop);
+    }
+    this.renderChoice(hs, this.lastPlayers, this.me);
+    this.renderShop(hs);
+    // On a small screen the question comes up below the edge.
+    (from === 'choice' ? this.choice : this.shopPanel)
+      .querySelector('.co-swap')
+      ?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** "Your hand is full": the cards one of which has to go. */
+  private swapRow(from: 'choice' | 'shop', hs: HopperState): HTMLElement | null {
+    const s = this.swap;
+    if (!s || s.from !== from) return null;
+    return h(
+      'div',
+      { class: 'co-swap' },
+      h('b', {}, `Your hand is full. Swap ${CARDS[s.card].name} for:`),
+      ...cardOffer(s.card, hs, this.me).held.map((c) =>
+        h(
+          'button',
+          { class: 'btn small', onclick: () => this.takeCard(from, s.card, s.option, c.card) },
+          cardArt(c.card, 'co-mini'),
+          cardName(c.card, c.level),
+        ),
+      ),
+    );
   }
 
   /** Rest-stop shop: open/close the panel. */
@@ -286,11 +381,22 @@ export class HopperHud {
     this.shopBtn.classList.toggle('hidden', !open);
     this.shopBtn.textContent = `🛒 Shop · 🪙 ${hs.coins}`;
     if (!open) {
+      if (this.swap?.from === 'shop') this.swap = null;
       this.shopPanel.classList.add('hidden');
       return;
     }
     if (this.shopPanel.classList.contains('hidden')) return;
-    const key = JSON.stringify([hs.coins, hs.boosts, hs.trinkets, hs.levels, hs.rerolls, hs.hearts]);
+    const key = JSON.stringify([
+      hs.coins,
+      hs.boosts,
+      hs.trinkets,
+      hs.levels,
+      hs.rerolls,
+      hs.hearts,
+      hs.stock,
+      hs.hands[this.me],
+      this.swap,
+    ]);
     if (key === this.shopKey) return;
     this.shopKey = key;
     clear(this.shopPanel);
@@ -309,6 +415,23 @@ export class HopperHud {
         h('span', { class: 'si-name' }, p.name),
         h('span', { class: 'si-desc' }, p.desc),
         h('span', { class: 'si-price' }, waiting ? '✓ Ready' : `🪙 ${p.price}`),
+      );
+    });
+    const cards = hs.stock.map((card) => {
+      const { kind } = cardOffer(card, hs, this.me);
+      const def = CARDS[card];
+      return h(
+        'button',
+        {
+          class: `shop-item card-item ${kind === 'maxed' ? 'owned' : ''} ${this.swap?.from === 'shop' && this.swap.card === card ? 'picked' : ''}`,
+          disabled: kind === 'maxed' || hs.coins < CARD_PRICE,
+          title: def.desc,
+          onclick: () => this.takeCard('shop', card, 0),
+        },
+        cardArt(card, 'si-icon'),
+        h('span', { class: 'si-name' }, cardName(card, kind === 'plus' || kind === 'maxed' ? 2 : 1)),
+        h('span', { class: 'si-desc' }, kind === 'plus' ? `Makes yours stronger. ${def.plus}` : def.desc),
+        h('span', { class: 'si-price' }, kind === 'maxed' ? '✓ Yours' : `🪙 ${CARD_PRICE}`),
       );
     });
     const sell = hs.trinkets.map((t) => {
@@ -340,6 +463,12 @@ export class HopperHud {
       ),
       h('div', { class: 'shop-grid' }, ...buy),
     );
+    if (cards.length)
+      this.shopPanel.append(
+        h('div', { class: 'shop-sub' }, 'Club Cards, just for you:'),
+        h('div', { class: 'shop-grid' }, ...cards),
+        ...[this.swapRow('shop', hs)].filter((x) => x !== null),
+      );
     if (sell.length)
       this.shopPanel.append(
         h('div', { class: 'shop-sub' }, 'Sell a trinket (curses too):'),
@@ -442,11 +571,12 @@ export class HopperHud {
     const c = hs.choice;
     if (!c) {
       this.choice.classList.add('hidden');
+      if (this.swap?.from === 'choice') this.swap = null;
       this.choiceKey = '';
       this.timerEl = null;
       return;
     }
-    const key = JSON.stringify([c.kind, c.options, c.votes, hs.rerolls, c.majority]);
+    const key = JSON.stringify([c.kind, c.options, c.votes, hs.rerolls, c.majority, this.swap]);
     if (c.secondsLeft >= 0) this.deadline = performance.now() + c.secondsLeft * 1000;
     this.majority = c.majority !== undefined && c.secondsLeft >= 0;
     if (key === this.choiceKey) return;
@@ -463,10 +593,14 @@ export class HopperHud {
       return h(
         'button',
         {
-          class: `hop-card k-${c.kind} ${mine === i ? 'picked' : ''} ${o.omen ? 'omened' : ''} ${trinketLook(o)}`,
-          onclick: () => this.cb.vote(i),
+          class: `hop-card k-${c.kind} ${(this.swap ? this.swap.option : mine) === i ? 'picked' : ''} ${o.omen ? 'omened' : ''} ${trinketLook(o)}`,
+          onclick: () => {
+            if (o.card) return this.takeCard('choice', o.card, i);
+            this.swap = null;
+            this.cb.vote(i);
+          },
         },
-        ...optionCard(o, hs),
+        ...optionCard(o, hs, myId),
         multi && voters.length
           ? h(
               'div',
@@ -481,7 +615,7 @@ export class HopperHud {
       h(
         'div',
         { class: 'hop-choice-title' },
-        c.kind === 'route' ? '🔀 ' : c.kind === 'prestige' ? '🏆 ' : '🎁 ',
+        c.kind === 'route' ? '🔀 ' : c.kind === 'prestige' ? '🏆 ' : c.kind === 'card' ? '🃏 ' : '🎁 ',
         c.title,
       ),
       h(
@@ -495,11 +629,16 @@ export class HopperHud {
             ? multi
               ? 'Vote for the next hole: its reward is paid when you clear it.'
               : 'Pick the next hole: its reward is paid when you clear it.'
-            : multi
-              ? 'Vote for a trinket for the team — it lasts the whole run.'
-              : 'Pick a trinket — it lasts the whole run.',
+            : c.kind === 'card'
+              ? multi
+                ? 'Everyone picks one for themselves. You may play one card on every hole.'
+                : 'It goes in your hand. You may play one card on every hole.'
+              : multi
+                ? 'Vote for a trinket for the team — it lasts the whole run.'
+                : 'Pick a trinket — it lasts the whole run.',
       ),
       h('div', { class: `hop-cards n${c.options.length}` }, ...cards),
+      ...[this.swapRow('choice', hs)].filter((x) => x !== null),
       h(
         'div',
         { class: 'hop-choice-foot' },

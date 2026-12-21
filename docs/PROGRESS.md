@@ -84,6 +84,19 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Unreleased — cards and crew roles in runs (V2.0 step C)
+
+- **Hands and sparks:** every player holds up to three Club Cards in Planet Hopper (their role's own card
+  and two more) and may play one a hole, two on a boss. Forks can offer a Club Card, where everyone picks
+  their own, and the rest-stop shop sells them. A second copy makes a card stronger ("Lob+").
+- **Roles:** Sniper, Medic, Trickster, Scout, picked in the Clubhouse or the lobby. New cards: Called Shot,
+  Second Chance, Beacon. Different from the plan: the Scout gets one more door at every fork, because
+  everyone already sees the hole on the doors.
+- **Balance:** bigger crews start with fewer hearts (`scripts/balance-hopper.ts`, a model, not real runs).
+- **Fixed:** someone who left a run and came back with the code was still counted as gone, so votes and the
+  end of a hole ignored them (in v2.0.0-beta.1). Long banners now shrink to fit the screen.
+- Content version 8: everyone in a room needs the same version, so this doesn't mix with beta 1.
+
 ## v2.0.0-beta.1 — one-code rooms (pre-release)
 
 The first test version of V2.0 (`docs/V2.md`, step B). A small Cloudflare service (`service/`, live, without

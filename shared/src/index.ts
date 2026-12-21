@@ -23,6 +23,7 @@ export * from './host/Room';
 export * from './host/storage';
 export * from './host/util';
 export * from './hopper/cards';
+export * from './hopper/roles';
 export * from './hopper/defs';
 export * from './hopper/generate';
 export { BASALT } from './hopper/piecekit';

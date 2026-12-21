@@ -15,7 +15,7 @@ export class ShotPredictor {
   private readonly sim: Simulation;
   /** The path depends on when you putt (a moving floor or a blinking magnet). */
   private readonly timed: boolean;
-  /** The last few paths asked for (a Split shows three at once). */
+  /** The last few paths asked for (a Split shows up to five at once). */
   private readonly cached = new Map<string, Vec3[]>();
   private readonly lost = new WeakSet<Vec3[]>();
 
@@ -45,13 +45,16 @@ export class ShotPredictor {
     maxDistance: number,
     maxBounces: number,
     play?: CardPlay,
+    beacon = false,
   ): Vec3[] {
     const when = this.timed ? tick - (tick % 4) : 0;
-    const key = [...from, dirX, dirZ, power].map((n) => n.toFixed(4)).join() + `,${when},${maxDistance},${maxBounces},${play?.card},${play?.amount}`;
+    const key =
+      [...from, dirX, dirZ, power].map((n) => n.toFixed(4)).join() +
+      `,${when},${maxDistance},${maxBounces},${play?.card},${play?.amount},${play?.level},${beacon}`;
     let path = this.cached.get(key);
     if (!path) {
-      path = this.run(from, when, dirX, dirZ, power, maxDistance, maxBounces, play);
-      if (this.cached.size >= 4) this.cached.delete(this.cached.keys().next().value!);
+      path = this.run(from, when, dirX, dirZ, power, maxDistance, maxBounces, play, beacon);
+      if (this.cached.size >= 6) this.cached.delete(this.cached.keys().next().value!);
       this.cached.set(key, path);
     }
     return path;
@@ -66,6 +69,7 @@ export class ShotPredictor {
     maxDistance: number,
     maxBounces: number,
     play?: CardPlay,
+    beacon = false,
   ): Vec3[] {
     // A Split is previewed one ball at a time; cards played on the roll change nothing yet.
     const shot = play && CARDS[play.card].when === 'putt' && play.card !== 'split' ? play : undefined;
@@ -74,7 +78,7 @@ export class ShotPredictor {
     sim.removeBall(BALL);
     sim.setTick(tick);
     sim.addBall(BALL, from);
-    if (!sim.shoot(BALL, dirX, dirZ, power, shot)) return [];
+    if (!sim.shoot(BALL, dirX, dirZ, power, shot, beacon)) return [];
     sim.events.length = 0;
     const out: Vec3[] = [[...from]];
     let length = 0;

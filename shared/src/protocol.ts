@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { RULES } from './config';
 import { ProfileSchema } from './profile';
 import { CARD_IDS } from './hopper/cards';
+import { ROLE_IDS } from './hopper/roles';
 import { HopperStateSchema, MAX_STAGES, StageSpecSchema } from './hopper/defs';
 
 /**
@@ -43,6 +44,16 @@ export const C2S = z.discriminatedUnion('t', [
     seq: z.number().int().nonnegative(),
     dir: z.tuple([num, num]),
     power: num,
+    /** V2.0: a Club Card played with the putt, and how far a Curve bends (-1 to 1). */
+    card: z.enum(CARD_IDS).optional(),
+    amount: num.min(-1).max(1).optional(),
+  }),
+  /** V2.0: a Club Card played without a putt (Brake, Gust, or one that works on a teammate). */
+  z.object({
+    t: z.literal('cardAct'),
+    card: z.enum(CARD_IDS),
+    dir: z.tuple([num, num]),
+    target: id.optional(),
   }),
   z.object({ t: z.literal('reposition') }),
   z.object({ t: z.literal('next') }),
@@ -51,13 +62,19 @@ export const C2S = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ping'), t0: num, rtt: num.optional() }),
   z.object({ t: z.literal('loadout'), loadout: LoadoutSchema }),
   z.object({ t: z.literal('dailyStart') }),
-  z.object({ t: z.literal('hopperVote'), option: z.number().int().min(0).max(8) }),
+  z.object({
+    t: z.literal('hopperVote'),
+    option: z.number().int().min(0).max(8),
+    /** Card picks: the card to give up when your hand is full. */
+    drop: z.enum(CARD_IDS).optional(),
+  }),
   z.object({ t: z.literal('hopperReroll') }),
   /** v1.12 rest-stop shop: buy a powerup or sell a trinket (team coins). */
   z.object({
     t: z.literal('hopperShop'),
     action: z.enum(['buy', 'sell']),
     item: z.string().min(1).max(20),
+    drop: z.enum(CARD_IDS).optional(),
   }),
   z.object({ t: z.literal('dailyBoard') }),
   z.object({ t: z.literal('debugTeleport'), pos: z.tuple([num, num, num]) }),
@@ -77,6 +94,8 @@ export const RoomPlayerSchema = z.object({
   level: z.number().int(),
   /** v1.19: highest Planet Hopper prestige (the name banner). Older hosts leave it out. */
   prestige: z.number().int().min(0).max(999).optional(),
+  /** V2.0: the crew role they picked for Planet Hopper (none yet: left out). */
+  role: z.enum(ROLE_IDS).optional(),
   loadout: LoadoutSchema,
 });
 export type RoomPlayer = z.infer<typeof RoomPlayerSchema>;
@@ -113,7 +132,7 @@ export const MatchEventSchema = z.discriminatedUnion('type', [
   e('rest', ent),
   e('stuck', ent),
   e('collect', { ...ent, item: z.string() }),
-  e('card', { ...ent, card: z.enum(CARD_IDS) }),
+  e('card', { ...ent, card: z.enum(CARD_IDS), by: z.string().optional() }),
   e('holeStart', { hole: z.number().int() }),
   e('turn', { player: z.string() }),
   e('penalty', { entrant: z.string(), reason: z.enum(['water', 'oob']) }),
