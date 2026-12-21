@@ -95,7 +95,7 @@ const NAMES: Record<string, [string[], string[]]> = {
     ['Stair', 'Terrace', 'Court', 'Summit', 'Walk', 'Pillar', 'Sanctum', 'Ledge'],
   ],
 };
-const BOSS_NAMES: Record<string, string> = {
+export const BOSS_NAMES: Record<string, string> = {
   meadow: 'The Old Windmill',
   candy: 'Sugar Rush Gauntlet',
   frozen: 'The Glacier King',
@@ -156,7 +156,9 @@ export function stageHole(
       ? null
       : isLayout(force)
         ? force
-        : dealtLayout(seed, index, spec);
+        : spec.kind === 'boss'
+          ? 'arena'
+          : dealtLayout(seed, index, spec);
   const input =
     spec.kind === 'rest'
       ? restHole(seed, index, spec)
@@ -186,6 +188,7 @@ export function stageHole(
   else if (spec.world === 'lagoon') dressLagoon(input, seed, index, spec);
   else if (spec.world === 'temple') dressTemple(input, seed, index, spec);
   const loop = spec.loop ?? 0;
+  // (A boss's own machinery sets the pace of its arena, prestige or not.)
   if (loop > 0 && spec.kind !== 'rest')
     turnUpHeat(input, rng(hashString(`hop-heat:${seed}:${index}:${spec.variant}`)), loop, spec.world);
   // Storm Compass softens omens by level; at Lv3 they have no effect at all.

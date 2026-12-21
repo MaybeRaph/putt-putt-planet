@@ -498,6 +498,8 @@ export const StageSpecSchema = z.object({
   crates: z.array(Reward).max(3).optional(),
   /** v1.12: prestige loop this stage belongs to (0 = first time round). */
   loop: z.number().int().min(0).max(99).optional(),
+  /** v2.0 boss holes: how many players share out the locks (par follows). */
+  crew: z.number().int().min(1).max(6).optional(),
   /** v1.12: shop powerups spent on this hole (Big Cup changes the hole itself). */
   boosts: z.array(Powerup).max(8).optional(),
 });

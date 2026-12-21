@@ -10,7 +10,9 @@ import {
   greenHeights,
   dirVec,
   kinematicParts,
-  obstaclePose,
+  joined,
+  machineClock,
+  machinePose,
   obstacleSolids,
   domeGrid,
   domeGridIndex,
@@ -18,6 +20,7 @@ import {
   funnelGridIndex,
   funnelHeightAt,
   solidRibbon,
+  type BrokenLock,
   type Collectible,
   type Hole,
   type Obstacle,
@@ -42,6 +45,8 @@ import { Footprint } from './footprint';
 import { Landscape } from './Landscape';
 import { VISTAS, type Vista } from './vistas';
 import { hashString } from '@ppp/shared';
+import { BossView, joinDrop } from './bosses/BossView';
+import { TimedView } from './bosses/timed';
 
 /** Frozen-looking floor surfaces (ice patches' texture, world-space UVs). */
 const isFrozen = (s: Solid['surface']): boolean =>
@@ -65,7 +70,15 @@ export class CourseView {
   private readonly owned: { dispose(): void }[] = [];
   private readonly movers: { o: Obstacle; obj: THREE.Object3D }[] = [];
   /** Obstacle effects that run on the obstacle clock (a magnet's rings). */
-  private readonly effects: ((t: number) => void)[] = [];
+  private readonly effects: { o: Obstacle; run: (t: number) => void }[] = [];
+  /** Boss holes: the locks broken so far (set every frame), and the boss itself. */
+  broken: BrokenLock[] = [];
+  readonly boss: BossView | null = null;
+  /** Gates, tentacles and bridges that come and go; and where one came down this frame. */
+  private readonly timed: TimedView[] = [];
+  readonly slams: { at: THREE.Vector3; look: string }[] = [];
+  /** What only joins a boss fight later on: hidden, then dropped (or grown) into place. */
+  private readonly late: { wave: number; obj: THREE.Object3D; y: number; grow: boolean }[] = [];
   private readonly items = new Map<
     string,
     { c: Collectible; obj: THREE.Object3D; base: THREE.Vector3; taken: boolean; t: number }
@@ -121,7 +134,18 @@ export class CourseView {
     const posts = this.own(buildPosts(hole.solids, theme.decorKit));
     this.root.add(posts.group);
     for (const o of hole.obstacles) this.addObstacle(o);
-    for (const z of hole.zones) this.addZone(z);
+    for (const z of hole.zones) {
+      const from = this.root.children.length;
+      this.addZone(z);
+      if (z.wave)
+        for (const obj of this.root.children.slice(from))
+          this.late.push({ wave: z.wave, obj, y: obj.position.y, grow: true });
+    }
+    if (hole.boss) {
+      this.boss = new BossView(hole, (x) => this.own(x));
+      this.root.add(this.boss.root);
+      this.occluders.push(this.boss.hull);
+    }
     const models = this.groundCover(this.groundY + 1);
     this.courseCover = new Footprint(all, [], b.min, b.max, models);
     this.addWater();
@@ -1137,16 +1161,26 @@ export class CourseView {
 
   private addMachine(o: Obstacle, m: Machine): void {
     this.root.add(m.still);
+    if (o.wave) this.late.push({ wave: o.wave, obj: m.still, y: m.still.position.y, grow: false });
     if (m.moving) {
       this.root.add(m.moving);
       this.movers.push({ o, obj: m.moving });
     }
-    if (m.update) this.effects.push(m.update);
+    if (m.update) this.effects.push({ o, run: m.update });
     this.colliders.push(...m.solid);
   }
 
   private addObstacle(o: Obstacle): void {
     const own = <T extends { dispose(): void }>(x: T): T => this.own(x);
+    if (o.type === 'shutter' || o.type === 'bridge') {
+      const v = new TimedView(this.hole, o, this.theme, own);
+      this.timed.push(v);
+      this.root.add(v.view.root);
+      for (const part of v.view.solid)
+        part.traverse((x) => (x as THREE.Mesh).isMesh && this.occluders.push(x));
+      return;
+    }
+    if (o.type === 'magnet' && o.look === 'none') return;
     if (o.type === 'pendulum') return this.addMachine(o, buildPendulum(o, this.theme, own));
     if (o.type === 'roller') return this.addMachine(o, buildRoller(o, this.theme, own));
     if (o.type === 'landmark') {
@@ -1277,10 +1311,12 @@ export class CourseView {
           break;
         }
         // A gold entry pad is the jackpot kind: it warps a slow ball to the green.
-        for (const [p, col] of [
+        const ends = [
           [o.a, o.maxSpeed !== undefined ? '#ffb300' : '#7c4dff'],
           [o.b, '#00e5ff'],
-        ] as const) {
+        ] as const;
+        // (The boss draws its own black hole; only the way out needs a pad.)
+        for (const [p, col] of o.look === 'hole' ? ends.slice(1) : ends) {
           const g = new THREE.Group();
           g.position.set(p[0], p[1] + 0.01, p[2]);
           const pad = new THREE.Mesh(
@@ -1824,7 +1860,7 @@ export class CourseView {
   /** The whole object a mesh belongs to (an obstacle's group, or the mesh itself). */
   private fadeUnit(o: THREE.Object3D): THREE.Object3D {
     let u = o;
-    while (u.parent && u.parent !== this.root) u = u.parent;
+    while (u.parent && u.parent !== this.root && !u.userData.fadeUnit) u = u.parent;
     return u;
   }
 
@@ -1847,6 +1883,7 @@ export class CourseView {
       this.occRay.far = far + 0.3;
       for (const hit of this.occRay.intersectObjects(this.occCandidates(), false)) {
         const u = this.fadeUnit(hit.object);
+        if (!u.visible) continue;
         let f = this.faded.get(u);
         if (!f) {
           f = { alpha: 1, hit: true, mats: [] };
@@ -1889,6 +1926,9 @@ export class CourseView {
     if (b) b.pulse = 1;
   }
 
+  /** Where the boss looks instead of at the nearest ball (the camera, while it is introduced). */
+  bossLook: THREE.Vector3 | null = null;
+
   /**
    * @param simTime obstacle clock (seconds since hole start)
    * @param dt frame delta
@@ -1900,12 +1940,39 @@ export class CourseView {
     turfCup.value.copy(this.cupAt);
     this.landscape?.update(this.clock);
     this.vista?.update?.(this.clock, dt, this.camAt);
+    const log = this.broken;
     for (const m of this.movers) {
-      const p = obstaclePose(m.o, simTime);
+      const p = machinePose(this.hole, m.o, log, simTime);
       m.obj.position.set(...p.p);
       m.obj.quaternion.set(...p.q);
+      if (!m.o.wave) continue;
+      const k = joined(m.o.wave, log, simTime);
+      m.obj.visible = k > 0;
+      m.obj.position.y += joinDrop(k);
     }
-    for (const effect of this.effects) effect(simTime);
+    for (const l of this.late) {
+      const k = joined(l.wave, log, simTime);
+      l.obj.visible = k > 0;
+      if (l.grow) l.obj.scale.setScalar(Math.max(0.001, 1 - (1 - k) ** 3));
+      else l.obj.position.y = l.y + joinDrop(k);
+    }
+    for (const e of this.effects) e.run(machineClock(this.hole, e.o, log, simTime));
+    this.slams.length = 0;
+    for (const v of this.timed)
+      if (v.update(simTime, log) && v.o.type === 'shutter')
+        this.slams.push({ at: v.view.root.position, look: v.o.look });
+    // (Nothing swings through the boss's close-up.)
+    if (this.bossLook) for (const v of this.timed) if (v.o.type === 'shutter') v.view.root.visible = false;
+    if (this.boss) {
+      // It watches whoever is nearest.
+      const at = this.boss.figure.root.parent!.position;
+      let near: THREE.Vector3 | null = null;
+      for (const b of balls) if (!near || b.distanceToSquared(at) < near.distanceToSquared(at)) near = b;
+      this.boss.update(simTime, dt, log, this.bossLook ?? near);
+      const up = this.boss.cupOpen(simTime, log);
+      this.flag.visible = up > 0;
+      this.flag.scale.setScalar(Math.max(0.001, up + Math.sin(up * Math.PI) * 0.25));
+    }
     const now = performance.now() / 1000;
     for (const [, it] of this.items) {
       if (it.taken) {

@@ -107,6 +107,8 @@ export const CARD_ROUTE_WEIGHT = 0.8;
 export const SMALL_TEAM = 2;
 /** Boss holes give up to par + this many strokes (normal holes: par + 4) before a pick-up. */
 export const BOSS_STROKE_ALLOWANCE = 3;
+/** Stardust for every lock broken. */
+export const LOCK_DUST = 3;
 /**
  * Share of all Clubhouse upgrade ranks from which a small team's boss holes count one stroke
  * harder (a par on a boss costs a heart).
@@ -455,6 +457,8 @@ export class HopperMatch extends Match {
       const omens = OMEN_IDS.filter((o) => o !== 'fog' && o !== 'fuse');
       spec.omen = omens[Math.floor(r() * omens.length)];
       spec.reward = 'trinket';
+      // The locks are shared work: par follows the size of the crew.
+      if (this.players.length > 1) spec.crew = Math.min(6, this.players.length);
     }
     return spec;
   }
@@ -518,7 +522,7 @@ export class HopperMatch extends Match {
   }
 
   protected override restCountsAsHoled(e: string): boolean {
-    if (!this.has('clover') || this.spec.kind === 'rest') return false;
+    if (!this.has('clover') || this.spec.kind === 'rest' || !this.sim.cupOpen) return false;
     const b = this.sim.getBall(e);
     if (!b) return false;
     const cup = this.hole.cup;
@@ -728,6 +732,19 @@ export class HopperMatch extends Match {
         break;
       }
     }
+  }
+
+  protected override onLock(by: string, left: number): void {
+    const boss = this.hole.boss!;
+    this.addDust(LOCK_DUST);
+    const move = boss.moves[boss.locks.length - left - 1];
+    const who = this.players.length > 1 ? `${this.players.find((p) => p.id === by)?.name ?? 'Someone'}: ` : '';
+    // One line: a second one straight after would cover the first.
+    this.note(
+      `🔓 ${who}${left ? `${left} to go.` : 'The cup is open!'}${move ? ` ${move}` : ''}`,
+      left ? 'good' : 'epic',
+    );
+    this.changed();
   }
 
   protected override onHoleComplete(): void {

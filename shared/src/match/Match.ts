@@ -3,6 +3,7 @@ import type { CollectibleKind, Hole, Vec3 } from '../schema';
 import { progressAlong } from '../math';
 import { Combo } from '../tricks';
 import { Simulation, type BallState, type SimEvent } from '../sim/Simulation';
+import type { BrokenLock } from '../sim/boss';
 import { CARDS, type CardId, type CardPlay, type HeldCard } from '../hopper/cards';
 import type { HopperState } from '../hopper/defs';
 
@@ -125,6 +126,8 @@ export interface ScoreState {
   collected: CollectedItem[];
   /** Planet Hopper run state (hopper mode only). */
   hopper?: HopperState;
+  /** v2.0 boss holes: the locks broken so far, in order (see sim/boss.ts). */
+  broken?: BrokenLock[];
   /** v1.12 per-entrant match stats (awards). Optional: older hosts don't send them. */
   stats?: Record<string, MatchStats>;
 }
@@ -444,11 +447,17 @@ export class Match {
           }
           break;
         }
+        case 'lock':
+          this.onLock(this.lastShooter[e] ?? e, ev.left);
+          break;
         default:
           break;
       }
     }
   }
+
+  /** A player broke one of a boss's locks. */
+  protected onLock(_by: string, _left: number): void {}
 
   protected afterBallStopped(e: string): void {
     if (this.done[e] || this.phase !== 'playing') return;
@@ -588,6 +597,7 @@ export class Match {
       rescue: [...this.rescue],
       collected: [...this.collected],
       stats: structuredClone(this.stats),
+      ...(this.hole?.boss ? { broken: this.sim.broken.map((b) => ({ ...b })) } : {}),
     };
   }
 

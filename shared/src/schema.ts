@@ -51,10 +51,19 @@ export const ZoneSchema = z.object({
   dir: num.default(0),
   /** boost: target speed; conveyor: acceleration; lowGravity: gravity multiplier; spring: launch speed up. */
   strength: num.default(1),
+  /** Boss holes: only there once this many locks are broken. */
+  wave: z.number().int().min(1).max(5).optional(),
 });
 export type Zone = z.infer<typeof ZoneSchema>;
 
-const ObstacleBase = { id: z.string(), phase: num.default(0) };
+const ObstacleBase = {
+  id: z.string(),
+  phase: num.default(0),
+  /** Boss holes: it joins in once this many locks are broken. */
+  wave: z.number().int().min(1).max(5).optional(),
+  /** Boss holes: how fast its clock runs after each lock (instead of the boss's own `pace`). */
+  pace: z.array(num).min(1).max(6).optional(),
+};
 
 export const ObstacleSchema = z.discriminatedUnion('type', [
   z.object({
@@ -116,8 +125,9 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
     maxSpeed: num.positive().optional(),
     /** The ball leaves at exactly this speed (a pipe's drop sets the pace, not the putt). */
     exitSpeed: num.positive().optional(),
-    /** How it is drawn: a wormhole pad (default), a pipe from a to b, or a cave mouth. */
-    look: z.enum(['portal', 'pipe', 'cave']).optional(),
+    /** How it is drawn: a wormhole pad (default), a pipe from a to b, a cave mouth, or nothing
+     * at all (a black hole is the boss's to draw). */
+    look: z.enum(['portal', 'pipe', 'cave', 'hole']).optional(),
     /** Marks the mouth worth aiming for (a gold rim). */
     prize: z.boolean().optional(),
   }),
@@ -183,6 +193,37 @@ export const ObstacleSchema = z.discriminatedUnion('type', [
     strength: num.positive().default(4),
     /** 0: always on. Otherwise it switches on and off, this many seconds per cycle. */
     period: num.min(0).default(0),
+    /** 'none': nothing is drawn (a boss stands there and does the pulling). */
+    look: z.enum(['none']).optional(),
+  }),
+  /** v2.0: something that shuts a lane off for part of every cycle: a gate, a tentacle, a fist. */
+  z.object({
+    ...ObstacleBase,
+    type: z.literal('shutter'),
+    /** Floor point in its middle. */
+    pos: Vec3Schema,
+    /** Direction the lane runs through it. */
+    rotY: num.default(0),
+    /** Along the lane, height, across the lane. */
+    size: Vec3Schema,
+    period: num.positive().default(5),
+    /** The share of a cycle it is shut for, from the start of the cycle on. */
+    shut: num.min(0.05).max(0.95).default(0.5),
+    look: z.enum(['shoji', 'tentacle', 'fist', 'cog', 'tail']).default('shoji'),
+  }),
+  /** v2.0: a stretch of floor that is only there for part of every cycle. */
+  z.object({
+    ...ObstacleBase,
+    type: z.literal('bridge'),
+    /** Middle of its top surface. */
+    pos: Vec3Schema,
+    /** Direction it runs in. */
+    rotY: num.default(0),
+    /** Length, thickness, width. */
+    size: Vec3Schema,
+    period: num.positive().default(7),
+    /** The share of a cycle it is there for, from the start of the cycle on. */
+    there: num.min(0.1).max(1).default(0.6),
   }),
 ]);
 export type Obstacle = z.infer<typeof ObstacleSchema>;
@@ -195,6 +236,32 @@ export const CollectibleSchema = z.object({
 });
 export type Collectible = z.infer<typeof CollectibleSchema>;
 export type CollectibleKind = Collectible['kind'];
+
+/** v2.0: a boss, and the locks that keep its cup shut. */
+export const BOSS_FIGURES = ['mill', 'candy', 'king', 'clock', 'void', 'fox', 'kraken', 'dragon'] as const;
+export const BossSchema = z.object({
+  figure: z.enum(BOSS_FIGURES),
+  /** Where it stands (floor height), which way it looks, and how big it is. */
+  pos: Vec3Schema,
+  rotY: num.default(Math.PI),
+  scale: num.default(1),
+  /** How fast its machinery runs after 0, 1, 2… locks are broken. */
+  pace: z.array(num).min(1).max(6).default([1, 1.25, 1.5, 1.75]),
+  locks: z
+    .array(
+      z.object({
+        /** Floor point it stands on, or the middle of the ring it travels round. */
+        pos: Vec3Schema,
+        orbit: z.object({ radius: num.positive(), speed: num, phase: num.default(0) }).optional(),
+      }),
+    )
+    .min(1)
+    .max(5),
+  /** What it learns with each broken lock, as told to the players. */
+  moves: z.array(z.string().max(60)).max(5).default([]),
+});
+export type Boss = z.infer<typeof BossSchema>;
+export type BossFigure = Boss['figure'];
 
 /** A covered stretch of fairway: a tube drawn over the centreline (visual only). */
 export const TunnelSchema = z.object({
@@ -273,6 +340,8 @@ export const HoleSchema = z.object({
    * has its path bent towards it by up to this many radians per second (speed is kept).
    */
   homing: num.min(0).max(3).default(0),
+  /** v2.0: the boss that keeps this hole. */
+  boss: BossSchema.optional(),
 });
 export type Hole = z.infer<typeof HoleSchema>;
 export type HoleInput = z.input<typeof HoleSchema>;

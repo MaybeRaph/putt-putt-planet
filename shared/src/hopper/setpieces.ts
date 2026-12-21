@@ -28,6 +28,7 @@ import {
   switchbacks,
   threeRoads,
 } from './morepieces';
+import { bossArena } from './bosses';
 import { drawnRoute, ROUTE_IDS, type RouteId } from './routes';
 import { BASALT, PROPS, ROLLS, STONE, annulus, approach, lerp, type Built, type Ctx } from './piecekit';
 
@@ -835,7 +836,7 @@ export function setPieceHole(
   seed: number,
   index: number,
   spec: StageSpec,
-  piece: SetPieceId | RouteId,
+  piece: SetPieceId | RouteId | 'arena',
   bossName?: string,
   routeName?: string,
   socks = 0,
@@ -846,7 +847,10 @@ export function setPieceHole(
   const world = spec.world in STONE ? spec.world : 'meadow';
   const id = `hop${seed}-${index}`;
   const c: Ctx = { id, r, t, boss, s: r() < 0.5 ? 1 : -1, world, socks };
-  const b = isRoute(piece) ? drawnRoute(piece, c, spec.depth) : PIECES.find((p) => p.id === piece)!.build(c);
+  const arena = piece === 'arena' ? bossArena(c, spec.crew ?? 1) : null;
+  const b =
+    arena ??
+    (isRoute(piece) ? drawnRoute(piece, c, spec.depth) : PIECES.find((p) => p.id === piece)!.build(c));
 
   // Scenery round the edge of the hole (kept off the course by the renderer).
   const xs = b.path.map((p) => p[0]),
@@ -869,9 +873,9 @@ export function setPieceHole(
       (w) => Math.hypot(x - w.center[0], z - w.center[2]) < Math.max(w.size[0], w.size[2]) / 2 + 0.6,
     );
 
-  return makeHole({
+  const hole = makeHole({
     id,
-    name: boss && bossName ? bossName : isRoute(piece) ? (routeName ?? 'Ramble') : NAMES[piece][world],
+    name: boss && bossName ? bossName : isRoute(piece) ? (routeName ?? 'Ramble') : piece === 'arena' ? 'The Boss' : NAMES[piece][world],
     par: b.par,
     fairway: false,
     points: [b.tee, b.cup],
@@ -883,6 +887,7 @@ export function setPieceHole(
     obstacles: b.obstacles,
     collectibles: b.collectibles,
     decor: props.filter((d) => !wet(d.pos[0], d.pos[2])),
-    tip: boss ? `Boss hole! Clear it to bank a trinket and stardust. ${b.tip}` : b.tip,
+    tip: arena ? b.tip : boss ? `Boss hole! Clear it to bank a trinket and stardust. ${b.tip}` : b.tip,
   });
+  return arena ? { ...hole, boss: arena.boss } : hole;
 }

@@ -45,7 +45,7 @@ import { HoleIntro, introBlockers, introPlan } from '../rendering/HoleIntro';
 import { Particles } from '../rendering/Particles';
 import { Controls, type HostAction } from '../input/Controls';
 import { Hud, touchify } from '../ui/Hud';
-import { ShotRecorder, ReplayPlayer } from '../rendering/Replay';
+import { ShotRecorder, ReplayPlayer, type ReplayFrame } from '../rendering/Replay';
 import { CardHand } from '../ui/CardHand';
 import { TRICK_WORDS } from '../ui/trickMeter';
 import { PHOTO_FILTERS, composePhoto, photoBar, savePhoto, type PhotoOptions } from '../ui/PhotoMode';
@@ -103,6 +103,11 @@ export class PlayScene {
   private replayEl: HTMLElement | null = null;
   private replayTimer = 0;
   private replayPending = false;
+  private replayOf = '';
+  /** Boss holes: everyone's last putt, so the winning one can be shown again. */
+  private readonly bossShots = new Map<string, { rec: ShotRecorder; phase: string }>();
+  private bossRoared = false;
+  private bossBeaten = false;
   /** Each entrant's current putt, for trick shots. */
   private combos = new Map<string, { combo: Combo; from: THREE.Vector3 | null; sunk: boolean }>();
   private myLastPhase = 'rest';
@@ -330,6 +335,9 @@ export class PlayScene {
       flagNumber: this.session.practice || this.session.mode === 'daily' ? undefined : String(idx + 1),
     });
     this.view.syncItems(this.session.activeItems());
+    this.bossShots.clear();
+    this.bossRoared = this.bossBeaten = false;
+    this.hud.setBoss(this.view.boss ? { name: hole.name, colour: this.view.boss.colour } : null);
     this.renderer.scene.add(this.view.root);
     this.renderer.applyTheme(theme);
     this.renderer.fitShadow(this.view.bounds.min, this.view.bounds.max);
@@ -403,16 +411,24 @@ export class PlayScene {
     });
     if (plan === 'none') return;
     this.introHole = idx;
-    const kicker =
-      course.id === 'hopper'
+    const boss = this.view?.boss;
+    const kicker = boss
+      ? 'Boss fight'
+      : course.id === 'hopper'
         ? 'Planet Hopper'
         : this.session.mode === 'daily'
           ? 'Daily Challenge'
           : `Hole ${idx + 1} of ${course.holes.length}`;
     // Reduced motion: no camera move, just the card for a moment (it never blocks play).
     const fly = plan === 'fly';
-    this.hud.showIntro(kicker, hole.name, hole.par, fly);
-    if (fly) this.intro = new HoleIntro(hole.path, introBlockers(hole));
+    this.hud.showIntro(
+      kicker,
+      hole.name,
+      hole.par,
+      fly,
+      boss ? { colour: boss.colour, locks: hole.boss!.locks.length } : undefined,
+    );
+    if (fly) this.intro = new HoleIntro(hole.path, introBlockers(hole), boss?.faceAt() ?? null);
     else this.introCardTimer = window.setTimeout(() => this.hud.hideIntro(), 2200);
   }
 
@@ -498,12 +514,21 @@ export class PlayScene {
     if (!run.sparks[me] && run.again[me] !== id) return true;
     const rest = run.stages[run.stage]?.kind === 'rest';
     if (id === 'called') {
+      if (this.view && this.locksOn().some(Boolean)) return true;
       const b = this.myBallView();
       const cup = this.session.course.holes[this.loadedHole]?.cup;
       return rest || !b || !cup || Math.hypot(b.pos.x - cup[0], b.pos.z - cup[2]) < CALLED_FROM;
     }
     if (id === 'beacon') return rest || run.beacon.length > 0;
     return id === 'second' && (rest || !run.undo.length);
+  }
+
+  /** Boss holes: for each lock, whether it is still on. */
+  private locksOn(): boolean[] {
+    const boss = this.session.course.holes[this.loadedHole]?.boss;
+    if (!boss) return [];
+    const log = this.session.broken();
+    return boss.locks.map((_, i) => !log.some((b) => b.lock === i));
   }
 
   /** Whose putt a Second Chance takes back: the one chosen, or who I'm watching, or mine. */
@@ -653,6 +678,7 @@ export class PlayScene {
     // Built as soon as there is something to aim, so the first charge does not stutter.
     this.predictor ??= new ShotPredictor(this.session.course.holes[this.loadedHole]);
     if (power < PHYSICS.minPower) return null;
+    this.predictor.setBroken(this.session.broken());
     const a = this.controls.aimAngle + turn;
     const play = this.playWithPutt();
     const reach = this.aim.reach(power);
@@ -1029,6 +1055,7 @@ export class PlayScene {
         break;
       case 'sunk':
         audio.cup();
+        if (this.view?.boss) this.bossSunk(ev.entrant);
         if (bv)
           this.particles.burst(v3(this.session.course.holes[this.session.holeIndex].cup).setY(bv.pos.y), {
             count: 12,
@@ -1036,6 +1063,60 @@ export class PlayScene {
             speed: 1.5,
             spread: 0.3,
             life: 0.5,
+            size: 0.08,
+          });
+        break;
+      case 'lock': {
+        const boss = this.view?.boss;
+        if (!boss) break;
+        const total = this.locksOn().length;
+        audio.lockBreak(total - ev.left - 1);
+        audio.roar(this.session.course.holes[this.loadedHole].boss!.figure, 0.75);
+        if (!ev.left) audio.cupOpens();
+        this.rig.shake(0.2);
+        const log = this.session.broken();
+        const hit = log.find((b) => b.lock === ev.lock);
+        const at = boss.lockPos(ev.lock, log, hit ? hit.tick * DT : this.session.obstacleTime());
+        this.particles.burst(at.setY(at.y + 0.4), {
+          count: 46,
+          colors: [boss.colour, '#ffe08a', '#ffffff'],
+          speed: 4.4,
+          spread: 1,
+          up: 1.5,
+          life: 0.8,
+          size: 0.1,
+          gravity: -6,
+        });
+        if (!ev.left) {
+          const cup = v3(this.session.course.holes[this.loadedHole].cup);
+          window.setTimeout(
+            () =>
+              this.particles.burst(cup.setY(cup.y + 0.2), {
+                count: 60,
+                colors: [boss.colour, '#ffffff', '#ffe08a'],
+                speed: 4,
+                spread: 0.4,
+                up: 3,
+                life: 1.1,
+                size: 0.1,
+              }),
+            250,
+          );
+        }
+        break;
+      }
+      case 'swat':
+        audio.bumper();
+        bv?.impact(1);
+        this.rig.shake(mine ? 0.18 : 0.06);
+        if (mine) this.hud.message('Swatted!', 'bad', 1000);
+        if (bv)
+          this.particles.burst(bv.pos, {
+            count: 18,
+            colors: [this.view?.boss?.colour ?? '#ff4f8b', '#ffffff'],
+            speed: 3.2,
+            spread: 1,
+            life: 0.45,
             size: 0.08,
           });
         break;
@@ -1066,13 +1147,7 @@ export class PlayScene {
         // v1.12: a real ace (one putt struck, straight in) gets a replay once the cheering's done.
         if (mine && ace && ev.shots === 1 && this.recorder.usable && !this.session.lab) {
           this.recorder.stop();
-          const hole = this.loadedHole;
-          clearTimeout(this.replayTimer);
-          this.replayPending = true;
-          this.replayTimer = window.setTimeout(() => {
-            this.replayPending = false;
-            if (this.loadedHole === hole) this.startReplay();
-          }, 1300);
+          this.replaySoon(this.recorder.frames, ev.entrant, 'Hole in one!', 1300);
         }
         if (mine || this.session.mode === 'relay') {
           const name = scoreName(ev.strokes, ev.par);
@@ -1383,7 +1458,8 @@ export class PlayScene {
       const bv = this.ensureBallView(b.id);
       const pos = v3(b.pos);
       if (this.practice && !rm) pos.y += dropHeight((performance.now() - this.born.get(b.id)!) / 1000);
-      bv.visibleBall = !this.photo?.state.hideBalls;
+      // (During a replay the ball is out there, not in the cup.)
+      bv.visibleBall = !this.photo?.state.hideBalls && !(this.replay && this.replayOf === b.id);
       bv.update(pos, v3(b.vel), dt, b.phase === 'holed', rm);
       if (b.phase !== 'holed') positions.push(pos);
       if (b.id === myId) {
@@ -1391,6 +1467,13 @@ export class PlayScene {
         if (b.phase === 'moving' && this.myLastPhase === 'rest') this.recorder.start(performance.now(), pos);
         if (b.phase !== 'rest') this.recorder.sample(performance.now(), pos);
         this.myLastPhase = b.phase;
+      }
+      if (view.boss && !isTwin(b.id)) {
+        let s = this.bossShots.get(b.id);
+        if (!s) this.bossShots.set(b.id, (s = { rec: new ShotRecorder(), phase: 'rest' }));
+        if (b.phase === 'moving' && s.phase === 'rest') s.rec.start(performance.now(), pos);
+        if (b.phase !== 'rest') s.rec.sample(performance.now(), pos);
+        s.phase = b.phase;
       }
       // labels for other players' balls
       if (b.id !== myId && b.id !== 'team' && !isTwin(b.id))
@@ -1448,7 +1531,10 @@ export class PlayScene {
     this.hud.setWorld(world, !!view.sign);
     const info = view.sign && this.signInfo();
     if (info) view.sign!.set(info);
+    view.broken = this.session.broken();
+    view.bossLook = this.intro?.onBoss ? this.rig.camera.position : null;
     view.update(t, dt, positions);
+    if (view.boss) this.updateBoss(view);
     this.particles.update(dt);
     this.view?.syncItems(this.session.activeItems());
 
@@ -1492,14 +1578,16 @@ export class PlayScene {
     }
     // Anything between the camera and the ball fades so you can always see your shot (during
     // the flyover: whatever hides the spot being shown).
-    view.updateOcclusion(
-      this.rig.camera.position,
-      this.intro && this.intro.blend < 0.5 ? this.intro.look : focus,
-      dt,
-    );
+    if (!this.intro?.onBoss)
+      view.updateOcclusion(
+        this.rig.camera.position,
+        this.intro && this.intro.blend < 0.5 ? this.intro.look : focus,
+        dt,
+      );
 
     // Slow-mo on a final putt approaching the cup (local only).
-    if (this.session.kind === 'local' && !rm && me && me.phase === 'moving') {
+    const shut = view.boss && this.locksOn().some(Boolean);
+    if (this.session.kind === 'local' && !rm && me && me.phase === 'moving' && !shut) {
       const cup = this.session.course.holes[this.loadedHole].cup;
       const d = Math.hypot(me.pos[0] - cup[0], me.pos[2] - cup[2]);
       const sp = Math.hypot(me.vel[0], me.vel[2]);
@@ -1570,6 +1658,28 @@ export class PlayScene {
 
     this.updateHopperWorld();
     this.updateDebug(dt, balls);
+  }
+
+  /** The boss's roar as the intro finds it, the thump of what it brings down, and its locks. */
+  private updateBoss(view: CourseView): void {
+    const boss = view.boss!;
+    if (this.intro && !this.bossRoared && this.intro.elapsed > 0.75) {
+      this.bossRoared = true;
+      if (!this.intro.skipped) {
+        boss.roar();
+        audio.roar(this.session.course.holes[this.loadedHole].boss!.figure);
+        this.rig.shake(0.2);
+      }
+    }
+    if (!this.intro) {
+      const ear = this.myBallView()?.pos ?? this.fallbackFocus;
+      for (const s of view.slams) {
+        const near = THREE.MathUtils.clamp(1.15 - s.at.distanceTo(ear) / 9, 0, 1);
+        audio.slam(s.look, near);
+        if (near > 0.6 && s.look !== 'shoji') this.rig.shake((near - 0.6) * 0.16);
+      }
+    }
+    this.hud.updateBoss(this.locksOn(), this.bossBeaten);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1685,17 +1795,69 @@ export class PlayScene {
   // v1.12 hole-in-one replay
   // ------------------------------------------------------------------------------------------
 
-  private startReplay(): void {
-    const me = this.balls.get(this.session.myEntrant());
-    if (this.replay || this.photo || !me || !this.recorder.usable) return;
+  /** The last ball in on a boss hole: the boss goes down, and the winning putt is shown again. */
+  private bossSunk(entrant: string): void {
+    const boss = this.view?.boss;
+    if (!boss || this.bossBeaten) return;
+    const left = this.session.renderBalls().filter((b) => b.phase !== 'holed' && !isTwin(b.id));
+    if (left.some((b) => b.id !== entrant && b.phase !== 'sinking')) return;
+    this.bossBeaten = true;
+    boss.defeat();
+    const { figure, pos } = this.session.course.holes[this.loadedHole].boss!;
+    audio.bossDown(figure);
+    this.rig.shake(0.3);
+    for (let i = 0; i < 5; i++)
+      window.setTimeout(
+        () => {
+          if (this.view?.boss !== boss) return;
+          this.rig.shake(0.14);
+          this.particles.burst(
+            v3(pos).add(new THREE.Vector3(Math.sin(i * 2.4) * 1.3, 1 + i * 0.45, Math.cos(i * 2.4) * 1.3)),
+            {
+              count: 34,
+              colors: [boss.colour, '#ffffff', '#ffe08a'],
+              speed: 3.6,
+              spread: 1,
+              up: 1,
+              life: 0.9,
+              size: 0.13,
+            },
+          );
+        },
+        350 + i * 190,
+      );
+    const shot = this.bossShots.get(entrant)?.rec;
+    if (!shot?.usable || this.session.lab) return;
+    shot.stop();
+    // Only the end of a long putt.
+    const end = shot.frames[shot.frames.length - 1].t;
+    const from = Math.max(0, end - 4.2);
+    const frames = shot.frames.filter((f) => f.t >= from).map((f) => ({ t: f.t - from, pos: f.pos }));
+    this.replaySoon(frames, entrant, 'The winning putt', 2100);
+  }
+
+  private replaySoon(frames: ReplayFrame[], entrant: string, title: string, wait: number): void {
+    const hole = this.loadedHole;
+    clearTimeout(this.replayTimer);
+    this.replayPending = true;
+    this.replayTimer = window.setTimeout(() => {
+      this.replayPending = false;
+      if (this.loadedHole === hole) this.startReplay(frames, entrant, title);
+    }, wait);
+  }
+
+  private startReplay(frames: ReplayFrame[], entrant: string, title: string): void {
+    const who = this.balls.get(entrant);
+    if (this.replay || this.photo || !who || frames.length < 8) return;
     const cup = v3(this.session.course.holes[this.loadedHole].cup);
-    this.replay = new ReplayPlayer(this.renderer.scene, this.recorder.frames, cup, me.loadout);
+    this.replayOf = entrant;
+    this.replay = new ReplayPlayer(this.renderer.scene, frames, cup, who.loadout);
     this.hud.root.classList.add('in-replay');
     this.replayEl = h(
       'div',
       { class: 'replay-banner' },
       h('div', { class: 'rb-tag' }, '● REPLAY'),
-      h('div', { class: 'rb-title' }, 'Hole in one!'),
+      h('div', { class: 'rb-title' }, title),
       h('div', { class: 'rb-skip' }, 'Click or press any key to skip'),
     );
     this.game.ui.hudLayer.append(this.replayEl);

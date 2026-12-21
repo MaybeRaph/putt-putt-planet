@@ -236,7 +236,34 @@ export function drawHoleMap(canvas: HTMLCanvasElement, hole: Hole, w: number, h:
 
   // Machinery: a red disc where it stands, a dashed track where it travels.
   for (const o of hole.obstacles) {
-    if (o.type === 'landmark') continue;
+    if (o.type === 'landmark' || (o.type === 'magnet' && o.look === 'none')) continue;
+    if (o.type === 'shutter' || o.type === 'bridge') {
+      // A gate is a red bar across the lane; a bridge that comes and goes, a dashed slab.
+      const c = Math.cos(o.rotY),
+        s = Math.sin(o.rotY);
+      const [l, w] = [o.size[0] / 2, o.size[2] / 2];
+      const corner = (x: number, z: number) => at(o.pos[0] + x * c - z * s, o.pos[2] + x * s + z * c);
+      g.beginPath();
+      for (const [i, [x, z]] of [[-l, -w], [l, -w], [l, w], [-l, w]].entries()) {
+        const [a, b] = corner(x, z);
+        if (i) g.lineTo(a, b);
+        else g.moveTo(a, b);
+      }
+      g.closePath();
+      if (o.type === 'bridge') {
+        g.fillStyle = 'rgba(255, 244, 214, 0.9)';
+        g.fill();
+        g.setLineDash([3, 3]);
+      } else {
+        g.fillStyle = '#ff4d6d';
+        g.fill();
+      }
+      g.strokeStyle = '#2a1f5c';
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.setLineDash([]);
+      continue;
+    }
     const travel = o.type === 'mover' || o.type === 'roller' ? [o.from, o.to] : null;
     if (travel) {
       const [a1, b1] = at(travel[0][0], travel[0][2]);
@@ -259,6 +286,23 @@ export function drawHoleMap(canvas: HTMLCanvasElement, hole: Hole, w: number, h:
     g.fill();
     g.strokeStyle = '#2a1f5c';
     g.lineWidth = 1.5;
+    g.stroke();
+  }
+
+  // A boss's locks.
+  for (const k of hole.boss?.locks ?? []) {
+    const phase = k.orbit?.phase ?? 0,
+      r = k.orbit?.radius ?? 0;
+    const [a, b] = at(k.pos[0] + Math.cos(phase) * r, k.pos[2] + Math.sin(phase) * r);
+    g.fillStyle = '#ffc531';
+    g.strokeStyle = '#2a1f5c';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(a, b - 3, 2.6, Math.PI, 0);
+    g.stroke();
+    g.beginPath();
+    g.rect(a - 4, b - 3, 8, 6.5);
+    g.fill();
     g.stroke();
   }
 

@@ -12,6 +12,7 @@ import {
   stageHole,
   type HopperMatch as HM,
 } from '../src/index';
+import { openCup } from './helpers/boss';
 
 beforeAll(async () => {
   await initPhysics();
@@ -25,6 +26,7 @@ function parHole(m: HM): void {
   for (const e of m.entrants) {
     for (let k = 0; k < m.hole.par - 1; k++) p.strokes[e]++;
     const c = m.hole.cup;
+    openCup(m.sim);
     m.sim.placeBall(e, [c[0] - 0.5, c[1] + 0.2, c[2]]);
     m.shoot(e, 1, 0, 0.1);
   }

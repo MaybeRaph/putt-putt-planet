@@ -1,5 +1,6 @@
 import type {
   BallPhase,
+  BrokenLock,
   CardId,
   CardPlay,
   Course,
@@ -61,6 +62,8 @@ export interface Session {
   renderBalls(): RenderBall[];
   /** Obstacle clock (seconds since hole start) for kinematic machinery. */
   obstacleTime(): number;
+  /** Boss holes: the locks broken so far on this hole. */
+  broken(): BrokenLock[];
   activeItems(): Set<string>;
   score(): ScoreState;
   players(): SessionPlayer[];

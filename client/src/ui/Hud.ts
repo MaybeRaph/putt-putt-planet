@@ -270,14 +270,21 @@ export class Hud {
   private introEl: HTMLElement | null = null;
 
   /** Hole intro card (name and par over the flyover); the rest of the HUD steps aside. */
-  showIntro(kicker: string, name: string, par: number, skippable: boolean): void {
+  showIntro(
+    kicker: string,
+    name: string,
+    par: number,
+    skippable: boolean,
+    boss?: { colour: string; locks: number },
+  ): void {
     this.introEl?.remove();
     this.introEl = h(
       'div',
-      { class: 'hole-intro' },
+      { class: `hole-intro${boss ? ' boss' : ''}`, style: boss ? `--boss:${boss.colour}` : '' },
       h('div', { class: 'hi-kicker' }, kicker),
       h('div', { class: 'hi-name' }, name),
       h('div', { class: 'hi-par' }, `Par ${par}`),
+      boss ? h('div', { class: 'hi-note' }, `Break ${boss.locks} locks to open the cup`) : null,
       skippable ? h('div', { class: 'hi-skip' }, coarse ? 'Tap to skip' : 'Press any key or click to skip') : null,
     );
     this.root.append(this.introEl);
@@ -292,6 +299,42 @@ export class Hud {
     this.introEl = null;
     el.classList.add('out');
     setTimeout(() => el.remove(), 400);
+  }
+
+  private bossEl: HTMLElement | null = null;
+  private bossState = '';
+
+  /** Boss holes: its name, and a lock for every one still on (null: no boss here). */
+  setBoss(boss: { name: string; colour: string } | null): void {
+    this.bossEl?.remove();
+    this.bossEl = boss
+      ? h(
+          'div',
+          { class: 'boss-bar', style: `--boss:${boss.colour}` },
+          h('div', { class: 'bb-name' }, boss.name),
+          h('div', { class: 'bb-locks' }),
+          h('div', { class: 'bb-open' }, 'The cup is open!'),
+        )
+      : null;
+    this.bossState = '';
+    if (this.bossEl) this.root.append(this.bossEl);
+  }
+
+  /** @param locks one for each lock: still on? */
+  updateBoss(locks: boolean[], beaten: boolean): void {
+    if (!this.bossEl) return;
+    const state = `${locks.map(Number).join('')}${beaten}`;
+    if (state === this.bossState) return;
+    const first = !this.bossState;
+    this.bossState = state;
+    const row = this.bossEl.querySelector('.bb-locks')!;
+    clear(row as HTMLElement);
+    for (const on of locks)
+      row.append(h('i', { class: on ? 'on' : 'off', title: on ? 'Locked' : 'Broken' }));
+    this.bossEl.classList.toggle('open', !locks.some(Boolean));
+    this.bossEl.classList.toggle('beaten', beaten);
+    this.bossEl.querySelector('.bb-open')!.textContent = beaten ? 'Beaten!' : 'The cup is open!';
+    if (!first) pulse(this.bossEl, 'hit');
   }
 
   showTip(text: string): void {

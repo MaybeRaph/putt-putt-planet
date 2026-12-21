@@ -1,4 +1,5 @@
 import {
+  type BrokenLock,
   CardLab,
   DT,
   HopperMatch,
@@ -93,6 +94,10 @@ export class LocalSession implements Session {
 
   obstacleTime(): number {
     return (this.match.sim.tick + this.acc / DT) * DT;
+  }
+
+  broken(): BrokenLock[] {
+    return this.match.sim.broken;
   }
 
   activeItems(): Set<string> {

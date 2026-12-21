@@ -1,4 +1,5 @@
 import {
+  type BrokenLock,
   DT,
   NET,
   PHASES,
@@ -47,6 +48,8 @@ const CLOCK_JUMP_BACK = 600;
  *  - Events: queued and released when render time reaches their tick, so sounds and particles
  *    line up with what is on screen.
  */
+const NONE: BrokenLock[] = [];
+
 export class RemoteSession implements Session {
   readonly kind = 'remote' as const;
   /** True for the lobby's practice green (see GreenSession). */
@@ -274,6 +277,11 @@ export class RemoteSession implements Session {
 
   obstacleTime(): number {
     return Math.max(0, this.renderSt - this.holeBaseSt) * DT;
+  }
+
+  broken(): BrokenLock[] {
+    const s = this.scoreState;
+    return (s.holeIndex === this.holeIndex && s.broken) || NONE;
   }
 
   activeItems(): Set<string> {

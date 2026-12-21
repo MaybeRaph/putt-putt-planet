@@ -10,8 +10,8 @@ const GATE_HALF = 1.5;
 
 /**
  * What makes a Planet Hopper hole a piece of Sakura Valley: red gates over the fairway, stone
- * lanterns along it and strings of paper lanterns across it. The boss is played through a row of
- * gates at dusk, and the Wishing Green is a little festival. Scenery only: nothing here touches
+ * lanterns along it and strings of paper lanterns across it. The boss is played at dusk with nothing
+ * overhead (you want to see the fox), and the Wishing Green is a little festival. Scenery only: nothing here touches
  * the ball, and everything that stands on the ground stands clear of the course.
  */
 export function dressSakura(input: HoleInput, seed: number, index: number, spec: StageSpec): void {
@@ -39,10 +39,10 @@ export function dressSakura(input: HoleInput, seed: number, index: number, spec:
   const boss = spec.kind === 'boss',
     rest = spec.kind === 'rest';
 
-  // Gates: a row of them on the boss, one now and then elsewhere (past the sign by the tee).
-  const wantGates = boss ? 5 : !rest && r() < 0.6 ? 1 : 0;
+  // A gate now and then (past the sign by the tee).
+  const wantGates = !boss && !rest && r() < 0.6 ? 1 : 0;
   const gates: At[] = [];
-  for (const p of along(path, boss ? 3.4 : 3.8, boss ? 1.75 : 1.2, 2.6)) {
+  for (const p of along(path, 3.8, 1.2, 2.6)) {
     if (gates.length >= wantGates) break;
     if (Math.abs(p.y) > 1.2) continue;
     const scale = [1.15, 1.3, 1.5, 1.7].find((k) =>
@@ -56,8 +56,8 @@ export function dressSakura(input: HoleInput, seed: number, index: number, spec:
   // Strings of paper lanterns.
   if (rest) {
     for (const z of [1.2, 6.9]) add.push(decor('sakura:string', 0, 0.35, z, 5.1, Math.PI / 2));
-  } else if (boss || input.mood === 'night' || r() < 0.4) {
-    let left = boss ? 2 : 1;
+  } else if (!boss && (input.mood === 'night' || r() < 0.4)) {
+    let left = 1;
     for (const p of along(path, 6, 2.2, 0.6).reverse()) {
       if (!left) break;
       if (gates.some((g) => Math.hypot(g.x - p.x, g.z - p.z) < 2)) continue;

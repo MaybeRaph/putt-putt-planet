@@ -6,6 +6,7 @@ export * from './sim/Simulation';
 export * from './sim/predict';
 export * from './sim/obstacles';
 export * from './sim/pipes';
+export * from './sim/boss';
 export * from './match/Match';
 export * from './tricks';
 export * from './courses/index';

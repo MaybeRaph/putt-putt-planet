@@ -26,7 +26,20 @@ import {
   rotateVec,
   solidRibbon,
 } from '../math';
-import { kinematicParts, magnetOn, obstaclePose, obstacleSolids, pendulumDims } from './obstacles';
+import { kinematicParts, magnetOn, obstaclePose, obstacleSolids, pendulumDims, type Pose } from './obstacles';
+import {
+  LOCK_KEEPS,
+  LOCK_REACH,
+  bridgeAt,
+  bridgeSolid,
+  joined,
+  lockAt,
+  locksLeft,
+  machineClock,
+  shutterAt,
+  shutterSolid,
+  type BrokenLock,
+} from './boss';
 import { pipeLine, pipeRadius, type Teleporter } from './pipes';
 
 let ready: Promise<void> | null = null;
@@ -64,6 +77,10 @@ export type SimEvent =
   | { type: 'rest'; ball: string }
   | { type: 'stuck'; ball: string }
   | { type: 'collect'; ball: string; item: string }
+  /** A boss's lock broke; `left` still hold the cup shut. */
+  | { type: 'lock'; ball: string; lock: number; left: number }
+  /** A gate, tentacle or fist came down on the ball and knocked it away. */
+  | { type: 'swat'; ball: string; obstacle: string }
   /** A Club Card was played: with the putt, or while the ball was rolling. */
   | { type: 'card'; ball: string; card: CardId; by?: string };
 
@@ -140,6 +157,8 @@ export interface SimOptions {
   activeCollectibles?: string[];
   /** Leave out moving machinery, but not platforms you roll on (the aim preview). */
   skipMachinery?: boolean;
+  /** Boss holes: the locks already broken, in order. */
+  broken?: BrokenLock[];
 }
 
 const PICKUP_RADIUS = 0.5;
@@ -166,7 +185,16 @@ export class Simulation {
 
   private readonly balls = new Map<string, BallInternal>();
   private readonly colliderInfo = new Map<number, ColliderInfo>();
-  private readonly kinematic: { o: Obstacle; body: RAPIER.RigidBody }[] = [];
+  private readonly kinematic: { o: Obstacle; body: RAPIER.RigidBody; on: boolean }[] = [];
+  /** Shutters and bridges: colliders that come and go. */
+  private readonly timed: {
+    o: Extract<Obstacle, { type: 'shutter' | 'bridge' }>;
+    collider: RAPIER.Collider;
+    on: boolean;
+  }[] = [];
+  private readonly bridges: boolean;
+  /** Boss holes: the locks broken so far, in order, with the tick each broke at. */
+  broken: BrokenLock[] = [];
   private readonly eventQueue: RAPIER.EventQueue;
   private readonly ballsCollide: boolean;
   private readonly safeTee: boolean;
@@ -181,6 +209,8 @@ export class Simulation {
     const active = new Set(opts.activeCollectibles ?? hole.collectibles.map((c) => c.id));
     this.activeItems = new Map(hole.collectibles.filter((c) => active.has(c.id)).map((c) => [c.id, c]));
 
+    this.broken = [...(opts.broken ?? [])];
+    this.bridges = hole.obstacles.some((o) => o.type === 'bridge');
     const allSolids: Solid[] = [...hole.solids];
     for (const o of hole.obstacles) {
       const solids = obstacleSolids(o);
@@ -193,6 +223,10 @@ export class Simulation {
 
     // Moving platforms and teleporter pads extend the playable area.
     for (const o of hole.obstacles) {
+      if (o.type === 'bridge' || (o.type === 'shutter' && !opts.skipMachinery)) {
+        this.addTimed(o);
+        if (o.type === 'bridge') allSolids.push(bridgeSolid(o));
+      }
       if (o.type === 'mover')
         for (const c of [o.from, o.to])
           allSolids.push({
@@ -287,7 +321,135 @@ export class Simulation {
       const c = this.world.createCollider(desc, body);
       this.colliderInfo.set(c.handle, { role, surface: 'metal', obstacle: o });
     }
-    this.kinematic.push({ o, body });
+    const on = joined(o.wave, this.broken, 0) >= 1;
+    if (!on) body.setEnabled(false);
+    this.kinematic.push({ o, body, on });
+  }
+
+  private addTimed(o: Extract<Obstacle, { type: 'shutter' | 'bridge' }>): void {
+    const s = o.type === 'bridge' ? bridgeSolid(o) : shutterSolid(o);
+    const q = quatFromEuler(...s.rot);
+    const collider = this.world.createCollider(
+      solidColliderDesc('box', s.size)
+        .setTranslation(...s.center)
+        .setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })
+        .setFriction(0)
+        .setRestitution(s.role === 'floor' ? PHYSICS.floorRestitution : 0.6)
+        .setCollisionGroups(groups(GROUP_WORLD, 0xffff)),
+    );
+    this.colliderInfo.set(collider.handle, { role: s.role === 'floor' ? 'floor' : 'block', surface: 'metal', obstacle: o });
+    const on = this.timedOn(o, 0);
+    collider.setEnabled(on);
+    this.timed.push({ o, collider, on });
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Boss fights
+  // ------------------------------------------------------------------------------------------
+
+  /** Whether the cup takes a ball (a boss keeps it shut until every lock is broken). */
+  get cupOpen(): boolean {
+    return !this.hole.boss || locksLeft(this.hole, this.broken) === 0;
+  }
+
+  /** Take over another copy's fight (the aim preview follows the real one). */
+  setBroken(log: BrokenLock[]): void {
+    if (log.length === this.broken.length) return;
+    this.broken = log.map((b) => ({ ...b }));
+  }
+
+  /** A machine's own clock at `t` seconds into the hole. */
+  private clockOf(o: Obstacle, t: number): number {
+    return machineClock(this.hole, o, this.broken, t);
+  }
+
+  private poseOf(o: Obstacle, t: number): Pose {
+    return obstaclePose(o, this.clockOf(o, t));
+  }
+
+  private timedOn(o: Extract<Obstacle, { type: 'shutter' | 'bridge' }>, t: number): boolean {
+    if (joined(o.wave, this.broken, t) < 1) return false;
+    const at = this.clockOf(o, t);
+    return o.type === 'bridge' ? bridgeAt(o, at).there >= 0.5 : shutterAt(o, at).down >= 1;
+  }
+
+  /** Bring shutters down (on whatever is under them) and bridges in and out. */
+  private updateTimed(t: number): void {
+    for (const k of this.kinematic) {
+      if (k.on || joined(k.o.wave, this.broken, t) < 1) continue;
+      k.on = true;
+      k.body.setEnabled(true);
+    }
+    for (const x of this.timed) {
+      const on = this.timedOn(x.o, t);
+      if (on === x.on) continue;
+      x.on = on;
+      x.collider.setEnabled(on);
+      if (on && x.o.type === 'shutter') this.comeDown(x.o);
+    }
+  }
+
+  /** A shutter lands: balls under it are knocked out along the lane, to the side they were nearer. */
+  private comeDown(o: Extract<Obstacle, { type: 'shutter' }>): void {
+    const f = dirVec(o.rotY);
+    for (const b of this.balls.values()) {
+      const s = b.state;
+      if (!b.body.isEnabled() || s.phase === 'sinking' || s.phase === 'holed') continue;
+      const p = b.body.translation();
+      const dx = p.x - o.pos[0],
+        dz = p.z - o.pos[2];
+      const along = dx * f[0] + dz * f[2];
+      const across = dz * f[0] - dx * f[2];
+      const reach = o.size[0] / 2 + PHYSICS.ballRadius;
+      if (Math.abs(along) >= reach || Math.abs(across) >= o.size[2] / 2 + PHYSICS.ballRadius) continue;
+      if (p.y < o.pos[1] - 0.2 || p.y > o.pos[1] + o.size[1] + 0.1) continue;
+      const side = along < 0 ? -1 : 1;
+      const out = side * (reach + 0.02) - along;
+      b.body.setTranslation({ x: p.x + f[0] * out, y: p.y, z: p.z + f[2] * out }, true);
+      this.clearCards(b);
+      b.parked = null;
+      s.phase = 'moving';
+      b.slowTime = 0;
+      b.moveTime = Math.min(b.moveTime, PHYSICS.maxShotTime / 2);
+      b.body.setGravityScale(this.hole.gravityScale, true);
+      b.body.setLinvel({ x: f[0] * side * SHUTTER_KNOCK, y: 0, z: f[2] * side * SHUTTER_KNOCK }, true);
+      this.emit(b, { type: 'swat', ball: s.id, obstacle: o.id });
+    }
+  }
+
+  /** Does this ball smash a lock on its way? */
+  private hitLocks(b: BallInternal): void {
+    const boss = this.hole.boss;
+    if (!boss || this.broken.length >= boss.locks.length) return;
+    const p = b.state.pos;
+    for (let i = 0; i < boss.locks.length; i++) {
+      if (this.broken.some((x) => x.lock === i)) continue;
+      const at = lockAt(boss, i, this.broken, (this.tick + 1) * DT);
+      if (distXZ(p, at) > LOCK_REACH || Math.abs(p[1] - at[1] - PHYSICS.ballRadius) > 0.7) continue;
+      this.broken.push({ lock: i, tick: this.tick + 1 });
+      const v = b.body.linvel();
+      b.body.setLinvel({ x: v.x * LOCK_KEEPS, y: v.y, z: v.z * LOCK_KEEPS }, true);
+      this.emit(b, { type: 'lock', ball: b.state.id, lock: i, left: boss.locks.length - this.broken.length });
+      return;
+    }
+  }
+
+  /** Where putts are drawn to (Homing Putts, a Beacon): the cup, or the nearest lock while it is shut. */
+  private goal(p: Vec3): Vec3 {
+    const boss = this.hole.boss;
+    if (!boss || this.cupOpen) return this.hole.cup;
+    let best: Vec3 = this.hole.cup,
+      near = Infinity;
+    for (let i = 0; i < boss.locks.length; i++) {
+      if (this.broken.some((x) => x.lock === i)) continue;
+      const at = lockAt(boss, i, this.broken, this.tick * DT);
+      const d = distXZ(p, at);
+      if (d < near) {
+        near = d;
+        best = at;
+      }
+    }
+    return best;
   }
 
   addBall(id: string, pos?: Vec3): BallState {
@@ -446,7 +608,9 @@ export class Simulation {
     b.body.setLinvel({ x: dirX * speed, y: 0, z: dirZ * speed }, true);
     b.body.setGravityScale(this.hole.gravityScale, true);
     b.state.phase = 'moving';
-    b.state.lastRest = [...b.state.pos];
+    // (A bridge may be gone by the time a lost ball has to come back.)
+    if (!this.bridges || this.groundProbe(b)?.info.obstacle?.type !== 'bridge')
+      b.state.lastRest = [...b.state.pos];
     b.slowTime = 0;
     b.moveTime = 0;
     b.stuckTimer = 0;
@@ -578,16 +742,22 @@ export class Simulation {
   /** Report something that happened to a ball (a side ball only reports what it picked up). */
   private emit(b: BallInternal, e: SimEvent): void {
     if (!b.owner) this.events.push(e);
-    else if (e.type === 'collect') this.events.push({ ...e, ball: b.owner.state.id });
+    else if (e.type === 'collect' || e.type === 'lock') this.events.push({ ...e, ball: b.owner.state.id });
   }
 
   /** Jump the obstacle clock (teleports machinery; used by tools/tests, not gameplay). */
   setTick(tick: number): void {
     this.tick = tick;
     for (const k of this.kinematic) {
-      const pose = obstaclePose(k.o, tick * DT);
+      const pose = this.poseOf(k.o, tick * DT);
       k.body.setTranslation({ x: pose.p[0], y: pose.p[1], z: pose.p[2] }, true);
       k.body.setRotation({ x: pose.q[0], y: pose.q[1], z: pose.q[2], w: pose.q[3] }, true);
+      k.on = joined(k.o.wave, this.broken, tick * DT) >= 1;
+      k.body.setEnabled(k.on);
+    }
+    for (const x of this.timed) {
+      x.on = this.timedOn(x.o, tick * DT);
+      x.collider.setEnabled(x.on);
     }
   }
 
@@ -630,8 +800,9 @@ export class Simulation {
   step(): void {
     const tNext = (this.tick + 1) * DT;
     // 1. Drive kinematic machinery to its pose at the end of this step.
+    if (this.timed.length || this.hole.boss) this.updateTimed(tNext);
     for (const k of this.kinematic) {
-      const pose = obstaclePose(k.o, tNext);
+      const pose = this.poseOf(k.o, tNext);
       k.body.setNextKinematicTranslation({ x: pose.p[0], y: pose.p[1], z: pose.p[2] });
       k.body.setNextKinematicRotation({ x: pose.q[0], y: pose.q[1], z: pose.q[2], w: pose.q[3] });
     }
@@ -695,8 +866,8 @@ export class Simulation {
   private ballsNearSwats(): { b: BallInternal; p: RAPIER.Vector; v: RAPIER.Vector }[] {
     const out: { b: BallInternal; p: RAPIER.Vector; v: RAPIER.Vector }[] = [];
     for (const k of this.kinematic) {
-      if (k.o.type !== 'pendulum' && k.o.type !== 'roller') continue;
-      const pose = obstaclePose(k.o, (this.tick + 1) * DT);
+      if (!k.on || (k.o.type !== 'pendulum' && k.o.type !== 'roller')) continue;
+      const pose = this.poseOf(k.o, (this.tick + 1) * DT);
       const arm = k.o.type === 'pendulum' ? pendulumDims(k.o).length : 0;
       const off = rotateVec(pose.q, [0, -arm, 0]);
       const reach = (k.o.type === 'roller' ? k.o.radius : 0.55) + PHYSICS.ballRadius + 0.25;
@@ -747,7 +918,8 @@ export class Simulation {
 
   private zonesAt(p: Vec3): Zone[] {
     const out: Zone[] = [];
-    for (const z of this.hole.zones) if (inYawBox(p, z.center, z.size, z.rotY)) out.push(z);
+    for (const z of this.hole.zones)
+      if ((!z.wave || this.broken.length >= z.wave) && inYawBox(p, z.center, z.size, z.rotY)) out.push(z);
     return out;
   }
 
@@ -771,11 +943,18 @@ export class Simulation {
     const ground = this.groundProbe(b);
     if (ground?.info.obstacle?.type === 'mover' && ground.info.role === 'floor') {
       const o = ground.info.obstacle;
-      const a = obstaclePose(o, this.tick * DT).p;
-      const c = obstaclePose(o, (this.tick + 1) * DT).p;
+      const a = this.poseOf(o, this.tick * DT).p;
+      const c = this.poseOf(o, (this.tick + 1) * DT).p;
       b.body.setTranslation({ x: t.x + c[0] - a[0], y: t.y + c[1] - a[1], z: t.z + c[2] - a[2] }, true);
     }
 
+    // The bridge it stood on has gone.
+    if (this.bridges && s.phase === 'rest' && !ground) {
+      s.phase = 'moving';
+      b.slowTime = 0;
+      b.moveTime = 0;
+      b.body.setGravityScale(this.hole.gravityScale, true);
+    }
     if (s.phase === 'rest' || b.parked) {
       b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       b.preVel = [0, 0, 0];
@@ -838,7 +1017,7 @@ export class Simulation {
     const homing = Math.max(this.hole.homing ?? 0, b.beacon ? BEACON.turn : 0);
     if (homing > 0 && ground) {
       const range = b.beacon ? BEACON.range : HOMING_RANGE;
-      const cup = this.hole.cup;
+      const cup = this.goal(pos);
       const dx = cup[0] - pos[0],
         dz = cup[2] - pos[2];
       const dist = Math.hypot(dx, dz);
@@ -861,7 +1040,8 @@ export class Simulation {
     // Magnets bend a rolling ball; a slow one is left to settle.
     if (ground && !b.braked && Math.hypot(v[0], v[2]) > 0.35)
       for (const o of this.hole.obstacles) {
-        if (o.type !== 'magnet' || !magnetOn(o, this.tick * DT)) continue;
+        if (o.type !== 'magnet' || (o.wave && this.broken.length < o.wave)) continue;
+        if (!magnetOn(o, this.clockOf(o, this.tick * DT))) continue;
         const dx = o.pos[0] - pos[0],
           dz = o.pos[2] - pos[2];
         const d = Math.hypot(dx, dz);
@@ -897,7 +1077,7 @@ export class Simulation {
     const onCupLevel = Math.abs(pos[1] - (cup[1] + PHYSICS.ballRadius)) < 0.2;
     b.lipCooldown = Math.max(0, b.lipCooldown - DT);
     const cupR = PHYSICS.cupRadius * this.hole.cupScale;
-    if (onCupLevel && dCup < PHYSICS.cupPullRadius * this.hole.cupScale) {
+    if (onCupLevel && dCup < PHYSICS.cupPullRadius * this.hole.cupScale && this.cupOpen) {
       const hsp = Math.hypot(v[0], v[2]);
       if (dCup < cupR) {
         if (hsp < PHYSICS.sinkSpeed) {
@@ -1095,6 +1275,8 @@ export class Simulation {
       }
     }
 
+    if (this.hole.boss) this.hitLocks(b);
+
     // Settling.
     b.moveTime += DT;
     const speed = Math.hypot(lv.x, lv.y, lv.z);
@@ -1277,6 +1459,8 @@ export class Simulation {
 /** The most a swinging or rolling obstacle can send a ball upwards, and along the ground. */
 const SWAT_LIFT = 0.6;
 const SWAT_SPEED = 3.2;
+/** How hard a shutter knocks a ball out from under it. */
+const SHUTTER_KNOCK = 3.4;
 /** Most a ball may be lifted in one tick by being pressed, on top of what it was already doing. */
 const SWAT_STEP = 0.03;
 

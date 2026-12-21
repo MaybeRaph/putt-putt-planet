@@ -139,6 +139,8 @@ export function obstacleSolids(o: Obstacle): Solid[] {
     case 'roller':
     case 'magnet':
     case 'landmark':
+    case 'shutter':
+    case 'bridge':
       return [];
   }
 }

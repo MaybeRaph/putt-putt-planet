@@ -84,6 +84,20 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Unreleased — boss fights (V2.0 step D)
+
+- **Eight arenas, eight bosses** (`hopper/bosses.ts`, `rendering/bosses/`): each planet's boss hole is now a
+  fight. Three locks hold the cup shut; a ball breaks one by rolling through it. Every broken lock changes
+  the fight (machines speed up, turn round, or more of them join in), and the last one opens the cup.
+- **New gear:** `shutter` (paper gates, tentacles, ice fists, brass gates, a dragon's tail: they warn, slam,
+  and swat a ball out of the way) and `bridge` (fades in and out).
+- **How it stays in step:** everything follows from the hole plus the list of broken locks and the tick each
+  one broke (`sim/boss.ts`), so a change of pace never makes a machine jump and guests see the same thing.
+  `ScoreState.broken` carries the list; new match events `lock` and `swat`.
+- **Show:** the camera meets the boss before the flyover, a bar shows its locks, and the winning putt is
+  played again. Par follows the crew's size, because the locks are shared work.
+- `npx tsx scripts/validate-bosses.ts [world] [runs]` proves the arenas can be beaten. Content version 9.
+
 ## Unreleased — cards and crew roles in runs (V2.0 step C)
 
 - **Hands and sparks:** every player holds up to three Club Cards in Planet Hopper (their role's own card

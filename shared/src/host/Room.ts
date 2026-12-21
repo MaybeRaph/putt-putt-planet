@@ -25,6 +25,7 @@ const SCORE_EVENTS = new Set<MatchEvent['type']>([
   'holeStart',
   'turn',
   'holeComplete',
+  'lock',
   'rescueOffered',
   'rest',
   'stuck',

@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { skeletonAt, computeBounds, obstacleSolids, windmillVisual, type Hole, type Vec3 } from '@ppp/shared';
+import {
+  skeletonAt,
+  computeBounds,
+  obstacleSolids,
+  windmillVisual,
+  type Boss,
+  type Hole,
+  type Vec3,
+} from '@ppp/shared';
 
 /** Timing and framing of the hole intro (seconds / metres). */
 export const INTRO = {
@@ -23,19 +31,25 @@ export const INTRO = {
   lookAhead: 4,
   minHeight: 3.4,
   maxHeight: 8,
+  /** A boss hole opens on the boss's face instead: how long, and how long the camera takes to leave. */
+  boss: 3.4,
+  bossLeave: 1.5,
   /** Half-width (m of path) of each smoothing pass over the camera's line. */
   smooth: 2.6,
 } as const;
 
 /** Total intro = hold + pass + settle: 6 s for a short hole up to 14 s for the longest. */
-export function introTiming(pathLength: number): {
+export function introTiming(
+  pathLength: number,
+  hold: number = INTRO.hold,
+): {
   hold: number;
   fly: number;
   settle: number;
   total: number;
 } {
   const fly = Math.min(INTRO.maxFly, Math.max(INTRO.minFly, INTRO.flyBase + pathLength * INTRO.flyPerMetre));
-  return { hold: INTRO.hold, fly, settle: INTRO.settle, total: INTRO.hold + fly + INTRO.settle };
+  return { hold, fly, settle: INTRO.settle, total: hold + fly + INTRO.settle };
 }
 
 /** Intro length for a hole whose centreline is `pathLength` metres long. */
@@ -58,9 +72,26 @@ export function introPlan(o: {
   return o.reducedMotion ? 'card' : 'fly';
 }
 
+/** How wide (from its middle) and how tall each boss stands. The mill is a machine of its own. */
+const BOSS_SIZE: Record<Boss['figure'], [number, number]> = {
+  mill: [0, 0],
+  candy: [1.9, 5.7],
+  king: [2, 6.2],
+  clock: [2, 5.9],
+  void: [1.4, 3],
+  fox: [2.2, 4.8],
+  kraken: [2, 3.8],
+  dragon: [2.2, 5.4],
+};
+
 /** Axis-aligned boxes of everything the flyover camera must stay above (solids, machinery, roofs). */
-export function introBlockers(hole: Pick<Hole, 'solids' | 'obstacles'>): { min: Vec3; max: Vec3 }[] {
+export function introBlockers(hole: Pick<Hole, 'solids' | 'obstacles' | 'boss'>): { min: Vec3; max: Vec3 }[] {
   const out = hole.solids.map((s) => computeBounds([s]));
+  if (hole.boss) {
+    const { pos, figure, scale } = hole.boss;
+    const [r, tall] = BOSS_SIZE[figure].map((n) => n * scale);
+    if (r) out.push({ min: [pos[0] - r, pos[1], pos[2] - r], max: [pos[0] + r, pos[1] + tall, pos[2] + r] });
+  }
   for (const o of hole.obstacles) {
     for (const s of obstacleSolids(o)) out.push(computeBounds([s]));
     if (o.type === 'windmill') {
@@ -75,7 +106,12 @@ export function introBlockers(hole: Pick<Hole, 'solids' | 'obstacles'>): { min: 
       const r = o.radius;
       for (const c of [o.from, o.to])
         out.push({ min: [c[0] - r, c[1], c[2] - r], max: [c[0] + r, c[1] + r * 2, c[2] + r] });
-    } else if (o.type === 'magnet') {
+    } else if (o.type === 'shutter') {
+      out.push({
+        min: [o.pos[0] - 1.2, o.pos[1], o.pos[2] - 1.2],
+        max: [o.pos[0] + 1.2, o.pos[1] + 3, o.pos[2] + 1.2],
+      });
+    } else if (o.type === 'magnet' && o.look !== 'none') {
       // The horseshoe hanging over it.
       out.push({
         min: [o.pos[0] - 0.4, o.pos[1] + 1, o.pos[2] - 0.4],
@@ -134,8 +170,17 @@ export class HoleIntro {
   private skipFrom: { t: number; w: number } | null = null;
   private w = 0;
   private readonly a = new THREE.Vector3();
+  private readonly b = new THREE.Vector3();
 
-  constructor(path: Vec3[], blockers: { min: Vec3; max: Vec3 }[] = []) {
+  /**
+   * @param boss where its face is, which way it looks, and how far off to stand: the intro then
+   * opens on the boss instead of on the cup.
+   */
+  constructor(
+    path: Vec3[],
+    blockers: { min: Vec3; max: Vec3 }[] = [],
+    private readonly boss: { pos: THREE.Vector3; dir: THREE.Vector3; reach: number } | null = null,
+  ) {
     // Drop repeated waypoints (a zero-length span would break the curve's parameterisation).
     const pts: THREE.Vector3[] = [];
     for (const p of path) {
@@ -147,7 +192,7 @@ export class HoleIntro {
     // Fine arc-length table: the default 200 steps make speed ripple on long, twisty holes.
     curve.arcLengthDivisions = Math.min(6000, Math.max(400, pts.length * 24));
     this.length = curve.getLength();
-    this.timing = introTiming(this.length);
+    this.timing = introTiming(this.length, boss ? INTRO.boss : INTRO.hold);
     this.duration = this.timing.total;
     this.cup.copy(pts[pts.length - 1]);
     const startDir = new THREE.Vector3().subVectors(pts[1], pts[0]).setY(0);
@@ -273,6 +318,32 @@ export class HoleIntro {
     return this.length * (1 - smoother((t - hold) / fly));
   }
 
+  /** The camera is on the boss's face (nothing in front of it needs to fade). */
+  get onBoss(): boolean {
+    return !!this.boss && !this.skipFrom && this.t < this.timing.hold;
+  }
+
+  /** The opening shot: a slow push in on the boss from below, then away to the flyover. */
+  private bossPose(): void {
+    if (!this.boss || this.skipFrom) return;
+    const { pos, dir, reach } = this.boss;
+    const { hold } = this.timing;
+    const gone = smoother((this.t - hold + 0.35) / INTRO.bossLeave);
+    if (gone >= 1) return;
+    const k = 1 - Math.exp(-this.t * 1.1);
+    const far = reach * (1.35 - 0.5 * k);
+    const turn = 0.32 - 0.22 * k;
+    const c = Math.cos(turn),
+      s = Math.sin(turn);
+    this.b.set(
+      pos.x + (dir.x * c - dir.z * s) * far,
+      pos.y + 0.1 + far * 0.12,
+      pos.z + (dir.z * c + dir.x * s) * far,
+    );
+    this.pos.lerpVectors(this.b, this.pos, gone);
+    this.look.lerpVectors(this.b.copy(pos).setY(pos.y - reach * 0.15), this.look, gone);
+  }
+
   /** Any key or tap: glide straight into the gameplay camera. */
   skip(): void {
     this.skipFrom ??= { t: this.t, w: this.w };
@@ -308,6 +379,7 @@ export class HoleIntro {
       this.w = this.t - this.skipFrom.t >= INTRO.skip ? 1 : this.skipFrom.w + (1 - this.skipFrom.w) * k;
     } else {
       this.flyPose(this.focusAt(this.t));
+      this.bossPose();
       this.w = this.t >= total ? 1 : smoother((this.t - hold - fly) / settle);
     }
     if (this.w >= 1) {

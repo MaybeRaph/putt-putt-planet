@@ -355,3 +355,135 @@
 .hop-card.k-route:hover .rc-scene .rc-shot {
   scale: 1.05;
 }
+
+/* ---------------------------------------------------------------- boss fights */
+.boss-bar {
+  position: absolute;
+  top: calc(64px + var(--safe-t, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  color: #fff;
+}
+.boss-bar .bb-name {
+  font-family: var(--display);
+  font-size: 24px;
+  line-height: 1;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  color: color-mix(in srgb, var(--boss) 55%, #fff);
+}
+.boss-bar .bb-locks {
+  display: flex;
+  gap: 8px;
+}
+.boss-bar i {
+  position: relative;
+  width: 24px;
+  height: 19px;
+  margin-top: 9px;
+  border-radius: 6px;
+  border: 3px solid var(--ink);
+  background: linear-gradient(180deg, #ffe08a, #f2a71b);
+  box-shadow: 0 0 12px var(--boss);
+  transition:
+    background 0.3s,
+    box-shadow 0.3s,
+    transform 0.3s;
+}
+.boss-bar i::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 9px;
+  height: 9px;
+  margin-left: -7.5px;
+  border: 3px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  transform-origin: 100% 100%;
+  transition: transform 0.3s;
+}
+.boss-bar i::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 4px;
+  height: 8px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.boss-bar i.off {
+  background: #5d5672;
+  box-shadow: none;
+  transform: rotate(-8deg);
+  opacity: 0.75;
+}
+.boss-bar i.off::before {
+  transform: rotate(38deg);
+}
+.boss-bar .bb-open {
+  display: none;
+  font-family: var(--display);
+  font-size: 16px;
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffe36b, var(--sun));
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  padding: 0 14px 2px;
+}
+.boss-bar.open .bb-locks {
+  display: none;
+}
+.boss-bar.open .bb-open {
+  display: block;
+  animation: popIn 0.5s var(--spring) backwards;
+}
+.boss-bar.hit .bb-name {
+  animation: bossHit 0.5s;
+}
+@keyframes bossHit {
+  20% {
+    transform: translateX(-9px) scale(1.12);
+  }
+  45% {
+    transform: translateX(8px) scale(1.08);
+  }
+  70% {
+    transform: translateX(-4px);
+  }
+}
+.hole-intro.boss .hi-kicker {
+  background: var(--boss);
+  color: var(--ink);
+}
+.hole-intro.boss .hi-name {
+  font-size: clamp(46px, 8.6vw, 104px);
+  color: color-mix(in srgb, var(--boss) 40%, #fff);
+  animation: bossName 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) backwards 0.7s;
+}
+.hole-intro.boss .hi-par {
+  animation-delay: 1.35s;
+}
+.hole-intro.boss .hi-note {
+  font-weight: 800;
+  font-size: 18px;
+  text-shadow: 0 2px 0 var(--ink);
+  animation: popIn 0.5s var(--spring) backwards 1.55s;
+}
+@keyframes bossName {
+  0% {
+    opacity: 0;
+    transform: rotate(-9deg) scale(3.2);
+  }
+  60% {
+    opacity: 1;
+  }
+}

@@ -57,7 +57,7 @@ const MILLS: Record<Kit, { body: string; stone: string; cobble: string; trim: st
 /** How thick a ribbon of green is (see the course builder). */
 const FLOOR_T = 0.4;
 
-function bench(own: Own) {
+export function bench(own: Own) {
   const mesh = (
     into: THREE.Object3D,
     geo: THREE.BufferGeometry,
@@ -84,7 +84,7 @@ function bench(own: Own) {
  * Melts the meshes under `group` that share a paint into one, so a model of dozens of stones costs
  * a few draw calls. Anything in `keep` (moving parts, or pieces that fade on their own) is left be.
  */
-function bake(group: THREE.Object3D, own: Own, keep: THREE.Object3D[] = []): void {
+export function bake(group: THREE.Object3D, own: Own, keep: THREE.Object3D[] = []): void {
   group.updateMatrixWorld(true);
   const into = group.matrixWorld.clone().invert();
   const by = new Map<THREE.Material, THREE.Mesh[]>();

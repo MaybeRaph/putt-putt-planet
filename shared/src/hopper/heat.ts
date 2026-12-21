@@ -11,6 +11,11 @@ import { PRESTIGE } from './defs';
 export function turnUpHeat(hole: HoleInput, r: () => number, loop: number, world: string): void {
   const f = 1 + Math.min(PRESTIGE.maxSpeedUp, PRESTIGE.speedPerLoop * loop);
   const obstacles = (hole.obstacles ?? []).map((o) => quicken(o as Obstacle, f));
+  // A boss brings all the machinery its arena has room for.
+  if (hole.boss) {
+    hole.obstacles = obstacles;
+    return;
+  }
   const count = Math.min(PRESTIGE.maxHazards, PRESTIGE.hazards + loop - 1);
   // Well clear of everything where the hole allows; where it does not, a little closer.
   const spots = hazardSpots(hole, obstacles, r, 1, []);
@@ -69,6 +74,8 @@ function quicken(o: Obstacle, f: number): Obstacle {
     case 'mover':
     case 'pendulum':
     case 'roller':
+    case 'shutter':
+    case 'bridge':
       return { ...o, period: o.period / f };
     case 'magnet':
       return { ...o, strength: o.strength * f, period: o.period / f };

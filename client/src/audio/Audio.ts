@@ -1,4 +1,4 @@
-import type { CardId, Theme } from '@ppp/shared';
+import type { BossFigure, CardId, Theme } from '@ppp/shared';
 import { Music } from './Music';
 import { CaseMusic } from './caseMusic';
 // A real putter strike (CC0: "putt.wav" by 170129 on freesound.org, sound 408260), inlined as a
@@ -23,6 +23,7 @@ export class AudioEngine {
   private vol = { master: 0.8, music: 0.5, sfx: 0.8 };
   private pickupStreak = 0;
   private lastPickup = 0;
+  private lastSlam = 0;
   private lastWall = 0;
   private puttBuf: AudioBuffer | null = null;
   /** A world tune asked for before audio was unlocked; it starts on unlock. */
@@ -212,6 +213,79 @@ export class AudioEngine {
           this.tone(523 * [1, 1.26, 1.5][i], 0.5, 'sine', 0.24, { delay: i * 0.09 });
         break;
     }
+  }
+
+  /** A boss's roar, each in its own voice. */
+  roar(figure: BossFigure, loud = 1): void {
+    const deep = { mill: 72, candy: 118, king: 55, clock: 96, void: 38, fox: 150, kraken: 62, dragon: 48 }[
+      figure
+    ];
+    const g = 0.42 * loud;
+    this.tone(deep, 1.1, 'sawtooth', g * 0.55, { slide: 0.55, attack: 0.12 });
+    this.tone(deep * 1.51, 0.95, 'sawtooth', g * 0.32, { slide: 0.5, attack: 0.16 });
+    this.tone(deep * 0.5, 1.3, 'sine', g, { slide: 0.7, attack: 0.08 });
+    this.noise(1.05, g * 0.9, 'lowpass', 340 + deep * 5, { sweep: 0.35, q: 2 });
+    if (figure === 'clock')
+      for (let i = 0; i < 16; i++)
+        this.tone(2100 + (i % 2) * 340, 0.06, 'square', 0.05 * loud, { delay: i * 0.05 });
+    if (figure === 'fox' || figure === 'dragon')
+      this.tone(deep * 4, 0.8, 'triangle', g * 0.3, { slide: 1.7, attack: 0.2 });
+    if (figure === 'king')
+      [3100, 3900, 4700].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.04 * loud, { delay: 0.1 + i * 0.09 }));
+    if (figure === 'kraken' || figure === 'candy')
+      for (let i = 0; i < 7; i++)
+        this.tone(240 + i * 60, 0.09, 'sine', 0.12 * loud, { delay: 0.1 + i * 0.09, slide: 1.8 });
+  }
+
+  /** One of a boss's locks smashed: the crack, the falling chain, and a note higher each time. */
+  lockBreak(broken: number): void {
+    this.noise(0.14, 0.8, 'highpass', 2200);
+    this.tone(150, 0.3, 'sine', 0.6, { slide: 0.4 });
+    this.tone(1240, 0.2, 'square', 0.12, { slide: 0.7 });
+    for (let i = 0; i < 9; i++)
+      this.tone(2600 - i * 130 + (i % 2) * 420, 0.05, 'square', 0.05, { delay: 0.14 + i * 0.045 });
+    const up = [1, 1.25, 1.5, 2][Math.min(3, broken)];
+    this.tone(523 * up, 0.5, 'triangle', 0.26, { delay: 0.05 });
+    this.tone(784 * up, 0.5, 'triangle', 0.18, { delay: 0.14 });
+  }
+
+  /** The lid flies off the cup. */
+  cupOpens(): void {
+    [1, 1.26, 1.5, 2, 2.52, 3].forEach((n, i) =>
+      this.tone(392 * n, 0.5, 'triangle', 0.2, { delay: 0.25 + i * 0.07 }),
+    );
+    this.noise(0.9, 0.25, 'highpass', 5000, { delay: 0.3, sweep: 1.4 });
+  }
+
+  /** A gate, fist or tentacle coming down. `near` 0 to 1. */
+  slam(look: string, near: number): void {
+    const now = performance.now();
+    if (near < 0.05 || now - this.lastSlam < 70) return;
+    this.lastSlam = now;
+    const g = near * near;
+    if (look === 'shoji') {
+      this.noise(0.09, 0.4 * g, 'bandpass', 1100, { q: 2 });
+      this.tone(420, 0.07, 'triangle', 0.3 * g, { slide: 0.6 });
+    } else if (look === 'cog') {
+      this.tone(980, 0.16, 'square', 0.12 * g, { slide: 0.8 });
+      this.noise(0.12, 0.4 * g, 'bandpass', 2300, { q: 4 });
+    } else {
+      this.tone(74, 0.32, 'sine', 0.75 * g, { slide: 0.45 });
+      this.noise(0.24, 0.55 * g, 'lowpass', look === 'fist' ? 900 : 520, { sweep: 0.3 });
+    }
+  }
+
+  /** The boss goes down. */
+  bossDown(figure: BossFigure): void {
+    this.roar(figure, 0.8);
+    for (let i = 0; i < 6; i++) {
+      this.tone(96 - i * 8, 0.4, 'sine', 0.5, { delay: 0.5 + i * 0.13, slide: 0.4 });
+      this.noise(0.3, 0.35, 'lowpass', 700, { delay: 0.5 + i * 0.13, sweep: 0.3 });
+    }
+    [1, 1.25, 1.5, 2, 1.5, 2, 2.5, 3].forEach((n, i) => {
+      this.tone(523 * n, 0.34, 'square', 0.1, { delay: 1.2 + i * 0.1 });
+      this.tone(261 * n, 0.34, 'triangle', 0.17, { delay: 1.2 + i * 0.1 });
+    });
   }
 
   bumper(): void {

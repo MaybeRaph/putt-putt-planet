@@ -15,6 +15,7 @@ import {
   stageHole,
   type HopperMatch as HM,
 } from '../src/index';
+import { openCup } from './helpers/boss';
 
 beforeAll(async () => {
   await initPhysics();
@@ -33,6 +34,7 @@ function finishHole(m: HM, strokes: (e: string) => number): void {
       (m as unknown as { strokes: Record<string, number> }).strokes[e]++;
     }
     const c = m.hole.cup;
+    openCup(m.sim);
     m.sim.placeBall(e, [c[0] - 0.5, c[1] + 0.2, c[2]]);
     m.shoot(e, 1, 0, 0.1);
   }
@@ -158,7 +160,8 @@ describe('Planet Hopper', () => {
       const m = new HopperMatch({ seed, players: [players[0]], upgrades: {}, keepsakes: [] });
       for (let i = 0; i < SKELETON.length; i++) {
         const spec = m.makeSpec(i, null, null, seed % 3);
-        if (spec.kind === 'rest') continue;
+        // (A boss's arena is laid out by hand: a clock's two hands do turn round one point.)
+        if (spec.kind !== 'hole') continue;
         const h = stageHole(seed, i, spec);
         expect(h.obstacles.filter((o) => o.type === 'bumper').length).toBeLessThanOrEqual(4);
         const things = h.obstacles.flatMap((o) =>

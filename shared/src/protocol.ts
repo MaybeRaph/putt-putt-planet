@@ -132,6 +132,8 @@ export const MatchEventSchema = z.discriminatedUnion('type', [
   e('rest', ent),
   e('stuck', ent),
   e('collect', { ...ent, item: z.string() }),
+  e('lock', { ...ent, lock: z.number().int(), left: z.number().int() }),
+  e('swat', { ...ent, obstacle: z.string() }),
   e('card', { ...ent, card: z.enum(CARD_IDS), by: z.string().optional() }),
   e('holeStart', { hole: z.number().int() }),
   e('turn', { player: z.string() }),
@@ -180,6 +182,7 @@ export const ScoreStateSchema = z.object({
   rescue: z.array(z.string()),
   collected: z.array(z.object({ item: z.string(), kind: Kind, hole: z.number().int(), by: z.string() })),
   stats: z.record(z.string(), MatchStatsSchema).optional(),
+  broken: z.array(z.object({ lock: z.number().int(), tick: z.number().int() })).max(5).optional(),
   hopper: HopperStateSchema.optional(),
 });
 

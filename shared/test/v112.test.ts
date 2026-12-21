@@ -33,6 +33,7 @@ import {
   type HopperMatch as HM,
   type TrinketId,
 } from '../src/index';
+import { openCup } from './helpers/boss';
 
 beforeAll(async () => {
   await initPhysics();
@@ -60,6 +61,7 @@ function finishHole(m: Match, strokes: (e: string) => number): void {
     const n = strokes(e);
     for (let k = 0; k < n - 1; k++) priv(m).strokes[e]++;
     const c = m.hole.cup;
+    openCup(m.sim);
     m.sim.placeBall(e, [c[0] - 0.5, c[1] + 0.2, c[2]]);
     m.shoot(e, 1, 0, 0.1);
   }
@@ -365,6 +367,7 @@ describe('v1.12 match stats and real aces', () => {
     m.startHole(0);
     const c = m.hole.cup;
     priv(m).strokes.a = 1;
+    openCup(m.sim);
     m.sim.placeBall('a', [c[0] - 0.5, c[1] + 0.2, c[2]]);
     m.shoot('a', 1, 0, 0.1);
     priv(m).shotsThisHole.a = 2;

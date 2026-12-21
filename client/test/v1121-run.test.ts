@@ -16,6 +16,7 @@ import {
 import { EventBus } from '../src/core/EventBus';
 import { RemoteSession } from '../src/net/RemoteSession';
 import type { NetClient } from '../src/net/NetClient';
+import { openCup } from '../../shared/test/helpers/boss';
 
 /**
  * A real host (Lobby/Room/Match) and a real guest session playing Planet Hopper into its second
@@ -108,8 +109,10 @@ describe('v1.12.1 a long Planet Hopper run on a bad link', () => {
           const ball = match.sim.getBall(c.id!);
           if (!ball || ball.phase !== 'rest' || !match.canShoot(c.id!)) continue;
           const cup = match.hole.cup;
+          openCup(match.sim);
           match.sim.placeBall(c.id!, [cup[0] - 0.5, cup[1] + 0.2, cup[2]]);
-          say(c, { t: 'shot', seq: i, dir: [1, 0], power: 0.12 });
+          // (Firm enough to beat the black hole's pull on the last boss.)
+          say(c, { t: 'shot', seq: i, dir: [1, 0], power: 0.22 });
         }
       }
       // Let the link drain.

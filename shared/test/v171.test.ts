@@ -15,6 +15,7 @@ import {
   type Hole,
   type Vec3,
 } from '../src/index';
+import { openCup } from './helpers/boss';
 
 beforeAll(async () => {
   await initPhysics();
@@ -185,6 +186,7 @@ function openVote(n: number, upgrades: Record<string, number> = {}): HopperMatch
   m.startHole(0);
   for (const e of m.entrants) {
     const c = m.hole.cup;
+    openCup(m.sim);
     m.sim.placeBall(e, [c[0] - 0.5, c[1] + 0.2, c[2]]);
     m.shoot(e, 1, 0, 0.1);
   }

@@ -1,5 +1,6 @@
 import type { Hole, Vec3 } from '../schema';
 import { CARDS, type CardPlay } from '../hopper/cards';
+import type { BrokenLock } from './boss';
 import { Simulation } from './Simulation';
 
 const BALL = 'aim';
@@ -19,6 +20,13 @@ export class ShotPredictor {
   private readonly cached = new Map<string, Vec3[]>();
   private readonly lost = new WeakSet<Vec3[]>();
 
+  /** Boss holes: follow the fight (which locks are broken, and with that what is on the green). */
+  setBroken(log: BrokenLock[]): void {
+    if (log.length === this.sim.broken.length) return;
+    this.sim.setBroken(log);
+    this.cached.clear();
+  }
+
   /** Whether a path from `path` ends in the water or off the course. */
   endsLost(path: Vec3[]): boolean {
     return this.lost.has(path);
@@ -28,7 +36,9 @@ export class ShotPredictor {
   constructor(hole: Hole) {
     this.sim = new Simulation(hole, { activeCollectibles: [], skipMachinery: true });
     this.sim.step(); // builds the query pipeline
-    this.timed = hole.obstacles.some((o) => o.type === 'magnet' || (o.type === 'mover' && o.role === 'floor'));
+    this.timed = hole.obstacles.some(
+      (o) => o.type === 'magnet' || o.type === 'bridge' || (o.type === 'mover' && o.role === 'floor'),
+    );
   }
 
   /**
@@ -80,6 +90,7 @@ export class ShotPredictor {
     sim.addBall(BALL, from);
     if (!sim.shoot(BALL, dirX, dirZ, power, shot, beacon)) return [];
     sim.events.length = 0;
+    const broken = [...sim.broken];
     const out: Vec3[] = [[...from]];
     let length = 0;
     let bounces = 0;
@@ -108,6 +119,8 @@ export class ShotPredictor {
       out.push([...b.pos]);
       if (b.phase !== 'moving' || bounces > maxBounces + 1) break;
     }
+    // (A lock broken in the preview is still there.)
+    sim.broken = broken;
     return out;
   }
 
