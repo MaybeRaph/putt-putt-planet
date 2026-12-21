@@ -26,6 +26,7 @@ import { runHoleShots } from '../rendering/holeShot';
 import { LINK_DEAD_MS, LINK_QUIET_MS, NetClient } from '../net/NetClient';
 import { LocalHost } from '../net/LocalHost';
 import { answerInvite } from '../net/p2p';
+import { askToJoin, HostDesk, JoinError, roomsUrl } from '../net/rendezvous';
 import { RemoteSession } from '../net/RemoteSession';
 import { GreenSession } from '../net/GreenSession';
 import type { SessionPlayer } from './Session';
@@ -93,7 +94,13 @@ export class Game {
       if (st !== 'offline' || !this.room) return;
       if (this.net.kind === 'peer') {
         // A direct link can't be re-dialled: the host left or the network dropped.
-        this.ui.toast('Lost connection to the host', 'bad', 4000);
+        this.ui.toast(
+          this.roomByCode
+            ? 'Lost connection to the host. You can join again with the same code'
+            : 'Lost connection to the host',
+          'bad',
+          5000,
+        );
         this.endDirect();
         this.room = null;
         this.goMenu();
@@ -160,7 +167,8 @@ export class Game {
     } else this.goMenu();
     // Invite links: ?join=ABC123
     const join = q.get('join');
-    if (join) void this.joinRoom(join);
+    if (join && roomsUrl()) this.screens.multiplayer(join);
+    else if (join) void this.joinRoom(join);
     else if (this.net.token) void this.connect().catch(() => undefined); // resume a dropped room
   }
 
@@ -368,6 +376,14 @@ export class Game {
   private directAttempt: { cancel: () => void } | null = null;
   /** Hosting a direct (serverless) game in this client, if any. */
   localHost: LocalHost | null = null;
+  /** Hosting: keeps our room code working, when this build has the room service. */
+  desk: HostDesk | null = null;
+  /** The code we joined our direct game with (null: with a long invite code, or not at all). */
+  roomByCode: string | null = null;
+  /** The last code we joined with, to offer it again after a drop. */
+  lastCode = '';
+  /** Waiting for the host to let us into the room (see joinByCode). */
+  private entering: { ok: () => void; no: (e: Error) => void } | null = null;
   /** LAN server addresses when hosting on the local network (desktop app). */
   lanAddresses: string[] = [];
   /** Room we last asked to join, so a lost join can be repeated (see sayHelloAgain). */
@@ -439,7 +455,8 @@ export class Game {
       this.net.disconnect(); // goes back to the menu (status listener above)
       this.screens.notice(
         'Lost the link to the host',
-        'Nothing has come through from the host for over a minute. Ask them for a new invite. ' +
+        'Nothing has come through from the host for over a minute. ' +
+          (this.lastCode ? 'Join again with the same code. ' : 'Ask them for a new invite. ') +
           'If you use a VPN (such as NordVPN), turn it off first: VPNs often block direct links between players.',
       );
     }
@@ -449,6 +466,10 @@ export class Game {
   private endDirect(): void {
     this.directAttempt?.cancel();
     this.directAttempt = null;
+    this.entering = null;
+    this.roomByCode = null;
+    this.desk?.close();
+    this.desk = null;
     this.localHost?.shutdown();
     this.localHost = null;
     this.lanAddresses = [];
@@ -491,6 +512,44 @@ export class Game {
       if (invite.room) this.net.send({ t: 'joinRoom', code: invite.room });
     });
     return { reply, hostName: invite.host ?? 'your friend', connected };
+  }
+
+  /**
+   * Join a friend's direct game with its room code. `step` says how far along we are. Resolves once
+   * we are in the room; rejects with a message to show.
+   */
+  async joinByCode(code: string, step: (text: string) => void): Promise<void> {
+    this.endDirect();
+    const attempt = askToJoin(roomsUrl(), code, step);
+    this.directAttempt = attempt;
+    try {
+      const dc = await attempt.channel;
+      if (this.directAttempt !== attempt) return;
+      step('Joining…');
+      console.info('[direct] link to the host is open, joining the room');
+      this.net.useTarget({ kind: 'peer', channel: dc });
+      await this.net.connect(8000);
+      this.joinCode = code;
+      await new Promise<void>((ok, no) => {
+        this.entering = { ok, no };
+        setTimeout(() => no(new JoinError('silent')), 12_000);
+        this.net.send({ t: 'joinRoom', code });
+      });
+      this.roomByCode = this.lastCode = code;
+    } catch (e) {
+      if (this.directAttempt !== attempt) return; // the player moved on
+      if (e instanceof JoinError && e.v !== undefined) return this.refuseOtherVersion(e.v);
+      this.joinCode = null;
+      this.endDirect();
+      throw e;
+    } finally {
+      this.entering = null;
+    }
+  }
+
+  /** The player gave up on joining (or left the join screen). */
+  cancelJoin(): void {
+    if (this.directAttempt && !this.room) this.endDirect();
   }
 
   /** Join a game server at an address (LAN host or self-hosted server). */
@@ -566,7 +625,14 @@ export class Game {
   private onNet(m: S2CMsg): void {
     switch (m.t) {
       case 'joined':
-        if (this.localHost) this.localHost.roomCode = m.code;
+        if (this.localHost) {
+          this.localHost.roomCode = m.code;
+          const url = roomsUrl();
+          if (url && this.desk?.code !== m.code) {
+            this.desk?.close();
+            this.desk = new HostDesk(this.localHost, m.code, url);
+          }
+        }
         break;
       case 'welcome':
         if ((m.content ?? 1) !== CONTENT_VERSION) {
@@ -582,6 +648,7 @@ export class Game {
       case 'room': {
         const wasNull = !this.room;
         this.room = m.room;
+        this.entering?.ok();
         if (m.room.phase === 'lobby' && (this.state === 'lobby' || (wasNull && this.state === 'menu'))) {
           // Locker open from the lobby: keep it (the lobby redraws when the player goes back).
           if (this.state === 'lobby' && this.screens.inLobbySub) break;
@@ -644,6 +711,11 @@ export class Game {
       case 'error':
         if (m.code === 'no_hello') {
           this.sayHelloAgain();
+          break;
+        }
+        // Not let in (full, removed, just finishing): the join screen says so.
+        if (this.entering && !this.room) {
+          this.entering.no(new Error(m.message));
           break;
         }
         if (this.state === 'playing' && this.scene) this.scene.hud.message(m.message, 'bad', 2500);

@@ -1,4 +1,5 @@
 import {
+  ROOM_CODE,
   RULES,
   COURSES,
   dailyCourse,
@@ -71,6 +72,7 @@ import { standings } from './standings';
 import type { PlaceId } from './menuPlaces';
 import { WorldMap, type WorldInfo } from './WorldMap';
 import type { LocalHost } from '../net/LocalHost';
+import { roomsUrl } from '../net/rendezvous';
 import { LINK_QUIET_MS } from '../net/NetClient';
 import { casesScreen, casesToOpen, skinSwatch } from './cases';
 import { APP_VERSION } from '../version';
@@ -409,9 +411,11 @@ export class Screens {
   // Multiplayer
   // ------------------------------------------------------------------------------------------
 
-  multiplayer(): void {
+  /** @param joinNow a room code to join right away (invite links) */
+  multiplayer(joinNow?: string): void {
     const g = this.game;
     if (g.room) return g.returnToLobby();
+    if (roomsUrl()) return this.playByCode(joinNow);
     const code = h('input', {
       class: 'text code-input',
       maxlength: 6,
@@ -435,7 +439,6 @@ export class Screens {
         h('div', { class: 'mp2-txt' }, h('b', {}, title), h('p', {}, text)),
         h('div', { class: 'mp2-act' }, ...actions),
       );
-    const modeIcon = { relay: 'people', parallel: 'flag', versus: 'trophy', hopper: 'sparkle' };
     g.ui.showScreen(
       h(
         'div',
@@ -525,24 +528,7 @@ export class Screens {
             ),
           ),
         ),
-        h(
-          'section',
-          { class: 'mp2-modes' },
-          h('h3', { class: 'mp2-modes-title' }, 'Game modes'),
-          h(
-            'div',
-            { class: 'mp2-mode-row', 'data-stagger': '' },
-            ...(['relay', 'parallel', 'versus', 'hopper'] as const).map((m) =>
-              h(
-                'div',
-                { class: `mp2-mode m-${m}` },
-                h('div', { class: 'mp2-mode-ico' }, icon(modeIcon[m], 26)),
-                h('b', {}, MODE_INFO[m].label),
-                h('p', {}, MODE_INFO[m].desc),
-              ),
-            ),
-          ),
-        ),
+        this.modeCards(),
         promptBar([
           ['move', 'Move'],
           ['select', 'Select'],
@@ -550,6 +536,224 @@ export class Screens {
         ]),
       ),
     );
+  }
+
+  /** What you can play together, along the bottom of the Play with Friends screen. */
+  private modeCards(): HTMLElement {
+    const modeIcon = { relay: 'people', parallel: 'flag', versus: 'trophy', hopper: 'sparkle' };
+    return h(
+      'section',
+      { class: 'mp2-modes' },
+      h('h3', { class: 'mp2-modes-title' }, 'Game modes'),
+      h(
+        'div',
+        { class: 'mp2-mode-row', 'data-stagger': '' },
+        ...(['relay', 'parallel', 'versus', 'hopper'] as const).map((m) =>
+          h(
+            'div',
+            { class: `mp2-mode m-${m}` },
+            h('div', { class: 'mp2-mode-ico' }, icon(modeIcon[m], 26)),
+            h('b', {}, MODE_INFO[m].label),
+            h('p', {}, MODE_INFO[m].desc),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /** Play with Friends when there is a room service: one code for the whole crew. */
+  private playByCode(joinNow?: string): void {
+    const g = this.game;
+    const tidy = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const code = h('input', {
+      class: 'text code-input',
+      maxlength: 6,
+      placeholder: 'ABC234',
+      autocapitalize: 'characters',
+      autocomplete: 'off',
+      spellcheck: false,
+      'aria-label': 'Room code',
+      value: tidy(joinNow ?? g.lastCode).slice(0, 6),
+    });
+    const status = h('div', { class: 'mp2-status', role: 'status' });
+    const go = h('button', { class: 'btn primary big' }, 'Join');
+    /** Which try is on screen: an older one that ends late has nothing to say any more. */
+    let current = 0;
+    const idle = (trouble = '') => {
+      current++;
+      go.textContent = 'Join';
+      code.disabled = false;
+      clear(status);
+      status.classList.toggle('bad', !!trouble);
+      if (trouble) status.append(trouble);
+    };
+    const join = async () => {
+      if (code.disabled) {
+        // The button says Cancel now.
+        g.cancelJoin();
+        return idle();
+      }
+      if (code.value.length !== 6) return idle('Room codes have 6 letters and numbers.');
+      if (!ROOM_CODE.test(code.value))
+        return idle('Codes never have the letters I and O, or the numbers 1 and 0. Check it once more.');
+      idle();
+      const mine = current;
+      code.disabled = true;
+      go.textContent = 'Cancel';
+      const text = h('span', {});
+      status.append(h('div', { class: 'spinner small' }), text);
+      try {
+        await g.joinByCode(code.value, (s) => (text.textContent = s));
+      } catch (e) {
+        if (mine === current) idle((e as Error).message);
+      }
+    };
+    code.addEventListener('input', () => (code.value = tidy(code.value)));
+    code.addEventListener('keydown', (e) => e.key === 'Enter' && void join());
+    go.onclick = () => void join();
+    const lan = !!window.pppNative?.startLanServer;
+    const band = (kind: string, ic: string, title: string, text: string, ...body: HTMLElement[]) =>
+      h(
+        'section',
+        { class: `mp2-col card2 ${kind}` },
+        h(
+          'div',
+          { class: 'mp2-head' },
+          h('span', { class: 'mp2-tag' }, icon(ic, 20), title),
+          h('span', { class: 'mp2-sub' }, text),
+        ),
+        h('div', { class: 'mp2-one' }, ...body),
+      );
+    g.ui.showScreen(
+      h(
+        'div',
+        { class: 'screen mp2' },
+        this.header('Play with Friends', () => this.mainMenu()),
+        h(
+          'div',
+          { class: 'mp2-body' },
+          band(
+            'direct',
+            'home',
+            'Host',
+            'Your game runs the room.',
+            h('p', {}, 'You get one code. Up to 5 friends type it to join, even in the middle of a game.'),
+            h(
+              'button',
+              { class: 'btn primary big', 'data-autofocus': '', onclick: () => void g.hostDirect() },
+              'Host a game',
+            ),
+          ),
+          band(
+            'online',
+            'key',
+            'Join',
+            'Type the code from your friend.',
+            h('div', { class: 'mp2-code' }, code, go),
+            status,
+          ),
+        ),
+        h(
+          'div',
+          { class: 'mp2-other' },
+          h('b', {}, 'Other ways:'),
+          h('button', { class: 'btn small', onclick: () => this.joinDirect() }, 'Enter a long invite code'),
+          lan
+            ? h('button', { class: 'btn small', onclick: () => void g.hostLan() }, 'Host on this network')
+            : null,
+          h('button', { class: 'btn small', onclick: () => this.joinAddress() }, 'Join by address'),
+        ),
+        this.modeCards(),
+        promptBar([
+          ['move', 'Move'],
+          ['select', 'Select'],
+          ['back', 'Back'],
+        ]),
+      ),
+    );
+    g.ui.onLeave(() => g.cancelJoin());
+    if (joinNow) void join();
+  }
+
+  /** Put exactly this text on the clipboard. */
+  private copyPlain(text: string, done: string): void {
+    const native = window.pppNative?.copyText;
+    void Promise.resolve(native ? native(text) : navigator.clipboard.writeText(text)).then(
+      () => this.game.ui.toast(done, 'good'),
+      () => this.game.ui.toast(text),
+    );
+  }
+
+  /** The room code in big tiles. */
+  private codeTiles(code: string): HTMLElement {
+    return h(
+      'div',
+      { class: 'lb-tiles', 'aria-label': `Room code ${code}` },
+      ...[...code].map((ch, i) => h('span', { style: `--i:${i}` }, ch)),
+    );
+  }
+
+  private codePanelEl: HTMLElement | null = null;
+  private codePanelHost: LocalHost | null = null;
+
+  /**
+   * Host of a direct game: the one code for everyone, whether it works right now, and the long
+   * invite codes underneath for when it doesn't. (Kept across lobby refreshes.)
+   */
+  private codePanel(host: LocalHost): HTMLElement {
+    const g = this.game;
+    const desk = g.desk;
+    if (!desk) return this.invitePanel(host);
+    if (this.codePanelEl && this.codePanelHost === host) return this.codePanelEl;
+    const say = h('div', { class: 'lb-status', role: 'status' });
+    const joining = h('div', { class: 'lb-joining' });
+    const copy = h(
+      'button',
+      { class: 'chip2 lb-copy', onclick: () => this.copyPlain(desk.code, 'Room code copied!') },
+      'Copy code',
+    );
+    const more = h(
+      'details',
+      { class: 'lb-more' },
+      h('summary', {}, 'Code not working? Use a long invite code'),
+      this.invitePanel(host),
+    );
+    const render = () => {
+      const open = desk.state === 'open';
+      say.className = `lb-status ${desk.state}`;
+      say.textContent = open
+        ? 'Friends pick Play with Friends and type this code.'
+        : desk.state === 'connecting'
+          ? 'Getting the code ready…'
+          : desk.state === 'offline'
+            ? "New friends can't use the code right now. Trying again…"
+            : "This code can't be used. Leave and host again.";
+      const links = host.invites().filter((i) => i.byCode);
+      const busy = links.filter((i) => i.state === 'waiting' || i.state === 'connecting').length;
+      const failed = links.some((i) => i.state === 'failed');
+      joining.textContent = busy
+        ? busy > 1
+          ? `${busy} friends are connecting…`
+          : 'A friend is connecting…'
+        : failed
+          ? "A friend couldn't connect. A VPN on either side can be the cause."
+          : '';
+    };
+    desk.onState = render;
+    host.bus.on('invites', render);
+    render();
+    this.codePanelEl = h(
+      'div',
+      { class: 'lb-code card2' },
+      h('div', { class: 'lb-label' }, 'Room code'),
+      this.codeTiles(desk.code),
+      say,
+      joining,
+      copy,
+      more,
+    );
+    this.codePanelHost = host;
+    return this.codePanelEl;
   }
 
   /** Copy + (on phones) share-sheet buttons for a code. */
@@ -719,6 +923,7 @@ export class Screens {
     const rows = new Map<number, HTMLElement>();
     const render = () => {
       for (const inv of host.invites()) {
+        if (inv.byCode) continue; // typed the room code: see codePanel
         let row = rows.get(inv.id);
         if (!row) {
           row = h('div', { class: 'invite' });
@@ -993,14 +1198,15 @@ export class Screens {
 
   /**
    * Whether the pause menu offers Invite: in a friends' game with a free seat (late joiners can
-   * jump in), but not the daily challenge, and not for a direct-game guest (only its host invites).
+   * jump in), but not the daily challenge, and not for a direct-game guest without a room code
+   * (only its host invites).
    */
   private canInvite(): boolean {
     const g = this.game;
     const room = g.room;
     if (!room || !g.scene || room.mode === 'daily') return false;
     if (room.players.length >= RULES.maxPlayers) return false;
-    return !!g.localHost || g.net.kind !== 'peer';
+    return !!g.localHost || g.net.kind !== 'peer' || !!g.roomByCode;
   }
 
   /** Pause menu: the room code (or, hosting a direct game, invite codes) so a friend can join mid-game. */
@@ -1015,7 +1221,7 @@ export class Screens {
           'div',
           { class: 'modal wide invite-modal' },
           h('h2', {}, 'Invite a friend'),
-          this.invitePanel(g.localHost),
+          this.codePanel(g.localHost),
           back,
         ),
       );
@@ -1036,7 +1242,7 @@ export class Screens {
           { class: 'muted' },
           lan
             ? 'Your friend picks Play with Friends → Join by address, then types the address and this room code.'
-            : 'Your friend picks Play with Friends → Join a room and types this code. They jump straight into the game.',
+            : 'Your friend picks Play with Friends and types this code. They jump straight into the game.',
         ),
         h(
           'div',
@@ -1057,11 +1263,11 @@ export class Screens {
             {
               class: 'btn primary',
               'data-autofocus': '',
-              onclick: () => copy(room.code, 'Room code copied!'),
+              onclick: () => this.copyPlain(room.code, 'Room code copied!'),
             },
             'Copy code',
           ),
-          lan
+          lan || g.roomByCode
             ? null
             : h(
                 'button',
@@ -1099,6 +1305,7 @@ export class Screens {
       meReady,
       g.lanAddresses,
       !!g.localHost,
+      !!g.desk,
       this.p.level,
       starsTotal(this.p),
       green,
@@ -1253,7 +1460,7 @@ export class Screens {
       },
       this.header('Lobby', () => g.leaveOnline()),
       g.localHost
-        ? this.invitePanel(g.localHost)
+        ? this.codePanel(g.localHost)
         : h(
             'div',
             { class: 'lb-code card2' },
@@ -1262,7 +1469,7 @@ export class Screens {
               { class: 'lb-label' },
               g.lanAddresses.length
                 ? 'Local network game'
-                : g.net.kind === 'peer'
+                : g.net.kind === 'peer' && !g.roomByCode
                   ? 'Direct game'
                   : 'Room code',
             ),
@@ -1279,7 +1486,9 @@ export class Screens {
                   h('b', {}, g.lanAddresses.join('  or  ')),
                 )
               : g.net.kind === 'peer'
-                ? null
+                ? g.roomByCode
+                  ? h('div', { class: 'lb-status' }, 'More friends can join with this code.')
+                  : null
                 : h(
                     'button',
                     { class: 'chip2 lb-copy', onclick: copy },
@@ -1613,7 +1822,10 @@ export class Screens {
     const palette = h('div', { class: 'lk-saber' });
     const updatePalette = () => {
       for (const button of palette.querySelectorAll<HTMLElement>('button[data-part]'))
-        button.setAttribute('aria-pressed', String(build[button.dataset.part as Part] === button.dataset.value));
+        button.setAttribute(
+          'aria-pressed',
+          String(build[button.dataset.part as Part] === button.dataset.value),
+        );
     };
     const choose = (part: Part, value: string) => {
       (build as Record<Part, string>)[part] = value;

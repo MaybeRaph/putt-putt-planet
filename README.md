@@ -20,6 +20,7 @@ Then open http://localhost:5173. `npm run dev` starts the Vite client (`:5173`) 
 
 | Way | Needs | How |
 |---|---|---|
+| **Room code** | the room service (see `service/README.md`); not online yet | *Play with Friends → Host a game* shows one 6-letter code. Up to 5 friends type it under *Join*, also in the middle of a game. The service only introduces the games to each other; the game then runs directly between the players. |
 | **Direct (no server)** | nothing but the game | *Play with Friends → Host direct game*, then **Create invite code** for each friend. Send it (Messages, Discord…); they choose *Enter invite code*, paste it and send back the **reply code**, which you paste under that invite. Codes are short (under 200 letters and digits) and survive chat formatting. The game runs on the host's device. The host can remove a player with **✕ Remove** on their card in the lobby, or from *Pause → Players* during a game. |
 | **Local network** | desktop app on the host | *Host on local network* shows an address + room code; friends use *Join by address*. Friends without the app can also open `http://<address>:8787` in a browser on the same Wi-Fi. |
 | **Online server** | a deployed server (see Deployment) | *Create room* / *Join a room* with the 6-letter code or invite link. |

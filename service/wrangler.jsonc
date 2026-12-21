@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ppp-rooms",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "send_metrics": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomDesk" },
+      { "name": "RELAY", "class_name": "RelayBudget" },
+    ],
+  },
+  // SQLite-backed: the only kind the free plan has.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDesk", "RelayBudget"] }],
+  // Per connection address, per minute (hosting, joining and wrong codes together).
+  "ratelimits": [{ "name": "TRIES", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+  "vars": { "RELAY_LOGINS_PER_MONTH": "2000" },
+}

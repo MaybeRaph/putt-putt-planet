@@ -83,7 +83,7 @@ export async function decodeCode(code: string): Promise<InvitePayload> {
 /**
  * Wait until ICE gathering finishes (codes are not trickled). Gathering often never "completes"
  * (an unanswered IPv6 STUN probe holds it open), so stop shortly after the first public
- * (server-reflexive) address arrives, or after `ms` at most.
+ * (server-reflexive) or relay address arrives, or after `ms` at most.
  */
 export function gatherComplete(pc: RTCPeerConnection, ms = 5000): Promise<void> {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
@@ -98,7 +98,7 @@ export function gatherComplete(pc: RTCPeerConnection, ms = 5000): Promise<void> 
     };
     const check = () => pc.iceGatheringState === 'complete' && done();
     const onCand = (e: RTCPeerConnectionIceEvent) => {
-      if (!early && e.candidate?.candidate.includes(' typ srflx')) early = window.setTimeout(done, 1200);
+      if (!early && / typ (srflx|relay)/.test(e.candidate?.candidate ?? '')) early = window.setTimeout(done, 1200);
     };
     pc.addEventListener('icegatheringstatechange', check);
     pc.addEventListener('icecandidate', onCand);
@@ -178,6 +178,8 @@ export function keepKnocking(
   });
 }
 
+/** With a room code both games are at it at the same moment, so a link that can work does so soon. */
+export const CODE_KNOCK_MS = 45_000;
 /** How long each side keeps trying while the other is still copying/pasting codes. */
 export const GUEST_KNOCK_MS = 15 * 60_000;
 export const HOST_KNOCK_MS = 3 * 60_000;
@@ -253,21 +255,23 @@ export async function logRoute(pc: RTCPeerConnection, label: string): Promise<vo
 }
 
 /**
- * Guest side: turn a host's invite code into a reply code. Resolves `channel` once the host
- * has accepted the reply and the data channel is open.
+ * Guest side: answer a host's offer. `channel` resolves once the host has our answer and the data
+ * channel is open; it rejects when that doesn't happen within `knockMs`.
  */
-export async function answerInvite(inviteCode: string): Promise<{
-  reply: string;
-  invite: InvitePayload;
+export async function answerOffer(
+  offerSdp: string,
+  iceServers: RTCIceServer[],
+  knockMs: number,
+): Promise<{
+  /** Our answer, for the host. */
+  sdp: string;
   channel: Promise<RTCDataChannel>;
   pc: RTCPeerConnection;
-  /** Give up on this attempt (the player pasted another invite): closes the link quietly. */
+  /** Give up on this attempt (the player tried something else): closes the link quietly. */
   cancel: () => void;
 }> {
-  const invite = await decodeCode(inviteCode);
-  if (!invite.room) throw new Error("That's a reply code — paste the invite code your host sent you");
-  const offer = splitCandidates(invite.sdp);
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  const offer = splitCandidates(offerSdp);
+  const pc = new RTCPeerConnection({ iceServers });
   const opened = new Promise<RTCDataChannel>((resolve) => {
     pc.ondatachannel = (e) => {
       const dc = e.channel;
@@ -278,7 +282,6 @@ export async function answerInvite(inviteCode: string): Promise<{
   await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
   await pc.setLocalDescription(await pc.createAnswer());
   await gatherComplete(pc);
-  const reply = await encodeCode({ sdp: pc.localDescription!.sdp });
   let cancelled = false;
   let stopRelink = () => {};
   const cancel = () => {
@@ -292,15 +295,32 @@ export async function answerInvite(inviteCode: string): Promise<{
   });
   const channel = Promise.race([
     opened.then((dc) => (cancelled ? new Promise<RTCDataChannel>(() => undefined) : dc)),
-    keepKnocking(pc, offer.candidates, offer.mid, GUEST_KNOCK_MS).then(async (ok) => {
+    keepKnocking(pc, offer.candidates, offer.mid, knockMs).then(async (ok) => {
       // A cancelled attempt never settles: no error toast for a link the player abandoned.
       if (cancelled) return new Promise<RTCDataChannel>(() => undefined);
       if (ok) return opened;
       pc.close();
       throw new Error(
-        "Couldn't connect to the host. Check they pasted your reply code, then try a new invite. Some networks (mobile hotspots, school/office Wi-Fi) block direct links — the same Wi-Fi always works.",
+        "Couldn't connect to the host. A VPN or a strict network (mobile hotspots, school/office Wi-Fi) can block direct links: turn the VPN off or try another network. The same Wi-Fi always works.",
       );
     }),
   ]);
-  return { reply, invite, channel, pc, cancel };
+  return { sdp: pc.localDescription!.sdp, channel, pc, cancel };
+}
+
+/**
+ * Guest side without the room service: turn a host's invite code into a reply code. Resolves
+ * `channel` once the host has accepted the reply and the data channel is open.
+ */
+export async function answerInvite(inviteCode: string): Promise<{
+  reply: string;
+  invite: InvitePayload;
+  channel: Promise<RTCDataChannel>;
+  pc: RTCPeerConnection;
+  cancel: () => void;
+}> {
+  const invite = await decodeCode(inviteCode);
+  if (!invite.room) throw new Error("That's a reply code — paste the invite code your host sent you");
+  const { sdp, channel, pc, cancel } = await answerOffer(invite.sdp, ICE_SERVERS, GUEST_KNOCK_MS);
+  return { reply: await encodeCode({ sdp }), invite, channel, pc, cancel };
 }

@@ -99,7 +99,9 @@ export class Room {
   join(conn: Conn): Member | string {
     if (this.members.has(conn.id!))
       return this.resume(this.members.get(conn.id!)!.token, conn) ?? 'Could not rejoin';
-    if (this.kicked.has(conn.id!)) return 'The host removed you from this game';
+    // A new invite from the host is their OK to come back; the room code is not.
+    if (this.kicked.has(conn.id!) && (conn.viaCode || !this.lobby.opts.rejoinAfterKick))
+      return 'The host removed you from this game';
     // A run that is under way takes new players too, unless it is just finishing.
     if (this.phase !== 'lobby' && (!this.match || this.match.phase === 'courseEnd'))
       return 'That game is just finishing. Try again in a moment';
@@ -186,7 +188,7 @@ export class Room {
     const by = this.members.get(byId);
     const conn = target.conn;
     this.send(target, { t: 'kicked', message: `${by?.name ?? 'The host'} removed you from the game` });
-    if (!this.lobby.opts.rejoinAfterKick) this.kicked.add(targetId);
+    this.kicked.add(targetId);
     this.leave(targetId, `${target.name} was removed by the host`);
     if (conn) this.lobby.opts.onKick?.(conn);
     return null;

@@ -25,6 +25,8 @@ export interface Conn {
   /** token-bucket rate limiter */
   bucket: number;
   lastRefill: number;
+  /** Came in with the room code, which a kicked player still has: a kick is final for them. */
+  viaCode?: boolean;
 }
 
 /**
@@ -54,7 +56,7 @@ export class Lobby {
       interval?: Interval;
       /** Called after a player was kicked, so the host can drop their connection. */
       onKick?: (conn: Conn) => void;
-      /** Let a kicked player back in (direct games: the host has to hand out a new invite anyway). */
+      /** Let a kicked player back in with a new invite from the host (not with the room code). */
       rejoinAfterKick?: boolean;
     } = { daily: true },
   ) {

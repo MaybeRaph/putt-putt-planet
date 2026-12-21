@@ -135,6 +135,36 @@ describe('Lobby + Room', () => {
     expect(d.last('dailyBoard')?.par).toBeGreaterThanOrEqual(2);
   });
 
+  it('lets a removed player back in with a new invite, but not with the room code', () => {
+    const direct = new Lobby({ profiles: new ProfileStore(dir), board: new DailyBoard(dir) }, false, {
+      rejoinAfterKick: true,
+    });
+    const join = (id: string, viaCode: boolean) => {
+      const c = fakeConn();
+      c.conn.viaCode = viaCode;
+      const send = (msg: object) => direct.onMessage(c.conn, JSON.stringify(msg));
+      send({ t: 'hello', profile: defaultProfile(id, id), content: CONTENT_VERSION });
+      return { ...c, send };
+    };
+    const host = join('g_khost', false);
+    host.send({ t: 'createRoom' });
+    const { code } = host.last('joined')!;
+    const first = join('g_kicked', true);
+    first.send({ t: 'joinRoom', code });
+    expect(host.last('room')?.room.players.length).toBe(2);
+    host.send({ t: 'kick', id: 'g_kicked' });
+    expect(first.last('kicked')).toBeTruthy();
+
+    const again = join('g_kicked', true);
+    again.send({ t: 'joinRoom', code });
+    expect(again.last('error')?.message).toMatch(/removed you/);
+    expect(host.last('room')?.room.players.length).toBe(1);
+    const invited = join('g_kicked', false);
+    invited.send({ t: 'joinRoom', code });
+    expect(host.last('room')?.room.players.length).toBe(2);
+    direct.shutdown();
+  });
+
   it('holds up to 6 players and turns the 7th away', () => {
     const conns = Array.from({ length: 7 }, () => fakeConn());
     conns.forEach((c, i) =>

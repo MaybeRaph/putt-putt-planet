@@ -30,3 +30,4 @@ export * from './hopper/HopperMatch';
 export * from './hopper/cardLab';
 export * from './hopper/rewards';
 export * from './cases';
+export * from './rooms';
