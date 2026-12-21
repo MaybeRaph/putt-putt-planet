@@ -1768,6 +1768,15 @@ export class CourseView {
       }
   }
 
+  /** Put everything that was picked up back (the Card Green starts a hole over without reloading). */
+  restoreItems(): void {
+    for (const it of this.items.values()) {
+      it.taken = false;
+      it.obj.visible = true;
+      it.obj.scale.setScalar(1);
+    }
+  }
+
   /** Animate an item being collected (flies up to the ball, shrinks). */
   collect(id: string): THREE.Vector3 | null {
     const it = this.items.get(id);

@@ -1,4 +1,14 @@
-import type { BallPhase, Course, GameMode, Loadout, MatchEvent, ScoreState, Vec3 } from '@ppp/shared';
+import type {
+  BallPhase,
+  CardId,
+  CardPlay,
+  Course,
+  GameMode,
+  Loadout,
+  MatchEvent,
+  ScoreState,
+  Vec3,
+} from '@ppp/shared';
 import type { EventBus } from './EventBus';
 
 /** Ball state ready for rendering (already interpolated). */
@@ -54,7 +64,14 @@ export interface Session {
   players(): SessionPlayer[];
   myEntrant(): string;
   canShoot(): boolean;
-  shoot(dirX: number, dirZ: number, power: number): void;
+  /** Take the putt, perhaps with a Club Card. */
+  shoot(dirX: number, dirZ: number, power: number, play?: CardPlay): void;
+  /** The Club Cards I may play now (empty where there are none). */
+  hand(): CardId[];
+  /** Play a card on my rolling ball. */
+  act(card: CardId, dirX: number, dirZ: number): void;
+  /** The Card Green: step to another hole. */
+  readonly lab?: { count: number; go(by: number): void };
   reposition(): void;
   /** Skip the hole-end wait (solo / host). */
   advance(): void;

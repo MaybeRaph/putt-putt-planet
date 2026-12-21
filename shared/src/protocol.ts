@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { RULES } from './config';
 import { ProfileSchema } from './profile';
+import { CARD_IDS } from './hopper/cards';
 import { HopperStateSchema, MAX_STAGES, StageSpecSchema } from './hopper/defs';
 
 /**
@@ -112,6 +113,7 @@ export const MatchEventSchema = z.discriminatedUnion('type', [
   e('rest', ent),
   e('stuck', ent),
   e('collect', { ...ent, item: z.string() }),
+  e('card', { ...ent, card: z.enum(CARD_IDS) }),
   e('holeStart', { hole: z.number().int() }),
   e('turn', { player: z.string() }),
   e('penalty', { entrant: z.string(), reason: z.enum(['water', 'oob']) }),

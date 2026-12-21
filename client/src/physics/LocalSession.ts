@@ -1,4 +1,16 @@
-import { DT, HopperMatch, Match, type Course, type GameMode, type Loadout, type ScoreState, type Vec3 } from '@ppp/shared';
+import {
+  CardLab,
+  DT,
+  HopperMatch,
+  Match,
+  type CardId,
+  type CardPlay,
+  type Course,
+  type GameMode,
+  type Loadout,
+  type ScoreState,
+  type Vec3,
+} from '@ppp/shared';
 import { EventBus } from '../core/EventBus';
 import type { RenderBall, Session, SessionEvents, SessionPlayer } from '../core/Session';
 
@@ -14,6 +26,7 @@ export class LocalSession implements Session {
   private prev = new Map<string, Vec3>();
   private finished = false;
   timeScale = 1;
+  readonly lab?: { count: number; go(by: number): void };
   private readonly player: SessionPlayer;
 
   constructor(
@@ -29,6 +42,8 @@ export class LocalSession implements Session {
     this.player = { id: localPlayerId, name, loadout, connected: true, isHost: true };
     this.match = match ?? new Match({ mode, holes, players: [{ id: localPlayerId, name }] });
     this.match.startHole(Math.min(startHole, holes.length - 1));
+    const m = this.match;
+    if (m instanceof CardLab) this.lab = { count: holes.length, go: (by) => m.go(by) };
     this.snapshotPrev();
   }
 
@@ -98,8 +113,16 @@ export class LocalSession implements Session {
     return this.match.canShoot(this.localPlayerId);
   }
 
-  shoot(dirX: number, dirZ: number, power: number): void {
-    this.match.shoot(this.localPlayerId, dirX, dirZ, power);
+  shoot(dirX: number, dirZ: number, power: number, play?: CardPlay): void {
+    this.match.shoot(this.localPlayerId, dirX, dirZ, power, play);
+  }
+
+  hand(): CardId[] {
+    return this.match.hand(this.localPlayerId);
+  }
+
+  act(card: CardId, dirX: number, dirZ: number): void {
+    this.match.act(this.localPlayerId, card, dirX, dirZ);
   }
 
   reposition(): void {

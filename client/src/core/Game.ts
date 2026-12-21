@@ -1,6 +1,8 @@
 import {
+  CardLab,
   CONTENT_VERSION,
   COURSES,
+  cardCourse,
   HopperMatch,
   buildRunSummary,
   hopperCourse,
@@ -131,7 +133,9 @@ export class Game {
     const dev = q.get('course') ? getCourse(q.get('course')!) : undefined;
     // Dev shortcut: ?hopStage=12&seed=31&omen=fog previews one generated Planet Hopper stage.
     const hopStage = q.get('hopStage');
-    if (dev) this.startLocal(dev, 'solo', Number(q.get('hole') ?? 1) - 1);
+    // Dev shortcut: ?cards opens the Card Green (&hole=4 on its fourth hole).
+    if (q.has('cards')) this.startCardLab(Number(q.get('hole') ?? 1) - 1);
+    else if (dev) this.startLocal(dev, 'solo', Number(q.get('hole') ?? 1) - 1);
     else if (hopStage !== null) {
       const m = new HopperMatch({
         seed: Number(q.get('seed') ?? 1),
@@ -253,6 +257,23 @@ export class Game {
         startHole,
       );
       this.beginPlaying(session);
+      this.ui.setLoading(null);
+    }, 30);
+  }
+
+  /** The Card Green: practice with every Club Card (V2.0, not in the menus yet). */
+  startCardLab(hole = 0): void {
+    this.state = 'loading';
+    this.ui.showScreen(null);
+    this.ui.setLoading('Shuffling the Club Cards…');
+    setTimeout(() => {
+      this.hideBackdrop();
+      const p = this.profile.profile;
+      const course = cardCourse();
+      const match = new CardLab({ id: p.id, name: p.name }, course);
+      this.beginPlaying(
+        new LocalSession(course, 'solo', p.id, p.name, this.profile.loadout(), course.holes, hole, match),
+      );
       this.ui.setLoading(null);
     }, 30);
   }

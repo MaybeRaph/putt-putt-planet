@@ -1,4 +1,4 @@
-import type { Theme } from '@ppp/shared';
+import type { CardId, Theme } from '@ppp/shared';
 import { Music } from './Music';
 import { CaseMusic } from './caseMusic';
 // A real putter strike (CC0: "putt.wav" by 170129 on freesound.org, sound 408260), inlined as a
@@ -173,6 +173,31 @@ export class AudioEngine {
 
   land(speed: number): void {
     this.tone(140, 0.1, 'sine', Math.min(0.5, speed * 0.06), { slide: 0.6 });
+  }
+
+  /** A Club Card taking effect. */
+  card(id: CardId): void {
+    switch (id) {
+      case 'lob':
+        this.noise(0.35, 0.3, 'bandpass', 500, { q: 1.5, sweep: 5 });
+        this.tone(260, 0.3, 'sine', 0.25, { slide: 2.6 });
+        break;
+      case 'curve':
+        this.noise(0.4, 0.22, 'bandpass', 900, { q: 4, sweep: 2.2 });
+        break;
+      case 'brake':
+        this.noise(0.22, 0.55, 'bandpass', 3200, { q: 5, sweep: 0.35 });
+        this.tone(120, 0.14, 'sine', 0.5, { slide: 0.5, delay: 0.1 });
+        break;
+      case 'gust':
+        this.noise(0.7, 0.55, 'bandpass', 380, { q: 1.2, sweep: 3 });
+        this.noise(0.5, 0.25, 'highpass', 2500, { sweep: 0.4, delay: 0.08 });
+        break;
+      case 'split':
+        for (let i = 0; i < 3; i++)
+          this.tone(420 + i * 160, 0.1, 'triangle', 0.32, { delay: i * 0.05, slide: 1.5 });
+        break;
+    }
   }
 
   bumper(): void {

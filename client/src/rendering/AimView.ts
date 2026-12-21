@@ -26,7 +26,9 @@ export class AimView {
   private readonly dots: THREE.InstancedMesh;
   private readonly ticks: THREE.Mesh[] = [];
   palette: Palette = 'default';
-  private readonly MAX_DOTS = 64;
+  private readonly MAX_DOTS = 150;
+  /** Where a Lob comes down. */
+  private readonly spot: THREE.Mesh;
   /** v1.12 Planet Hopper Laser Sight level (0-3): a longer preview with extra bounces. */
   laser = 0;
 
@@ -72,6 +74,12 @@ export class AimView {
     );
     this.dots.frustumCulled = false;
     this.root.add(this.dots);
+    this.spot = new THREE.Mesh(
+      new THREE.RingGeometry(0.2, 0.28, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false }),
+    );
+    this.spot.renderOrder = 10;
+    this.root.add(this.spot);
     this.root.visible = false;
   }
 
@@ -91,9 +99,19 @@ export class AimView {
    * @param power 0..1
    * @param path ball centres along the putt, or null for the direction-only preview shown
    *   before charging
+   * @param also paths of a Split's side balls
+   * @param lands the path is a Lob's: ring the spot where it comes down (`lost`: off the course)
    */
-  show(ball: THREE.Vector3, angle: number, power: number, path: Vec3[] | null): void {
+  show(
+    ball: THREE.Vector3,
+    angle: number,
+    power: number,
+    path: Vec3[] | null,
+    also: Vec3[][] = [],
+    lands: 'no' | 'yes' | 'lost' = 'no',
+  ): void {
     this.root.visible = true;
+    this.arrow.visible = true;
     const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
     const ground = ball.clone().setY(ball.y - PHYSICS.ballRadius + 0.02);
     const len = 0.35 + power * 2.2;
@@ -114,26 +132,46 @@ export class AimView {
       [ball.x, ball.y, ball.z],
       [ball.x + dir.x * this.reach(power).distance, ball.y, ball.z + dir.z * this.reach(power).distance],
     ];
+    const m = new THREE.Matrix4();
+    let n = 0;
+    for (const l of [line as Vec3[], ...also]) {
+      const pts = this.dotted(l, this.MAX_DOTS - n);
+      pts.forEach((p, i) => {
+        // A lob's dots stay big to the end: the landing is what you are aiming.
+        const size = lands !== 'no' ? 1.15 : 1.3 - i / pts.length;
+        m.makeScale(size, size, size).setPosition(p.x, p.y - PHYSICS.ballRadius * 0.7, p.z);
+        this.dots.setMatrixAt(n++, m);
+      });
+    }
+    this.dots.count = n;
+    const end = path?.[path.length - 1];
+    this.spot.visible = lands !== 'no' && !!end;
+    if (end) this.spot.position.set(end[0], end[1] - PHYSICS.ballRadius + 0.03, end[2]);
+    // Size as well as colour, so red against white never has to be told apart.
+    this.spot.scale.setScalar(lands === 'lost' ? 0.55 : 1);
+    (this.spot.material as THREE.MeshBasicMaterial).color.set(lands === 'lost' ? '#ff4f5a' : '#ffffff');
+    this.dots.instanceMatrix.needsUpdate = true;
+  }
+
+  /** While a Gust is ready: only an arrow at the rolling ball, along the wind. */
+  showWind(ball: THREE.Vector3, angle: number): void {
+    this.show(ball, angle, 0.45, [], []);
+    this.arrowMat.color.set('#9fe8ff');
+    this.ticks.forEach((t) => (t.visible = false));
+  }
+
+  private dotted(line: Vec3[], most: number): THREE.Vector3[] {
     const pts: THREE.Vector3[] = [];
     let next = 0.5;
     let travelled = 0;
-    for (let i = 1; i < line.length && pts.length < this.MAX_DOTS; i++) {
+    for (let i = 1; i < line.length && pts.length < most; i++) {
       const a = new THREE.Vector3(...line[i - 1]);
       const b = new THREE.Vector3(...line[i]);
       const seg = a.distanceTo(b);
-      for (; next <= travelled + seg && pts.length < this.MAX_DOTS; next += 0.2)
+      for (; next <= travelled + seg && pts.length < most; next += 0.2)
         pts.push(a.clone().lerp(b, seg ? (next - travelled) / seg : 0));
       travelled += seg;
     }
-    const m = new THREE.Matrix4();
-    const count = pts.length;
-    for (let i = 0; i < count; i++) {
-      const p = pts[i];
-      const fade = 1 - i / Math.max(1, count);
-      m.makeScale(fade + 0.3, fade + 0.3, fade + 0.3).setPosition(p.x, p.y - PHYSICS.ballRadius * 0.7, p.z);
-      this.dots.setMatrixAt(i, m);
-    }
-    this.dots.count = count;
-    this.dots.instanceMatrix.needsUpdate = true;
+    return pts;
   }
 }

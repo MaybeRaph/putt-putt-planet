@@ -3,6 +3,7 @@ import type { CollectibleKind, Hole, Vec3 } from '../schema';
 import { progressAlong } from '../math';
 import { Combo } from '../tricks';
 import { Simulation, type BallState, type SimEvent } from '../sim/Simulation';
+import { CARDS, type CardId, type CardPlay } from '../hopper/cards';
 import type { HopperState } from '../hopper/defs';
 
 export type GameMode = 'solo' | 'relay' | 'parallel' | 'versus' | 'daily' | 'hopper';
@@ -269,12 +270,23 @@ export class Match {
     return this.sim.getBall(e)?.phase === 'rest';
   }
 
-  shoot(playerId: string, dirX: number, dirZ: number, power: number): boolean {
+  /** The Club Cards this player may play right now (none outside Planet Hopper). */
+  hand(_playerId: string): CardId[] {
+    return [];
+  }
+
+  /** Whether an entrant has already played a card on the putt that is rolling. */
+  protected readonly cardPlayed: Record<string, boolean> = {};
+
+  shoot(playerId: string, dirX: number, dirZ: number, power: number, play?: CardPlay): boolean {
     if (!this.canShoot(playerId)) return false;
+    if (play && (CARDS[play.card].when !== 'putt' || !this.hand(playerId).includes(play.card)))
+      play = undefined;
     const e = this.entrantOf(playerId)!;
     [dirX, dirZ] = this.aimShot(playerId, e, dirX, dirZ);
     const from = this.sim.getBall(e)?.pos;
-    if (!this.sim.shoot(e, dirX, dirZ, power)) return false;
+    if (!this.sim.shoot(e, dirX, dirZ, power, play)) return false;
+    this.cardPlayed[e] = !!play;
     if (from) this.shotFrom[e] = [from[0], from[1], from[2]];
     this.shotsThisHole[e] = (this.shotsThisHole[e] ?? 0) + 1;
     const st = this.stats[e];
@@ -288,6 +300,17 @@ export class Match {
     this.bankContacts[e] = 0;
     this.combos[e]?.reset();
     this.rescue.delete(e);
+    return true;
+  }
+
+  /** Play a card on your ball while it rolls (one card a putt). */
+  act(playerId: string, card: CardId, dirX: number, dirZ: number): boolean {
+    const e = this.entrantOf(playerId);
+    if (!e || this.phase !== 'playing' || this.done[e] || this.cardPlayed[e]) return false;
+    if (this.lastShooter[e] !== playerId) return false;
+    if (CARDS[card].when !== 'roll' || !this.hand(playerId).includes(card)) return false;
+    if (!this.sim.act(e, card, dirX, dirZ)) return false;
+    this.cardPlayed[e] = true;
     return true;
   }
 

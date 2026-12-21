@@ -6,6 +6,7 @@ import {
   sanitizeLoadout,
   syncHopperHoles,
   type BallPhase,
+  type CardId,
   type Course,
   type GameMode,
   type MatchEvent,
@@ -314,6 +315,13 @@ export class RemoteSession implements Session {
     this.pendingShotUntil = performance.now() + 1500;
     this.net.send({ t: 'shot', seq: Date.now() % 1e9, dir: [dirX, dirZ], power });
   }
+
+  /** Club Cards are not in online rooms yet. */
+  hand(): CardId[] {
+    return [];
+  }
+
+  act(): void {}
 
   reposition(): void {
     this.net.send({ t: 'reposition' });

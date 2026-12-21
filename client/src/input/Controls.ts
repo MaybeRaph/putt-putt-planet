@@ -11,6 +11,17 @@ export interface ControlsHost {
   onAimStart?(): void;
   /** The player cancelled a shot they were lining up (right click). */
   onAimCancel?(): void;
+  /**
+   * The putt button while there is nothing to aim: `down` the moment the mouse or finger lands,
+   * `tap` if it lifts again without dragging, `key` from the keyboard or a gamepad.
+   */
+  onPress?(how: 'down' | 'tap' | 'key'): void;
+  /** Number keys: pick the n-th Club Card. */
+  onCard?(index: number): void;
+  /** D-pad: pick the card to the left or right. */
+  onCardStep?(dir: 1 | -1): void;
+  /** Bend a Curve further left (-) or right (+). False when there is no Curve to bend. */
+  onBend?(by: number): boolean;
 }
 
 export type HostAction = Action | 'pause' | 'scoreboardUp';
@@ -30,6 +41,8 @@ export class Controls {
   private drag: DragMode = 'none';
   private dragId = -1;
   private dragStart = new THREE.Vector2();
+  /** When the current press began, to tell a tap from a drag. */
+  private pressedAt = 0;
   private last = new THREE.Vector2();
   /** Where the pointer would be while the mouse is locked for a pull: it can go past the screen edge. */
   private readonly virt = new THREE.Vector2();
@@ -69,7 +82,9 @@ export class Controls {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.rig.zoom(Math.exp((e as WheelEvent).deltaY * 0.0012));
+        const dy = (e as WheelEvent).deltaY;
+        if (dy && this.host.onBend?.(dy > 0 ? 0.15 : -0.15)) return;
+        this.rig.zoom(Math.exp(dy * 0.0012));
       },
       { passive: false },
     );
@@ -134,6 +149,10 @@ export class Controls {
       this.host.onAimStart?.();
     } else {
       this.drag = 'orbit';
+      if (e.button === 0) {
+        this.pressedAt = performance.now();
+        this.host.onPress?.('down');
+      }
     }
     this.dragId = e.pointerId;
     this.dragStart.set(e.clientX, e.clientY);
@@ -213,7 +232,12 @@ export class Controls {
       if (!cancelled && this.power >= PHYSICS.minPower && this.host.canAim())
         this.host.onShoot(this.aimAngle, this.power);
       this.cancelAim();
-    }
+    } else if (
+      !cancelled &&
+      performance.now() - this.pressedAt < 350 &&
+      Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y) < 10
+    )
+      this.host.onPress?.('tap');
     this.drag = 'none';
     this.dragId = -1;
   }
@@ -272,6 +296,8 @@ export class Controls {
         if (this.aiming) this.cancelAim();
         else this.host.onAction('pause');
       }
+      const digit = /^Digit([1-9])$/.exec(e.code);
+      if (isDown && !e.repeat && digit) this.host.onCard?.(Number(digit[1]) - 1);
       return;
     }
     if (action === 'shoot' || action === 'scoreboard' || action === 'chat') e.preventDefault();
@@ -286,7 +312,7 @@ export class Controls {
         if (this.power >= PHYSICS.minPower && this.host.canAim())
           this.host.onShoot(this.aimAngle, this.power);
         this.cancelAim();
-      }
+      } else if (isDown && !e.repeat) this.host.onPress?.('key');
       return;
     }
     if (
@@ -315,6 +341,10 @@ export class Controls {
     if (this.held('camRight')) this.rig.orbit(1.8 * dt, 0);
     if (this.held('zoomIn')) this.rig.zoom(Math.exp(-dt * 1.5));
     if (this.held('zoomOut')) this.rig.zoom(Math.exp(dt * 1.5));
+
+    // A and D bend a Curve (unless the player has given those keys another job).
+    for (const [key, dir] of [['KeyA', -1], ['KeyD', 1]] as const)
+      if (this.down.has(key) && !this.actionFor(key)) this.host.onBend?.(dir * 1.4 * dt);
 
     this.pollGamepad(dt, (t) => (turn += t));
 
@@ -348,6 +378,11 @@ export class Controls {
     if (pressed(2)) this.host.onAction('rescue');
     if (pressed(9)) this.host.onAction('pause');
     if (pressed(1)) this.cancelAim();
+    if (pressed(14)) this.host.onCardStep?.(-1);
+    if (pressed(15)) this.host.onCardStep?.(1);
+    if (btn(12)) this.host.onBend?.(1.4 * dt);
+    if (btn(13)) this.host.onBend?.(-1.4 * dt);
+    if (pressed(0) && !this.host.canAim()) this.host.onPress?.('key');
     if (btn(0) && !this.padShootHeld && !this.padButtons[0] && this.host.canAim()) {
       this.padShootHeld = true;
       this.aiming = true;

@@ -1,0 +1,200 @@
+/*
+ * V2.0 Club Cards: the hand in the bottom left corner, clear of the ball (which sits low in the
+ * middle). Playing cards on cream paper with a coloured picture of what the ball will do.
+ */
+.card-hand {
+  position: absolute;
+  left: 18px;
+  bottom: calc(16px + var(--safe-b));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.card-hand > * {
+  pointer-events: auto;
+}
+.ch-row {
+  display: flex;
+  gap: 6px;
+}
+.putt-card {
+  --c1: var(--sky);
+  --c2: var(--sky-2);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: clamp(66px, 7.2vw, 92px);
+  padding: 6px 6px 5px;
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--display);
+  cursor: pointer;
+  rotate: var(--tilt);
+  translate: 0 var(--drop);
+  box-shadow:
+    0 4px 0 var(--ink),
+    0 10px 18px rgba(42, 31, 92, 0.3);
+  transition:
+    translate 0.2s var(--spring),
+    rotate 0.2s var(--spring),
+    filter 0.2s;
+}
+.putt-card.c-curve {
+  --c1: #c2a4ff;
+  --c2: var(--grape);
+}
+.putt-card.c-brake {
+  --c1: #ff9d8a;
+  --c2: var(--coral);
+}
+.putt-card.c-gust {
+  --c1: #a8f0dd;
+  --c2: #35c9a5;
+}
+.putt-card.c-split {
+  --c1: #ffe07a;
+  --c2: var(--sun-2);
+}
+.putt-card:hover {
+  translate: 0 calc(var(--drop) - 6px);
+}
+.putt-card.on {
+  translate: 0 -16px;
+  rotate: 0deg;
+  background: #fff;
+  box-shadow:
+    0 0 0 4px var(--sun),
+    0 6px 0 4px var(--ink),
+    0 18px 26px rgba(42, 31, 92, 0.4);
+}
+.putt-card.off {
+  filter: saturate(0.2) brightness(0.78);
+  cursor: default;
+}
+.pc-key {
+  position: absolute;
+  left: -8px;
+  top: -9px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1;
+}
+.pc-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 80 / 58;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: linear-gradient(160deg, var(--c1), var(--c2));
+  overflow: hidden;
+}
+.pc-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pc-name {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.ch-say {
+  padding: 5px 14px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: var(--panel-dark);
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 14px;
+  pointer-events: none;
+  text-align: center;
+}
+.ch-now {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  translate: -50% 0;
+  padding: 7px 22px 9px;
+  border: var(--line) solid var(--ink);
+  border-radius: 99px;
+  background: var(--sun);
+  color: var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+  font-family: var(--display);
+  font-size: 24px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: chNow 0.5s ease-in-out infinite alternate;
+}
+@keyframes chNow {
+  to {
+    scale: 1.07;
+  }
+}
+.ch-bend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -4px 0 12px;
+  padding: 4px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.ch-bend input {
+  width: 190px;
+  accent-color: var(--grape);
+}
+.ch-lab {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  translate: -50% 0;
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .card-hand {
+    left: 8px;
+    bottom: calc(70px + var(--safe-b));
+  }
+  .ch-row {
+    gap: 4px;
+  }
+  .ch-now {
+    font-size: 19px;
+  }
+  .putt-card {
+    width: 58px;
+    padding: 4px 4px 3px;
+    border-radius: 11px;
+  }
+  .pc-name {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ch-now {
+    animation: none;
+  }
+}

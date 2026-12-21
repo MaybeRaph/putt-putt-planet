@@ -1,4 +1,5 @@
 import type { Hole, Vec3 } from '../schema';
+import { CARDS, type CardPlay } from '../hopper/cards';
 import { Simulation } from './Simulation';
 
 const BALL = 'aim';
@@ -14,8 +15,15 @@ export class ShotPredictor {
   private readonly sim: Simulation;
   /** The path depends on when you putt (a moving floor or a blinking magnet). */
   private readonly timed: boolean;
-  private key = '';
-  private cached: Vec3[] = [];
+  /** The last few paths asked for (a Split shows three at once). */
+  private readonly cached = new Map<string, Vec3[]>();
+  private readonly lost = new WeakSet<Vec3[]>();
+
+  /** Whether a path from `path` ends in the water or off the course. */
+  endsLost(path: Vec3[]): boolean {
+    return this.lost.has(path);
+  }
+
 
   constructor(hole: Hole) {
     this.sim = new Simulation(hole, { activeCollectibles: [], skipMachinery: true });
@@ -25,7 +33,8 @@ export class ShotPredictor {
 
   /**
    * Ball centres along the putt from `from`, ending where the ball would stop, sink or splash,
-   * or after `maxDistance` metres or `maxBounces` + 1 bounces, whichever comes first.
+   * or after `maxDistance` metres or `maxBounces` + 1 bounces, whichever comes first. A Lob's path
+   * ends where it lands: what it does after that is the gamble.
    */
   path(
     from: Vec3,
@@ -35,14 +44,17 @@ export class ShotPredictor {
     power: number,
     maxDistance: number,
     maxBounces: number,
+    play?: CardPlay,
   ): Vec3[] {
     const when = this.timed ? tick - (tick % 4) : 0;
-    const key = [...from, dirX, dirZ, power].map((n) => n.toFixed(4)).join() + `,${when},${maxDistance},${maxBounces}`;
-    if (key !== this.key) {
-      this.key = key;
-      this.cached = this.run(from, when, dirX, dirZ, power, maxDistance, maxBounces);
+    const key = [...from, dirX, dirZ, power].map((n) => n.toFixed(4)).join() + `,${when},${maxDistance},${maxBounces},${play?.card},${play?.amount}`;
+    let path = this.cached.get(key);
+    if (!path) {
+      path = this.run(from, when, dirX, dirZ, power, maxDistance, maxBounces, play);
+      if (this.cached.size >= 4) this.cached.delete(this.cached.keys().next().value!);
+      this.cached.set(key, path);
     }
-    return this.cached;
+    return path;
   }
 
   private run(
@@ -53,12 +65,16 @@ export class ShotPredictor {
     power: number,
     maxDistance: number,
     maxBounces: number,
+    play?: CardPlay,
   ): Vec3[] {
+    // A Split is previewed one ball at a time; cards played on the roll change nothing yet.
+    const shot = play && CARDS[play.card].when === 'putt' && play.card !== 'split' ? play : undefined;
+    const lob = shot?.card === 'lob';
     const sim = this.sim;
     sim.removeBall(BALL);
     sim.setTick(tick);
     sim.addBall(BALL, from);
-    if (!sim.shoot(BALL, dirX, dirZ, power)) return [];
+    if (!sim.shoot(BALL, dirX, dirZ, power, shot)) return [];
     sim.events.length = 0;
     const out: Vec3[] = [[...from]];
     let length = 0;
@@ -70,7 +86,11 @@ export class ShotPredictor {
       for (const e of sim.events.splice(0)) {
         if (e.type === 'wall' || e.type === 'bumper') bounces++;
         // Splashed or swallowed: the ball has already been moved somewhere else.
-        else if (e.type === 'water' || e.type === 'oob' || e.type === 'teleport') gone = true;
+        else if (lob && e.type === 'land') bounces = Infinity;
+        else if (e.type === 'water' || e.type === 'oob' || e.type === 'teleport') {
+          gone = true;
+          if (e.type !== 'teleport') this.lost.add(out);
+        }
       }
       if (gone) break;
       const a = out[out.length - 1];

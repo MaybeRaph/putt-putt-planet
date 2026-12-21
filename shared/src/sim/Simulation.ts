@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT, PHYSICS, SURFACES, type SurfaceKind } from '../config';
 import type { Collectible, Hole, Obstacle, Solid, Vec3, Zone } from '../schema';
+import { CURVE, GUST, LOB, SPLIT_ANGLE, TWIN_MARK, type CardId, type CardPlay } from '../hopper/cards';
 import {
   clamp,
   dirVec,
@@ -10,6 +11,7 @@ import {
   funnelGrid,
   funnelGridIndex,
   inYawBox,
+  progressAlong,
   quatFromEuler,
   rotateVec,
   solidRibbon,
@@ -51,7 +53,9 @@ export type SimEvent =
   | { type: 'holed'; ball: string }
   | { type: 'rest'; ball: string }
   | { type: 'stuck'; ball: string }
-  | { type: 'collect'; ball: string; item: string };
+  | { type: 'collect'; ball: string; item: string }
+  /** A Club Card was played: with the putt, or while the ball was rolling. */
+  | { type: 'card'; ball: string; card: CardId };
 
 /** A ball on its way down a pipe: the line it follows and how far along it is. */
 interface PipeRide {
@@ -100,6 +104,19 @@ interface BallInternal {
   ride: PipeRide | null;
   /** Whether other balls can hit this one (and it them). */
   solid: boolean;
+  /** A Lob that has not landed yet. */
+  lob: boolean;
+  /** Curve: how fast the ball turns (radians per second), and how much it has left to turn. */
+  bend: { rate: number; left: number } | null;
+  /** Brake: held still until it rests. */
+  braked: boolean;
+  /** Gust: which way it blows, and for how much longer. */
+  gust: { dir: Vec3; left: number } | null;
+  /** Split: the ball this one belongs to (side balls), or the side balls still out (their owner). */
+  owner: BallInternal | null;
+  twins: BallInternal[];
+  /** Split: this ball has stopped and is waiting for the others. */
+  parked: 'rest' | 'stuck' | null;
 }
 
 export interface SimOptions {
@@ -314,6 +331,13 @@ export class Simulation {
       loopCooldown: 0,
       ride: null,
       solid,
+      lob: false,
+      bend: null,
+      braked: false,
+      gust: null,
+      owner: null,
+      twins: [],
+      parked: null,
     });
     return state;
   }
@@ -321,6 +345,7 @@ export class Simulation {
   removeBall(id: string): void {
     const b = this.balls.get(id);
     if (!b) return;
+    this.dropTwins(b);
     this.colliderInfo.delete(b.collider.handle);
     this.world.removeRigidBody(b.body);
     this.balls.delete(id);
@@ -369,8 +394,11 @@ export class Simulation {
     return PHYSICS.maxShotSpeed * Math.pow(p, PHYSICS.powerCurve);
   }
 
-  /** Strike the ball. Returns false if the shot is invalid (ball not at rest, etc.). */
-  shoot(id: string, dirX: number, dirZ: number, power: number): boolean {
+  /**
+   * Strike the ball, perhaps with a Club Card. Returns false if the shot is invalid (ball not at
+   * rest, etc.). Cards that are played while the ball rolls go through `act`.
+   */
+  shoot(id: string, dirX: number, dirZ: number, power: number, play?: CardPlay): boolean {
     const b = this.balls.get(id);
     if (!b || b.state.phase !== 'rest') return false;
     if (!Number.isFinite(dirX) || !Number.isFinite(dirZ) || !Number.isFinite(power)) return false;
@@ -379,7 +407,25 @@ export class Simulation {
     const p = clamp(power, 0, 1);
     if (p < PHYSICS.minPower) return false;
     const speed = Simulation.shotSpeed(p) * this.hole.powerScale;
-    b.body.setLinvel({ x: (dirX / l) * speed, y: 0, z: (dirZ / l) * speed }, true);
+    this.clearCards(b);
+    this.launch(b, dirX / l, dirZ / l, speed);
+    this.events.push({ type: 'shot', ball: id, power: p });
+    if (play?.card === 'lob') {
+      b.lob = true;
+      const flat = speed * LOB.forward;
+      const up = (LOB.lift + LOB.liftPower * p) * Math.sqrt(this.hole.gravityScale);
+      b.body.setLinvel({ x: (dirX / l) * flat, y: up, z: (dirZ / l) * flat }, true);
+    } else if (play?.card === 'curve') {
+      const amount = clamp(Number.isFinite(play.amount) ? play.amount! : 0, -1, 1);
+      b.bend = { rate: CURVE.rate * amount, left: CURVE.most * Math.abs(amount) };
+    } else if (play?.card === 'split') this.split(b, dirX / l, dirZ / l, speed);
+    if (play && ['lob', 'curve', 'split'].includes(play.card))
+      this.events.push({ type: 'card', ball: id, card: play.card });
+    return true;
+  }
+
+  private launch(b: BallInternal, dirX: number, dirZ: number, speed: number): void {
+    b.body.setLinvel({ x: dirX * speed, y: 0, z: dirZ * speed }, true);
     b.body.setGravityScale(this.hole.gravityScale, true);
     b.state.phase = 'moving';
     b.state.lastRest = [...b.state.pos];
@@ -387,8 +433,132 @@ export class Simulation {
     b.moveTime = 0;
     b.stuckTimer = 0;
     b.stuckAnchor = [...b.state.pos];
-    this.events.push({ type: 'shot', ball: id, power: p });
+  }
+
+  /**
+   * Play a card on a ball that is rolling: the Brake, or a Gust along (dirX, dirZ). Returns false
+   * if there is nothing to act on (at rest, in the cup, or inside a loop or a pipe).
+   */
+  act(id: string, card: CardId, dirX = 0, dirZ = 0): boolean {
+    const b = this.balls.get(id);
+    if (!b || b.state.phase !== 'moving' || b.loop || b.ride || b.parked) return false;
+    if (card === 'brake') b.braked = true;
+    else if (card === 'gust') {
+      const l = Math.hypot(dirX, dirZ);
+      if (!Number.isFinite(l) || l < 1e-6) return false;
+      b.gust = { dir: [dirX / l, 0, dirZ / l], left: GUST.seconds };
+    } else return false;
+    this.events.push({ type: 'card', ball: id, card });
     return true;
+  }
+
+  private clearCards(b: BallInternal): void {
+    b.lob = false;
+    b.bend = null;
+    b.braked = false;
+    b.gust = null;
+    b.parked = null;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Split: two side balls that belong to the first one. Everyone outside this class sees one ball
+  // with one outcome: side balls raise no events of their own (but do pick things up), and the
+  // owner takes the place of whichever ball did best.
+  // ------------------------------------------------------------------------------------------
+
+  private split(b: BallInternal, dirX: number, dirZ: number, speed: number): void {
+    [-SPLIT_ANGLE, SPLIT_ANGLE].forEach((a, i) => {
+      const id = `${b.state.id}${TWIN_MARK}${i + 1}`;
+      this.addBall(id, [...b.state.pos]);
+      const t = this.balls.get(id)!;
+      t.owner = b;
+      t.solid = false;
+      t.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD));
+      const c = Math.cos(a),
+        s = Math.sin(a);
+      this.launch(t, dirX * c - dirZ * s, dirX * s + dirZ * c, speed);
+      b.twins.push(t);
+    });
+  }
+
+  private dropTwins(b: BallInternal): void {
+    for (const t of b.twins.splice(0)) this.removeBall(t.state.id);
+    if (b.owner) {
+      b.owner.twins = b.owner.twins.filter((t) => t !== b);
+      b.owner = null;
+    }
+  }
+
+  /** The owner carries on from exactly where one of its side balls is, and that one is gone. */
+  private become(b: BallInternal, t: BallInternal): void {
+    const on = t.body.isEnabled();
+    const p = t.body.translation(),
+      v = t.body.linvel();
+    b.body.setEnabled(true);
+    b.body.setTranslation(p, true);
+    b.body.setLinvel(v, true);
+    b.body.setGravityScale(t.body.gravityScale(), true);
+    b.body.setEnabled(on);
+    b.state.pos = [...t.state.pos];
+    b.state.vel = [...t.state.vel];
+    b.state.phase = t.state.phase;
+    b.state.surface = t.state.surface;
+    b.state.grounded = t.state.grounded;
+    for (const k of ['slowTime', 'moveTime', 'stuckTimer', 'lipCooldown', 'teleCooldown', 'sinkT', 'loopCooldown'] as const)
+      b[k] = t[k];
+    b.preVel = [...t.preVel];
+    b.stuckAnchor = [...t.stuckAnchor];
+    b.sinkFrom = [...t.sinkFrom];
+    b.inBoost = t.inBoost;
+    b.springFired = t.springFired;
+    b.loop = t.loop;
+    b.ride = t.ride;
+    b.parked = t.parked;
+    this.removeBall(t.state.id);
+  }
+
+  /**
+   * A ball of a split is lost (water, out of bounds). True if that settles it: a side ball is
+   * simply gone, and an owner carries on as one of the others. False: it was the last one.
+   */
+  private lostOne(b: BallInternal): boolean {
+    const owner = b.owner;
+    if (owner) {
+      this.removeBall(b.state.id);
+      this.settleSplit(owner);
+      return true;
+    }
+    const next = b.twins.find((t) => !t.parked) ?? b.twins[0];
+    if (!next) return false;
+    this.become(b, next);
+    this.settleSplit(b);
+    return true;
+  }
+
+  /** A ball of a split has stopped: hold it there until the others have too. */
+  private park(b: BallInternal, how: 'rest' | 'stuck'): void {
+    b.parked = how;
+    b.state.phase = 'moving';
+    this.settleSplit(b.owner ?? b);
+  }
+
+  /** Everything has stopped: the owner takes the ball that got furthest along the hole. */
+  private settleSplit(b: BallInternal): void {
+    if (!b.parked || b.twins.some((t) => !t.parked)) return;
+    const far = (x: BallInternal) => progressAlong(this.hole.path, x.state.pos).along;
+    const best = b.twins.reduce((a, t) => (far(t) > far(a) + 0.01 ? t : a), b);
+    if (best !== b) this.become(b, best);
+    this.dropTwins(b);
+    const how = b.parked;
+    b.parked = null;
+    this.toRest(b);
+    this.events.push({ type: how, ball: b.state.id });
+  }
+
+  /** Report something that happened to a ball (a side ball only reports what it picked up). */
+  private emit(b: BallInternal, e: SimEvent): void {
+    if (!b.owner) this.events.push(e);
+    else if (e.type === 'collect') this.events.push({ ...e, ball: b.owner.state.id });
   }
 
   /** Jump the obstacle clock (teleports machinery; used by tools/tests, not gameplay). */
@@ -405,6 +575,8 @@ export class Simulation {
   placeBall(id: string, pos: Vec3): void {
     const b = this.balls.get(id);
     if (!b) return;
+    this.dropTwins(b);
+    this.clearCards(b);
     b.loop = null;
     b.ride = null;
     b.body.setEnabled(true);
@@ -424,6 +596,7 @@ export class Simulation {
   pickUp(id: string): void {
     const b = this.balls.get(id);
     if (!b) return;
+    this.dropTwins(b);
     b.state.phase = 'holed';
     b.loop = null;
     b.ride = null;
@@ -477,7 +650,7 @@ export class Simulation {
   private updateSafeTee(): void {
     const tee = this.hole.tee;
     for (const b of this.balls.values()) {
-      if (!b.body.isEnabled()) continue;
+      if (!b.body.isEnabled() || b.owner) continue;
       const p = b.body.translation();
       const onTee =
         Math.hypot(p.x - tee[0], p.z - tee[2]) < SAFE_TEE_RADIUS && Math.abs(p.y - tee[1]) < 1;
@@ -583,7 +756,7 @@ export class Simulation {
       b.body.setTranslation({ x: t.x + c[0] - a[0], y: t.y + c[1] - a[1], z: t.z + c[2] - a[2] }, true);
     }
 
-    if (s.phase === 'rest') {
+    if (s.phase === 'rest' || b.parked) {
       b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       b.preVel = [0, 0, 0];
       return;
@@ -608,7 +781,7 @@ export class Simulation {
           const add = Math.min(z.strength - along, 60 * DT);
           v = [v[0] + d[0] * add, v[1], v[2] + d[2] * add];
         }
-        if (!b.inBoost) this.events.push({ type: 'boost', ball: s.id });
+        if (!b.inBoost) this.emit(b, { type: 'boost', ball: s.id });
       } else if (z.kind === 'spring') {
         sprung = true;
         // Launch pad: pops a rolling ball straight up (once per visit), keeping its pace. A ball
@@ -618,14 +791,14 @@ export class Simulation {
         if (!b.springFired && (ground || low) && v[1] < z.strength) {
           v = [v[0], z.strength, v[2]];
           b.springFired = true;
-          this.events.push({ type: 'boost', ball: s.id });
+          this.emit(b, { type: 'boost', ball: s.id });
         }
       } else if (z.kind === 'oneWay') {
         const d = dirVec(z.dir);
         const along = v[0] * d[0] + v[2] * d[2];
         if (along < 0) {
           v = [v[0] - 1.6 * along * d[0], v[1], v[2] - 1.6 * along * d[2]];
-          this.events.push({ type: 'wall', ball: s.id, speed: -along });
+          this.emit(b, { type: 'wall', ball: s.id, speed: -along });
         }
       }
     }
@@ -662,8 +835,10 @@ export class Simulation {
         }
       }
     }
+    v = this.cardForces(b, v);
+    if (b.braked && ground) b.body.setGravityScale(0, true); // holds on a slope too
     // Magnets bend a rolling ball; a slow one is left to settle.
-    if (ground && Math.hypot(v[0], v[2]) > 0.35)
+    if (ground && !b.braked && Math.hypot(v[0], v[2]) > 0.35)
       for (const o of this.hole.obstacles) {
         if (o.type !== 'magnet' || !magnetOn(o, this.tick * DT)) continue;
         const dx = o.pos[0] - pos[0],
@@ -709,7 +884,10 @@ export class Simulation {
           b.sinkT = 0;
           b.sinkFrom = pos;
           b.body.setEnabled(false);
-          this.events.push({ type: 'sunk', ball: s.id });
+          const owner = b.owner ?? b;
+          if (b.owner) this.become(owner, b);
+          this.dropTwins(owner);
+          this.events.push({ type: 'sunk', ball: owner.state.id });
           return;
         } else if (b.lipCooldown <= 0) {
           // Lip out: deflect based on how off-centre the ball crossed the cup.
@@ -723,9 +901,9 @@ export class Simulation {
           const nz = v[0] * sn + v[2] * c;
           v = [nx * PHYSICS.lipOutSpeedKeep, v[1] + 1.2, nz * PHYSICS.lipOutSpeedKeep];
           b.lipCooldown = 0.4;
-          this.events.push({ type: 'lipout', ball: s.id });
+          this.emit(b, { type: 'lipout', ball: s.id });
         }
-      } else if (hsp < 3) {
+      } else if (hsp < 3 && !b.braked) {
         const k = (PHYSICS.cupPull * DT) / Math.max(dCup, 1e-3);
         v = [v[0] + (cup[0] - pos[0]) * k, v[1], v[2] + (cup[2] - pos[2]) * k];
       }
@@ -735,10 +913,44 @@ export class Simulation {
     b.body.setLinvel({ x: v[0], y: v[1], z: v[2] }, true);
   }
 
+  /** What the Club Cards do to a rolling ball's velocity this tick. */
+  private cardForces(b: BallInternal, v: Vec3): Vec3 {
+    const s = b.state;
+    if (b.braked) return [0, s.grounded ? 0 : Math.min(0, v[1]), 0];
+    if (b.gust) {
+      const d = b.gust.dir;
+      const along = v[0] * d[0] + v[2] * d[2];
+      const keep = Math.max(0, 1 - GUST.grip * DT);
+      const go = along + GUST.push * DT;
+      v = [(v[0] - d[0] * along) * keep + d[0] * go, v[1], (v[2] - d[2] * along) * keep + d[2] * go];
+      b.gust.left -= DT;
+      if (b.gust.left <= 0) b.gust = null;
+      b.bend = null;
+    }
+    if (b.bend) {
+      const turn = b.bend.rate * DT;
+      const c = Math.cos(turn),
+        sn = Math.sin(turn);
+      v = [v[0] * c - v[2] * sn, v[1], v[0] * sn + v[2] * c];
+      b.bend.left -= Math.abs(turn);
+      if (b.bend.left <= 0) b.bend = null;
+    }
+    return v;
+  }
+
   private onContact(b: BallInternal, other: ColliderInfo): void {
     const v = b.preVel;
     const speed = Math.hypot(v[0], v[1], v[2]);
+    if (b.lob && v[1] < -0.5 && b.body.linvel().y > v[1] * 0.5) {
+      // A lob comes down soft, on the green or on top of a wall: it keeps its line but loses most
+      // of its pace. (Hitting the side of something leaves its fall alone.)
+      b.lob = false;
+      const lv = b.body.linvel();
+      b.body.setLinvel({ x: lv.x * LOB.soft, y: lv.y, z: lv.z * LOB.soft }, true);
+      if (other.role !== 'floor') this.emit(b, { type: 'land', ball: b.state.id, speed: -v[1] });
+    }
     if (other.obstacle?.type === 'bumper') {
+      b.bend = null;
       const o = other.obstacle;
       const t = b.body.translation();
       const nx = t.x - o.pos[0],
@@ -747,14 +959,16 @@ export class Simulation {
       const lv = b.body.linvel();
       const boost = PHYSICS.bumperBoost * o.strength;
       b.body.setLinvel({ x: lv.x + (nx / l) * boost, y: lv.y, z: lv.z + (nz / l) * boost }, true);
-      this.events.push({ type: 'bumper', ball: b.state.id, obstacle: o.id });
+      this.emit(b, { type: 'bumper', ball: b.state.id, obstacle: o.id });
       return;
     }
     if (other.role === 'floor') {
-      if (v[1] < -2.2) this.events.push({ type: 'land', ball: b.state.id, speed: -v[1] });
+      if (v[1] < -2.2) this.emit(b, { type: 'land', ball: b.state.id, speed: -v[1] });
+
       return;
     }
-    if (speed > 0.8) this.events.push({ type: 'wall', ball: b.state.id, speed });
+    b.bend = null; // a rail straightens a curving putt out
+    if (speed > 0.8) this.emit(b, { type: 'wall', ball: b.state.id, speed });
   }
 
   private postStep(b: BallInternal): void {
@@ -782,10 +996,11 @@ export class Simulation {
     s.pos = [t.x, t.y, t.z];
     s.vel = [lv.x, lv.y, lv.z];
 
-    if (s.phase === 'rest') {
+    if (s.phase === 'rest' || b.parked) {
       // Pushed by machinery or another ball?
       if (Math.hypot(lv.x, lv.y, lv.z) > 0.6) {
         s.phase = 'moving';
+        b.parked = null;
         b.body.setGravityScale(this.hole.gravityScale, true);
         b.slowTime = 0;
         b.moveTime = 0;
@@ -793,7 +1008,7 @@ export class Simulation {
     }
     // Hazards apply to resting balls too (a platform can carry one into the water).
     if (this.checkHazards(b)) return;
-    if (s.phase !== 'moving') return;
+    if (s.phase !== 'moving' || b.parked) return;
 
     // Loop-the-loop entry.
     b.loopCooldown = Math.max(0, b.loopCooldown - DT);
@@ -834,7 +1049,7 @@ export class Simulation {
           const speed = o.exitSpeed ?? Math.max(2.5, Math.hypot(lv.x, lv.z));
           const np: Vec3 = [o.b[0] + d[0] * 0.45, o.b[1] + PHYSICS.ballRadius + 0.02, o.b[2] + d[2] * 0.45];
           b.teleCooldown = PHYSICS.teleportCooldown;
-          this.events.push({ type: 'teleport', ball: s.id, obstacle: o.id });
+          this.emit(b, { type: 'teleport', ball: s.id, obstacle: o.id });
           if (o.look === 'pipe') {
             this.enterPipe(b, o, np, [d[0] * speed, 0, d[2] * speed], Math.hypot(lv.x, lv.z));
             return;
@@ -855,7 +1070,7 @@ export class Simulation {
       const rad = c.kind === 'case' ? CASE_PICKUP_RADIUS : PICKUP_RADIUS;
       if (dx * dx + dy * dy + dz * dz < rad * rad) {
         this.activeItems.delete(id);
-        this.events.push({ type: 'collect', ball: s.id, item: id });
+        this.emit(b, { type: 'collect', ball: s.id, item: id });
       }
     }
 
@@ -867,9 +1082,8 @@ export class Simulation {
     if (ground && speed < settleSpeed) {
       b.slowTime += DT;
       const flat = ground.ny > PHYSICS.settleFlatness;
-      if ((flat && b.slowTime > PHYSICS.settleTime) || b.slowTime > 1.0) {
-        this.toRest(b);
-        this.events.push({ type: 'rest', ball: s.id });
+      if (((flat || b.braked) && b.slowTime > PHYSICS.settleTime) || b.slowTime > 1.0) {
+        this.stop(b, 'rest');
         return;
       }
     } else {
@@ -887,16 +1101,14 @@ export class Simulation {
       const dx = s.pos[0] - b.stuckAnchor[0],
         dz = s.pos[2] - b.stuckAnchor[2];
       if (Math.hypot(dx, dz) < PHYSICS.stuckDistance) {
-        this.toRest(b);
-        this.events.push({ type: 'stuck', ball: s.id });
+        this.stop(b, 'stuck');
         return;
       }
       b.stuckTimer = 0;
       b.stuckAnchor = [...s.pos];
     }
     if (b.moveTime > PHYSICS.maxShotTime) {
-      this.toRest(b);
-      this.events.push({ type: 'stuck', ball: s.id });
+      this.stop(b, 'stuck');
     }
   }
 
@@ -992,7 +1204,14 @@ export class Simulation {
     b.teleCooldown = PHYSICS.teleportCooldown;
   }
 
+  private stop(b: BallInternal, how: 'rest' | 'stuck'): void {
+    this.toRest(b);
+    if (b.owner || b.twins.length) this.park(b, how);
+    else this.events.push({ type: how, ball: b.state.id });
+  }
+
   private toRest(b: BallInternal): void {
+    this.clearCards(b);
     b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     b.body.setGravityScale(0, true);
     b.state.vel = [0, 0, 0];
@@ -1020,6 +1239,7 @@ export class Simulation {
       }
     }
     if (!oob && !water) return false;
+    if (this.lostOne(b)) return true;
     this.events.push({ type: water ? 'water' : 'oob', ball: s.id });
     this.placeBall(s.id, s.lastRest);
     return true;
