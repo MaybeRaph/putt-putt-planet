@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RULES, MODE_INFO, type CardId, type Course, type ScoreState } from '@ppp/shared';
-import { h, clear, pulse, scoreName, relScore, tweenNumber, esc } from './dom';
+import { h, clear, pulse, pinScore, scoreName, relScore, tweenNumber, esc } from './dom';
 import type { SessionPlayer } from '../core/Session';
+import { upward } from '../rendering/flip';
 import { powerColor, type Palette } from '../rendering/AimView';
 import { HopperHud } from './HopperHud';
 import { pingClass, pingLabel } from './ping';
@@ -275,16 +276,16 @@ export class Hud {
     name: string,
     par: number,
     skippable: boolean,
-    boss?: { colour: string; locks: number },
+    look?: { cls: 'boss' | 'wrong'; colour: string; note: string },
   ): void {
     this.introEl?.remove();
     this.introEl = h(
       'div',
-      { class: `hole-intro${boss ? ' boss' : ''}`, style: boss ? `--boss:${boss.colour}` : '' },
+      { class: `hole-intro ${look?.cls ?? ''}`, style: look ? `--boss:${look.colour}` : '' },
       h('div', { class: 'hi-kicker' }, kicker),
       h('div', { class: 'hi-name' }, name),
       h('div', { class: 'hi-par' }, `Par ${par}`),
-      boss ? h('div', { class: 'hi-note' }, `Break ${boss.locks} locks to open the cup`) : null,
+      look ? h('div', { class: 'hi-note' }, look.note) : null,
       skippable ? h('div', { class: 'hi-skip' }, coarse ? 'Tap to skip' : 'Press any key or click to skip') : null,
     );
     this.root.append(this.introEl);
@@ -335,6 +336,40 @@ export class Hud {
     this.bossEl.classList.toggle('beaten', beaten);
     this.bossEl.querySelector('.bb-open')!.textContent = beaten ? 'Beaten!' : 'The cup is open!';
     if (!first) pulse(this.bossEl, 'hit');
+  }
+
+  private pinsEl: HTMLElement | null = null;
+  private pinsState = '';
+
+  /**
+   * Bowling holes: the ten pins as they stand, and which roll this is (null: no pins here).
+   * @param down one for each pin, head pin first: is it down?
+   */
+  setPins(down: boolean[] | null, roll = 1, of = 2): void {
+    const state = down ? `${down.map(Number).join('')}${roll}` : '';
+    if (state === this.pinsState) return;
+    const hit = !!down && this.pinsState !== '' && state.slice(0, 10) !== this.pinsState.slice(0, 10);
+    this.pinsState = state;
+    if (!down) {
+      this.pinsEl?.remove();
+      this.pinsEl = null;
+      return;
+    }
+    if (!this.pinsEl) this.root.append((this.pinsEl = h('div', { class: 'pin-deck' })));
+    clear(this.pinsEl);
+    // As seen from the tee: the back row at the top, the head pin at the bottom.
+    for (let row = 3; row >= 0; row--) {
+      const first = (row * (row + 1)) / 2;
+      this.pinsEl.append(
+        h(
+          'div',
+          { class: 'pd-row' },
+          ...Array.from({ length: row + 1 }, (_, i) => h('i', { class: down[first + i] ? 'off' : 'on' })),
+        ),
+      );
+    }
+    this.pinsEl.append(h('div', { class: 'pd-roll' }, roll > of ? 'Done' : `Roll ${roll} of ${of}`));
+    if (hit) pulse(this.pinsEl, 'hit');
   }
 
   showTip(text: string): void {
@@ -447,6 +482,22 @@ export class Hud {
     this.msgTimer = window.setTimeout(() => this.msg.classList.remove('show'), ms);
   }
 
+  private noteAt = 0;
+  private readonly noteTimers = new Set<number>();
+
+  /** Something the run has to say. Two at once take turns, so neither covers the other. */
+  note(text: string, kind: 'good' | 'bad' | 'info' | 'epic'): void {
+    const now = performance.now();
+    const wait = Math.max(0, this.noteAt - now);
+    this.noteAt = now + wait + 1250;
+    if (!wait) return this.message(text, kind, 2600);
+    const id = window.setTimeout(() => {
+      this.noteTimers.delete(id);
+      this.message(text, kind, 2200);
+    }, wait);
+    this.noteTimers.add(id);
+  }
+
   turn(text: string, mine: boolean): void {
     this.turnBanner.textContent = text;
     this.turnBanner.className = `turn-banner ${mine ? 'mine' : ''}`;
@@ -491,7 +542,13 @@ export class Hud {
           h(
             'div',
             { class: 'summary-title' },
-            rest ? '🌿 Rested' : mine != null ? scoreName(mine, hole.par) : 'Hole complete',
+            rest
+              ? '🌿 Rested'
+              : mine == null
+                ? 'Hole complete'
+                : hole.pins
+                  ? pinScore(10 - (score.pins?.[myEntrant]?.length ?? 0), mine)
+                  : scoreName(mine, hole.par),
           ),
           hs?.lastDelta && !rest
             ? h(
@@ -593,7 +650,7 @@ export class Hud {
     const p = world.clone().project(camera);
     const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
     el.classList.toggle('hidden', !visible);
-    el.style.transform = `translate(-50%, -100%) translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y) / 2) * innerHeight}px)`;
+    el.style.transform = `translate(-50%, -100%) translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y * upward()) / 2) * innerHeight}px)`;
   }
 
   removeLabel(id: string): void {
@@ -602,6 +659,7 @@ export class Hud {
   }
 
   dispose(): void {
+    this.noteTimers.forEach((t) => clearTimeout(t));
     this.hopper?.dispose();
     this.root.remove();
   }

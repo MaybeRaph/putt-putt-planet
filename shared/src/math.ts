@@ -1,3 +1,4 @@
+import { PHYSICS } from './config';
 import type { Vec3 } from './schema';
 
 /** Quaternion as [x, y, z, w]. */
@@ -429,4 +430,27 @@ export function trimStubs<T extends Run>(runs: T[]): T[] {
       else if (head > 0.16 && head <= 0.45 && head < tail) p.a = along(p, c.t, -0.08);
     }
   return out;
+}
+
+/** Closest point on the authored path, slightly ahead, resting on it. */
+export function rescuePoint(path: Vec3[], from: Vec3): Vec3 {
+  const { along } = progressAlong(path, from);
+  let acc = 0;
+  const target = Math.max(0, along);
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i],
+      b = path[i + 1];
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    if (acc + l >= target || i === path.length - 2) {
+      const t = l > 0 ? Math.min(1, (target - acc) / l) : 0;
+      return [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t + PHYSICS.ballRadius + 0.02,
+        a[2] + (b[2] - a[2]) * t,
+      ];
+    }
+    acc += l;
+  }
+  const last = path[path.length - 1];
+  return [last[0], last[1] + PHYSICS.ballRadius + 0.02, last[2]];
 }

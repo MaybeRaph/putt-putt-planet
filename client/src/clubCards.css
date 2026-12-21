@@ -510,3 +510,30 @@
     bottom: calc(290px + var(--safe-b));
   }
 }
+
+/* ---------- The second five cards ---------- */
+.putt-card.c-ghost,
+.pc-art.c-ghost {
+  --c1: #f1f6ff;
+  --c2: #a9bfe8;
+}
+.putt-card.c-skipper,
+.pc-art.c-skipper {
+  --c1: #a5e6ff;
+  --c2: #3f9fd8;
+}
+.putt-card.c-sticky,
+.pc-art.c-sticky {
+  --c1: #ffe08a;
+  --c2: #f0a020;
+}
+.putt-card.c-heavy,
+.pc-art.c-heavy {
+  --c1: #c9d0da;
+  --c2: #7f8896;
+}
+.putt-card.c-swap,
+.pc-art.c-swap {
+  --c1: #ffc9f0;
+  --c2: #8fd8ff;
+}

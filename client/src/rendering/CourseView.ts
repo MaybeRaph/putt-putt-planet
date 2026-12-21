@@ -21,6 +21,7 @@ import {
   funnelHeightAt,
   solidRibbon,
   type BrokenLock,
+  type PinFall,
   type Collectible,
   type Hole,
   type Obstacle,
@@ -44,9 +45,10 @@ import { FLAG_H, FLAG_W, cropToCloth, paintFlagCloth, paintFlagPole, printBothSi
 import { Footprint } from './footprint';
 import { Landscape } from './Landscape';
 import { VISTAS, type Vista } from './vistas';
-import { hashString } from '@ppp/shared';
+import { DT, hashString } from '@ppp/shared';
 import { BossView, joinDrop } from './bosses/BossView';
 import { TimedView } from './bosses/timed';
+import { PinView } from './wrong/pins';
 
 /** Frozen-looking floor surfaces (ice patches' texture, world-space UVs). */
 const isFrozen = (s: Solid['surface']): boolean =>
@@ -74,6 +76,9 @@ export class CourseView {
   /** Boss holes: the locks broken so far (set every frame), and the boss itself. */
   broken: BrokenLock[] = [];
   readonly boss: BossView | null = null;
+  /** Bowling holes: the pins, and which of them are down (set every frame). */
+  private pins: PinView | null = null;
+  pinFalls: readonly PinFall[] = [];
   /** Gates, tentacles and bridges that come and go; and where one came down this frame. */
   private readonly timed: TimedView[] = [];
   readonly slams: { at: THREE.Vector3; look: string }[] = [];
@@ -151,7 +156,19 @@ export class CourseView {
     this.addWater();
     for (const t of hole.tunnels ?? []) this.addTunnel(t);
     for (const c of hole.collectibles) this.addItem(c, opts.ownedItems?.has(c.id) ?? false);
+    const from = this.root.children.length;
     this.addCup();
+    if (hole.pins || hole.wrong === 'cup') {
+      // Wrong Golf: ten pins, or the ball itself, stand where the hole would be.
+      for (const o of this.root.children.slice(from)) o.visible = false;
+      this.cupAt.set(0, -999, 0, 0);
+      turfCup.value.copy(this.cupAt);
+    }
+    if (hole.pins) {
+      this.pins = new PinView(hole, theme.decorKit, (x) => this.own(x));
+      this.root.add(this.pins.root);
+      this.occluders.push(this.pins.board);
+    }
     this.addTee();
 
     // Exact footprint of the course (floors, rails, blocks, ponds): grass and scenery grow right
@@ -1973,6 +1990,7 @@ export class CourseView {
       this.flag.visible = up > 0;
       this.flag.scale.setScalar(Math.max(0.001, up + Math.sin(up * Math.PI) * 0.25));
     }
+    this.pins?.update(this.pinFalls, simTime, DT);
     const now = performance.now() / 1000;
     for (const [, it] of this.items) {
       if (it.taken) {

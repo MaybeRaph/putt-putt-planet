@@ -1,9 +1,9 @@
-import { DT, PHYSICS, RULES } from '../config';
+import { DT, RULES } from '../config';
 import type { CollectibleKind, Hole, Vec3 } from '../schema';
-import { progressAlong } from '../math';
 import { Combo } from '../tricks';
 import { Simulation, type BallState, type SimEvent } from '../sim/Simulation';
 import type { BrokenLock } from '../sim/boss';
+import type { PinFall } from '../sim/pins';
 import { CARDS, type CardId, type CardPlay, type HeldCard } from '../hopper/cards';
 import type { HopperState } from '../hopper/defs';
 
@@ -128,6 +128,8 @@ export interface ScoreState {
   hopper?: HopperState;
   /** v2.0 boss holes: the locks broken so far, in order (see sim/boss.ts). */
   broken?: BrokenLock[];
+  /** v2.0 bowling holes: the pins down on each entrant's lane, in the order they fell. */
+  pins?: Record<string, PinFall[]>;
   /** v1.12 per-entrant match stats (awards). Optional: older hosts don't send them. */
   stats?: Record<string, MatchStats>;
 }
@@ -353,7 +355,7 @@ export class Match {
     if (!e || !this.rescue.has(e)) return false;
     const ball = this.sim.getBall(e);
     if (!ball || ball.phase !== 'rest') return false;
-    this.sim.placeBall(e, rescuePoint(this.hole.path, ball.pos));
+    this.sim.rescue(e);
     this.rescue.delete(e);
     if (this.stats[e]) this.stats[e].rescues++;
     return true;
@@ -598,33 +600,11 @@ export class Match {
       collected: [...this.collected],
       stats: structuredClone(this.stats),
       ...(this.hole?.boss ? { broken: this.sim.broken.map((b) => ({ ...b })) } : {}),
+      ...(this.hole?.pins ? { pins: structuredClone(this.sim.pinsDown) } : {}),
     };
   }
 
   dispose(): void {
     this.sim?.dispose();
   }
-}
-
-/** Closest point on the authored path, slightly ahead, resting on it. */
-export function rescuePoint(path: Vec3[], from: Vec3): Vec3 {
-  const { along } = progressAlong(path, from);
-  let acc = 0;
-  const target = Math.max(0, along);
-  for (let i = 0; i < path.length - 1; i++) {
-    const a = path[i],
-      b = path[i + 1];
-    const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    if (acc + l >= target || i === path.length - 2) {
-      const t = l > 0 ? Math.min(1, (target - acc) / l) : 0;
-      return [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t + PHYSICS.ballRadius + 0.02,
-        a[2] + (b[2] - a[2]) * t,
-      ];
-    }
-    acc += l;
-  }
-  const last = path[path.length - 1];
-  return [last[0], last[1] + PHYSICS.ballRadius + 0.02, last[2]];
 }

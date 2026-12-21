@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PHYSICS } from '@ppp/shared';
 import type { CameraRig } from '../rendering/CameraRig';
+import { upward } from '../rendering/flip';
 import type { Action, Settings } from '../core/settings';
 
 export interface ControlsHost {
@@ -103,13 +104,13 @@ export class Controls {
     const p = b.clone().project(this.camera);
     const r = this.canvas.getBoundingClientRect();
     const sx = (p.x * 0.5 + 0.5) * r.width + r.left;
-    const sy = (-p.y * 0.5 + 0.5) * r.height + r.top;
+    const sy = (-p.y * upward() * 0.5 + 0.5) * r.height + r.top;
     return Math.hypot(x - sx, y - sy);
   }
 
   private groundPoint(x: number, y: number, height: number): THREE.Vector3 | null {
     const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, (-((y - r.top) / r.height) * 2 + 1) * upward());
     this.ray.setFromCamera(ndc, this.camera);
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -height);
     const hit = new THREE.Vector3();
@@ -217,7 +218,7 @@ export class Controls {
 
   private orbitBy(dx: number, dy: number): void {
     const s = 0.006 * this.settings.camSensitivity;
-    this.rig.orbit(dx * s, dy * s * (this.settings.invertY ? -1 : 1));
+    this.rig.orbit(dx * s, dy * s * upward() * (this.settings.invertY ? -1 : 1));
     if (!this.aiming) this.aimAngle = this.rig.yaw;
   }
 
@@ -369,7 +370,8 @@ export class Controls {
     const rx = dead(pad.axes[2] ?? 0),
       ry = dead(pad.axes[3] ?? 0);
     if (lx) turn(lx);
-    if (rx || ry) this.rig.orbit(rx * 2 * dt, ry * 1.5 * dt * (this.settings.invertY ? -1 : 1));
+    if (rx || ry)
+      this.rig.orbit(rx * 2 * dt, ry * 1.5 * dt * upward() * (this.settings.invertY ? -1 : 1));
     const btn = (i: number) => !!pad.buttons[i]?.pressed;
     const pressed = (i: number) => btn(i) && !this.padButtons[i];
     if (btn(4)) this.rig.zoom(Math.exp(-dt * 1.5));

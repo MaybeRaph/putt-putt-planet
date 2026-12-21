@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { animateCoil } from './ToolPutters';
 import { animateIcePick } from './IcePick';
+import type { RollingCup } from './wrong/cup';
 import { drawSakuraPattern } from './sakura/skins';
 import { buildPutter } from './Putter';
 export { buildPutter } from './Putter';
@@ -664,6 +665,8 @@ function contactTexture(): THREE.Texture {
 }
 
 /** Visual for one ball: rolling skinned sphere, upright hat, trail ribbon, putter, squash & stretch. */
+export type CardLook = 'ghost' | 'heavy' | 'sticky' | 'skipper';
+
 export class BallView {
   readonly root = new THREE.Group();
   private readonly body: THREE.Mesh;
@@ -693,6 +696,8 @@ export class BallView {
     readonly id: string,
     readonly loadout: Loadout,
     readonly ghost: boolean,
+    /** Wrong Golf: it is the cup that rolls (see wrong/cup.ts). */
+    cup?: new (colour: string, ghost: boolean) => RollingCup,
   ) {
     const skin = COSMETIC_BY_ID.get(loadout.ball) ?? COSMETIC_BY_ID.get('ball.classic')!;
     const tex = skinTexture(skin.id);
@@ -772,6 +777,69 @@ export class BallView {
     this.putter.visible = false;
     this.root.add(this.putter);
     this.trail = new TrailRibbon(loadout.trail, ghost);
+    if (cup) {
+      this.cup = new cup(skin.color, ghost);
+      for (const o of [this.body, this.hat, this.glow, this.mythic?.group]) if (o) o.visible = false;
+      this.root.add(this.cup.group);
+    }
+  }
+
+  private readonly cup: RollingCup | null = null;
+  /** What a Club Card has done to the ball, until it next comes to rest. */
+  private worn: CardLook | null = null;
+  private wornLook: { color: THREE.Color; opacity: number; rough: number; metal: number; glow: number } | null =
+    null;
+  private wornT = 0;
+
+  /** Dress the ball for a card that is on it: see-through, iron, honey. */
+  wear(look: CardLook | null): void {
+    if (look === this.worn) return;
+    const m = this.bodyMat;
+    if (this.wornLook) {
+      const w = this.wornLook;
+      m.color.copy(w.color);
+      m.opacity = w.opacity;
+      m.roughness = w.rough;
+      m.metalness = w.metal;
+      m.emissiveIntensity = w.glow;
+      if (!this.ghost) m.transparent = false;
+      if (!m.emissiveMap) m.emissive.set(0);
+      m.needsUpdate = true;
+      this.wornLook = null;
+      this.hat.visible = !this.cup;
+    }
+    this.worn = look;
+    this.wornT = 0;
+    if (!look) return;
+    this.wornLook = {
+      color: m.color.clone(),
+      opacity: m.opacity,
+      rough: m.roughness,
+      metal: m.metalness,
+      glow: m.emissiveIntensity,
+    };
+    if (look === 'ghost') {
+      m.transparent = true;
+      m.opacity = 0.34;
+      m.emissive.set('#bfe6ff');
+      m.emissiveIntensity = 0.5;
+      this.hat.visible = false;
+    } else if (look === 'heavy') {
+      m.color.multiply(new THREE.Color('#6d737e'));
+      m.metalness = 0.85;
+      m.roughness = 0.38;
+    } else if (look === 'sticky') {
+      m.color.lerp(new THREE.Color('#ffb52e'), 0.65);
+      m.roughness = 0.08;
+    } else {
+      m.color.lerp(new THREE.Color('#9fb4c4'), 0.6);
+      m.roughness = 0.6;
+    }
+    m.needsUpdate = true;
+  }
+
+  get wearing(): CardLook | null {
+    return this.worn;
   }
 
   get trailMesh(): THREE.Mesh {
@@ -947,6 +1015,11 @@ export class BallView {
       }
     }
     this.root.visible = this.visibleBall && (!holed || this.hopT >= 0);
+    this.cup?.update(vel, dt, this.heading, reducedMotion);
+    if (this.worn === 'ghost') {
+      this.wornT += dt;
+      this.bodyMat.opacity = 0.34 + 0.1 * Math.sin(this.wornT * 9);
+    }
     if (this.contact) {
       // Only under a ball that is on something: gone in a jump, a fall or a victory hop.
       const grounded = this.hopT >= 0 ? 0 : 1 - Math.min(1, Math.max(0, (Math.abs(vel.y) - 0.35) / 0.9));
@@ -973,6 +1046,7 @@ export class BallView {
 
   dispose(): void {
     this.root.removeFromParent();
+    this.cup?.dispose();
     this.body.geometry.dispose();
     this.bodyMat.dispose();
     (this.contact?.material as THREE.Material | undefined)?.dispose();

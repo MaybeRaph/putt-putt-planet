@@ -212,6 +212,53 @@ export class AudioEngine {
         for (let i = 0; i < 3; i++)
           this.tone(523 * [1, 1.26, 1.5][i], 0.5, 'sine', 0.24, { delay: i * 0.09 });
         break;
+      case 'ghost':
+        this.tone(330, 0.9, 'sine', 0.22, { slide: 1.9, attack: 0.15 });
+        this.tone(337, 0.9, 'sine', 0.18, { slide: 1.8, attack: 0.2 });
+        this.noise(0.8, 0.12, 'bandpass', 1400, { q: 6, sweep: 2 });
+        break;
+      case 'skipper':
+        for (let i = 0; i < 3; i++) this.tone(620 + i * 90, 0.06, 'sine', 0.3, { delay: i * 0.07, slide: 1.4 });
+        break;
+      case 'sticky':
+        this.noise(0.28, 0.4, 'lowpass', 700, { q: 3, sweep: 0.4 });
+        this.tone(210, 0.22, 'sine', 0.35, { slide: 0.5 });
+        break;
+      case 'heavy':
+        this.tone(74, 0.5, 'sine', 0.8, { slide: 0.6 });
+        this.tone(190, 0.18, 'square', 0.12, { slide: 0.5 });
+        this.noise(0.2, 0.35, 'lowpass', 420);
+        break;
+      case 'swap':
+        this.tone(440, 0.26, 'triangle', 0.3, { slide: 1.8 });
+        this.tone(880, 0.26, 'triangle', 0.3, { slide: 0.55, delay: 0.1 });
+        this.noise(0.3, 0.2, 'bandpass', 1500, { q: 2, sweep: 2.4 });
+        break;
+    }
+  }
+
+  /** The world turns over. */
+  turnOver(): void {
+    this.noise(0.9, 0.4, 'bandpass', 300, { q: 1.2, sweep: 4 });
+    this.tone(180, 0.9, 'sine', 0.35, { slide: 2.4 });
+    this.tone(700, 0.4, 'triangle', 0.16, { slide: 0.5, delay: 0.45 });
+  }
+
+  /** A stone's skip off the water. */
+  skip(): void {
+    this.noise(0.16, 0.45, 'bandpass', 1900, { q: 1.4, sweep: 1.8 });
+    this.tone(520, 0.12, 'sine', 0.4, { slide: 1.9 });
+  }
+
+  /** So many pins going over: the crack of the first, and the clatter of the rest. */
+  pins(count: number): void {
+    this.noise(0.09, Math.min(0.95, 0.45 + count * 0.06), 'bandpass', 1500, { q: 0.8 });
+    this.tone(330, 0.07, 'square', 0.2, { slide: 0.6 });
+    for (let i = 0; i < Math.min(16, count * 2); i++) {
+      const delay = 0.05 + i * 0.045 + Math.random() * 0.03;
+      const f = 700 + Math.random() * 900;
+      this.tone(f, 0.06, 'triangle', 0.24, { delay, slide: 0.8 });
+      this.noise(0.04, 0.24, 'bandpass', f * 2.2, { q: 2.5, delay });
     }
   }
 

@@ -24,6 +24,17 @@ const ART: Record<CardId, string> = {
   beacon: `<path d="M57 44 V9 L73 15 L57 21" fill="#fff"/><path d="M46 45 H69"/>
     <path d="M45 11 L37 7 M43 21 H34 M46 31 L39 36" opacity=".8"/>
     <path d="M13 38 C22 24 34 48 47 42" stroke-dasharray="5 6"/>${BALL(11, 39)}`,
+  ghost: `<path d="M40 6 V46" stroke-width="9"/><path d="M40 26 m-9 0 h18" stroke-width="9"/>
+    <path d="M24 40 V24 a9 9 0 0 1 18 0 V40 l-4.5 -4 l-4.5 4 l-4.5 -4 Z" fill="#fff" fill-opacity=".85"/>
+    <path d="M30 25 v1 M36.5 25 v1" stroke-width="4"/><path d="M52 30 H70" stroke-dasharray="4 6"/>${HEAD(71, 30, 0)}`,
+  skipper: `<path d="M4 40 q6 -5 12 0 t12 0 t12 0 t12 0 t12 0 t12 0"/><path d="M10 47 h60" opacity=".45"/>
+    <path d="M10 20 Q22 14 30 33 Q42 4 55 33" stroke-dasharray="5 6"/><path d="M55 33 Q60 18 68 14"/>${HEAD(69, 13, -34)}${BALL(10, 18)}`,
+  sticky: `<path d="M58 6 V46" stroke-width="8"/><path d="M8 26 H30" stroke-dasharray="5 6"/>
+    <path d="M53 16 C44 16 46 22 40 21 C30 20 30 33 40 32 C45 32 45 37 53 37" fill="#fff" fill-opacity=".6"/>${BALL(43, 26.5, 7.5)}`,
+  heavy: `<path d="M6 45 H74" opacity=".45"/><circle cx="30" cy="31" r="13" fill="#fff"/><path d="M25 22 a4 4 0 0 1 8 0"/>
+    <path d="M54 12 L60 20 M62 38 L70 44 M56 28 H72"/><path d="M49 8 L46 22 L54 27 L47 44"/>`,
+  swap: `<path d="M20 20 C28 4 52 4 60 18"/>${HEAD(61, 20, 62)}<path d="M60 34 C52 50 28 50 20 36"/>${HEAD(19, 34, 242)}
+    ${BALL(13, 28, 7)}${BALL(67, 26, 7)}`,
 };
 
 export const cardArt = (id: CardId, cls = ''): HTMLElement =>
@@ -135,7 +146,12 @@ export class CardHand {
     this.key = key;
     this.root.classList.toggle('hidden', !s.cards.length);
     clear(this.row);
+    // A big hand (the Card Green's) lies flatter, so the outer cards stay on the screen.
+    const half = (s.cards.length - 1) / 2;
+    const tilt = Math.min(3, 7 / Math.max(1, half));
+    const drop = Math.min(2.5, 9 / Math.max(1, half) ** 2);
     s.cards.forEach(({ card: id, level }, i) => {
+      const side = i - half;
       const def = CARDS[id];
       const on = s.picked === id;
       // While the ball rolls only the cards made for that can still be played.
@@ -145,7 +161,7 @@ export class CardHand {
           'button',
           {
             class: `putt-card c-${id}${on ? ' on' : ''}${off ? ' off' : ''}${level > 1 ? ' plus' : ''}`,
-            style: `--tilt:${(i - (s.cards.length - 1) / 2) * 3}deg;--drop:${Math.abs(i - (s.cards.length - 1) / 2) ** 2 * 2.5}px`,
+            style: `--tilt:${side * tilt}deg;--drop:${side ** 2 * drop}px`,
             title: `${def.desc}${level > 1 && def.plus ? ` ${def.plus}` : ''}`,
             'aria-pressed': on ? 'true' : 'false',
             onclick: (e) => {
@@ -175,7 +191,10 @@ export class CardHand {
     }
     this.bendRow.classList.toggle('hidden', s.picked !== 'curve' || s.rolling);
     this.slider.value = String(s.bend);
-    this.targets.classList.toggle('hidden', s.picked !== 'second' || s.targets.length < 2);
+    this.targets.classList.toggle(
+      'hidden',
+      (s.picked !== 'second' && s.picked !== 'swap') || s.targets.length < 2,
+    );
     clear(this.targets);
     for (const t of s.targets)
       this.targets.append(
@@ -216,6 +235,10 @@ export class CardHand {
         ? `${press} to take back ${who.name === 'You' ? 'your' : `${who.name}’s`} last putt`
         : 'Second Chance: no putt to take back yet';
     }
+    if (s.picked === 'swap') {
+      const who = s.targets.find((t) => t.id === s.target);
+      return who ? `${press} to trade places with ${who.name}` : 'Swap: no teammate’s ball to trade with';
+    }
     if (s.picked === 'beacon') return `${press} to light the Beacon`;
     if (s.rolling) {
       if (s.used) return '';
@@ -238,6 +261,14 @@ export class CardHand {
         return s.blocked.includes('called')
           ? 'Called Shot: too close, it counts from 4 m'
           : 'Called Shot: hole this putt for a heart';
+      case 'ghost':
+        return 'Ghost: straight through anything that moves';
+      case 'skipper':
+        return 'Skipper: over the edge it skips, and flies on';
+      case 'sticky':
+        return 'Sticky: it stays at the first wall it hits';
+      case 'heavy':
+        return 'Heavy: machines can’t stop it';
     }
   }
 

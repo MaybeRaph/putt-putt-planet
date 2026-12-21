@@ -5,9 +5,13 @@ import {
   BEACON,
   CARDS,
   CURVE,
+  GHOST,
   GUST,
+  HEAVY,
   LOB,
+  SKIP,
   TWIN_MARK,
+  isTwin,
   splitAngles,
   type CardId,
   type CardPlay,
@@ -23,6 +27,7 @@ import {
   inYawBox,
   progressAlong,
   quatFromEuler,
+  rescuePoint,
   rotateVec,
   solidRibbon,
 } from '../math';
@@ -41,6 +46,7 @@ import {
   type BrokenLock,
 } from './boss';
 import { pipeLine, pipeRadius, type Teleporter } from './pipes';
+import { PIN_HEIGHT, PIN_RADIUS, topple, type PinFall } from './pins';
 
 let ready: Promise<void> | null = null;
 /** Must be awaited once before constructing a Simulation (loads the Rapier WASM). */
@@ -81,6 +87,12 @@ export type SimEvent =
   | { type: 'lock'; ball: string; lock: number; left: number }
   /** A gate, tentacle or fist came down on the ball and knocked it away. */
   | { type: 'swat'; ball: string; obstacle: string }
+  /** Skipper: the ball skipped off the water (or off thin air) and flies on. */
+  | { type: 'skip'; ball: string }
+  /** Wrong Golf bowling: pins went over; `left` still stand. */
+  | { type: 'pin'; ball: string; left: number }
+  /** Wrong Golf Two Balls: one is in, the other is still to come. */
+  | { type: 'half'; ball: string }
   /** A Club Card was played: with the putt, or while the ball was rolling. */
   | { type: 'card'; ball: string; card: CardId; by?: string };
 
@@ -100,12 +112,16 @@ const PIPE_SPEED = [3, 6.5] as const;
 const GROUP_WORLD = 0x0001;
 const GROUP_BALL = 0x0002;
 const GROUP_RAY = 0x0004;
+/** Moving machinery (not platforms): what a Ghost passes through. */
+const GROUP_MACHINE = 0x0008;
 const groups = (member: number, filter: number) => (member << 16) | filter;
 
 interface ColliderInfo {
   role: 'floor' | 'wall' | 'block' | 'ball';
   surface: SurfaceKind;
   obstacle?: Obstacle;
+  /** It moves: a Ghost goes through it, a Heavy ball barges past. */
+  machine?: boolean;
 }
 
 interface BallInternal {
@@ -141,11 +157,24 @@ interface BallInternal {
   braked: boolean;
   /** Gust: which way it blows, and for how much longer. */
   gust: { dir: Vec3; left: number } | null;
+  /** Seconds left of going through machines (a Ghost, or a Heavy ball barging through one). */
+  pass: number;
+  /** Skipper: skips left, and how long the last one shields it from the water it came out of. */
+  skips: number;
+  hop: number;
+  /** Sticky: holds on to the first wall. */
+  sticky: boolean;
+  /** Heavy: what machines leave of its pace, and its share of bumpers, wind and magnets. */
+  heavy: { keep: number; feels: number } | null;
   /** Split: the ball this one belongs to (side balls), or the side balls still out (their owner). */
   owner: BallInternal | null;
   twins: BallInternal[];
-  /** Split: this ball has stopped and is waiting for the others. */
+  /** Two Balls: the other one (the leading ball only; the other has this one as its owner). */
+  mate: BallInternal | null;
+  /** Split and Two Balls: this ball has stopped and is waiting for the others. */
   parked: 'rest' | 'stuck' | null;
+  /** Two Balls: it came to a stop stuck. */
+  wedged: boolean;
 }
 
 export interface SimOptions {
@@ -161,6 +190,8 @@ export interface SimOptions {
   broken?: BrokenLock[];
 }
 
+/** Two Balls: how far apart they start. */
+export const PAIR_GAP = 0.5;
 const PICKUP_RADIUS = 0.5;
 /**
  * v1.11 hidden cases: the ball has to roll (almost) over one, about 0.29 m either side of its
@@ -195,6 +226,9 @@ export class Simulation {
   private readonly bridges: boolean;
   /** Boss holes: the locks broken so far, in order, with the tick each broke at. */
   broken: BrokenLock[] = [];
+  /** Wrong Golf bowling: the pins down on each player's own lane, in the order they fell. */
+  readonly pinsDown: Record<string, PinFall[]> = {};
+  private readonly pins: Vec3[];
   private readonly eventQueue: RAPIER.EventQueue;
   private readonly ballsCollide: boolean;
   private readonly safeTee: boolean;
@@ -209,6 +243,7 @@ export class Simulation {
     const active = new Set(opts.activeCollectibles ?? hole.collectibles.map((c) => c.id));
     this.activeItems = new Map(hole.collectibles.filter((c) => active.has(c.id)).map((c) => [c.id, c]));
 
+    this.pins = opts.skipMachinery ? [] : (hole.pins ?? []);
     this.broken = [...(opts.broken ?? [])];
     this.bridges = hole.obstacles.some((o) => o.type === 'bridge');
     const allSolids: Solid[] = [...hole.solids];
@@ -311,15 +346,16 @@ export class Simulation {
         .setRotation({ x: pose.q[0], y: pose.q[1], z: pose.q[2], w: pose.q[3] }),
     );
     const role = o.type === 'mover' && o.role === 'floor' ? 'floor' : 'block';
+    const group = role === 'floor' ? GROUP_WORLD : GROUP_MACHINE;
     for (const part of parts) {
       const desc = solidColliderDesc(part.shape, part.size)
         .setTranslation(part.offset[0], part.offset[1], part.offset[2])
         .setRotation({ x: part.rot[0], y: part.rot[1], z: part.rot[2], w: part.rot[3] })
         .setFriction(0)
         .setRestitution(role === 'floor' ? PHYSICS.floorRestitution : 0.6)
-        .setCollisionGroups(groups(GROUP_WORLD, 0xffff));
+        .setCollisionGroups(groups(group, 0xffff));
       const c = this.world.createCollider(desc, body);
-      this.colliderInfo.set(c.handle, { role, surface: 'metal', obstacle: o });
+      this.colliderInfo.set(c.handle, { role, surface: 'metal', obstacle: o, machine: role !== 'floor' });
     }
     const on = joined(o.wave, this.broken, 0) >= 1;
     if (!on) body.setEnabled(false);
@@ -335,9 +371,15 @@ export class Simulation {
         .setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })
         .setFriction(0)
         .setRestitution(s.role === 'floor' ? PHYSICS.floorRestitution : 0.6)
-        .setCollisionGroups(groups(GROUP_WORLD, 0xffff)),
+        .setCollisionGroups(groups(s.role === 'floor' ? GROUP_WORLD : GROUP_MACHINE, 0xffff)),
     );
-    this.colliderInfo.set(collider.handle, { role: s.role === 'floor' ? 'floor' : 'block', surface: 'metal', obstacle: o });
+    const floor = s.role === 'floor';
+    this.colliderInfo.set(collider.handle, {
+      role: floor ? 'floor' : 'block',
+      surface: 'metal',
+      obstacle: o,
+      machine: !floor,
+    });
     const on = this.timedOn(o, 0);
     collider.setEnabled(on);
     this.timed.push({ o, collider, on });
@@ -349,6 +391,7 @@ export class Simulation {
 
   /** Whether the cup takes a ball (a boss keeps it shut until every lock is broken). */
   get cupOpen(): boolean {
+    if (this.hole.pins) return false;
     return !this.hole.boss || locksLeft(this.hole, this.broken) === 0;
   }
 
@@ -394,7 +437,7 @@ export class Simulation {
     const f = dirVec(o.rotY);
     for (const b of this.balls.values()) {
       const s = b.state;
-      if (!b.body.isEnabled() || s.phase === 'sinking' || s.phase === 'holed') continue;
+      if (!b.body.isEnabled() || s.phase === 'sinking' || s.phase === 'holed' || b.pass > 0) continue;
       const p = b.body.translation();
       const dx = p.x - o.pos[0],
         dz = p.z - o.pos[2];
@@ -403,6 +446,10 @@ export class Simulation {
       const reach = o.size[0] / 2 + PHYSICS.ballRadius;
       if (Math.abs(along) >= reach || Math.abs(across) >= o.size[2] / 2 + PHYSICS.ballRadius) continue;
       if (p.y < o.pos[1] - 0.2 || p.y > o.pos[1] + o.size[1] + 0.1) continue;
+      if (b.heavy) {
+        this.goThrough(b, HEAVY.through);
+        continue;
+      }
       const side = along < 0 ? -1 : 1;
       const out = side * (reach + 0.02) - along;
       b.body.setTranslation({ x: p.x + f[0] * out, y: p.y, z: p.z + f[2] * out }, true);
@@ -454,6 +501,12 @@ export class Simulation {
 
   addBall(id: string, pos?: Vec3): BallState {
     const p = pos ?? this.teePosition(this.balls.size);
+    const state = this.makeBall(id, p);
+    if (this.hole.wrong === 'pair' && !isTwin(id)) this.addMate(id, this.besideTee(p));
+    return state;
+  }
+
+  private makeBall(id: string, p: Vec3): BallState {
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(p[0], p[1], p[2])
@@ -464,7 +517,7 @@ export class Simulation {
     );
     // On a safe tee a ball starts out passing through others (see updateSafeTee).
     const solid = this.ballsCollide && !this.safeTee;
-    const filter = GROUP_WORLD | (solid ? GROUP_BALL : 0);
+    const filter = GROUP_WORLD | GROUP_MACHINE | (solid ? GROUP_BALL : 0);
     const collider = this.world.createCollider(
       RAPIER.ColliderDesc.ball(PHYSICS.ballRadius)
         .setMass(PHYSICS.ballMass)
@@ -510,9 +563,16 @@ export class Simulation {
       beacon: false,
       braked: false,
       gust: null,
+      pass: 0,
+      skips: 0,
+      hop: 0,
+      sticky: false,
+      heavy: null,
       owner: null,
       twins: [],
+      mate: null,
       parked: null,
+      wedged: false,
     });
     return state;
   }
@@ -521,6 +581,8 @@ export class Simulation {
     const b = this.balls.get(id);
     if (!b) return;
     this.dropTwins(b);
+    this.dropMate(b);
+    delete this.pinsDown[id];
     this.colliderInfo.delete(b.collider.handle);
     this.world.removeRigidBody(b.body);
     this.balls.delete(id);
@@ -576,32 +638,77 @@ export class Simulation {
    */
   shoot(id: string, dirX: number, dirZ: number, power: number, play?: CardPlay, beacon = false): boolean {
     const b = this.balls.get(id);
-    if (!b || b.state.phase !== 'rest') return false;
+    if (!b || b.state.phase !== 'rest' || (b.mate && b.mate.state.phase !== 'rest')) return false;
     if (!Number.isFinite(dirX) || !Number.isFinite(dirZ) || !Number.isFinite(power)) return false;
     const l = Math.hypot(dirX, dirZ);
     if (l < 1e-6) return false;
     const p = clamp(power, 0, 1);
     if (p < PHYSICS.minPower) return false;
     const speed = Simulation.shotSpeed(p) * this.hole.powerScale;
-    this.clearCards(b);
-    b.beacon = beacon;
-    const plus = (play?.level ?? 1) > 1;
-    this.launch(b, dirX / l, dirZ / l, speed);
+    // One putt moves both of Two Balls, and a card is played with both.
+    for (const x of b.mate ? [b, b.mate] : [b]) {
+      this.clearCards(x);
+      x.beacon = beacon;
+      this.launch(x, dirX / l, dirZ / l, speed);
+      if (play) this.playOn(x, dirX, dirZ, l, p, speed, play);
+    }
     this.events.push({ type: 'shot', ball: id, power: p });
-    if (play?.card === 'lob') {
+    if (play && CARDS[play.card].when === 'putt')
+      this.events.push({ type: 'card', ball: id, card: play.card });
+    return true;
+  }
+
+  /** What a card does to a putt as it is struck. */
+  private playOn(b: BallInternal, dirX: number, dirZ: number, l: number, p: number, speed: number, play: CardPlay): void {
+    const plus = (play.level ?? 1) > 1;
+    if (play.card === 'lob') {
       b.lob = true;
       const { forward, lift } = plus ? LOB.plus : LOB;
       const flat = speed * forward;
       const up = (lift + LOB.liftPower * p) * Math.sqrt(this.hole.gravityScale);
       b.body.setLinvel({ x: (dirX / l) * flat, y: up, z: (dirZ / l) * flat }, true);
-    } else if (play?.card === 'curve') {
+    } else if (play.card === 'curve') {
       const amount = clamp(Number.isFinite(play.amount) ? play.amount! : 0, -1, 1);
       const { rate, most } = plus ? CURVE.plus : CURVE;
       b.bend = { rate: rate * amount, left: most * Math.abs(amount) };
-    } else if (play?.card === 'split') this.split(b, dirX / l, dirZ / l, speed, play.level);
-    if (play && CARDS[play.card].when === 'putt')
-      this.events.push({ type: 'card', ball: id, card: play.card });
-    return true;
+    } else if (play.card === 'split' && !b.mate && !b.owner) this.split(b, dirX / l, dirZ / l, speed, play.level);
+    else if (play.card === 'ghost') this.goThrough(b, plus ? GHOST.plus : GHOST.seconds);
+    else if (play.card === 'skipper') b.skips = plus ? SKIP.plus : SKIP.times;
+    else if (play.card === 'sticky') b.sticky = true;
+    else if (play.card === 'heavy') b.heavy = plus ? HEAVY.plus : HEAVY;
+  }
+
+  /** For so many seconds machines don't touch this ball. */
+  private goThrough(b: BallInternal, seconds: number): void {
+    if (b.pass <= 0) this.setPassing(b, true);
+    b.pass = Math.max(b.pass, seconds);
+  }
+
+  private setPassing(b: BallInternal, on: boolean): void {
+    b.collider.setCollisionGroups(
+      groups(GROUP_BALL, GROUP_WORLD | (on ? 0 : GROUP_MACHINE) | (b.solid ? GROUP_BALL : 0)),
+    );
+  }
+
+  /** Time runs out for a ball that goes through machines, but never while it is inside one. */
+  private tickPassing(b: BallInternal): void {
+    b.pass -= DT;
+    if (b.pass > 0) return;
+    const p = b.body.translation();
+    const inside =
+      b.body.isEnabled() &&
+      this.world.intersectionWithShape(
+        p,
+        { x: 0, y: 0, z: 0, w: 1 },
+        new RAPIER.Ball(PHYSICS.ballRadius),
+        undefined,
+        groups(GROUP_RAY, GROUP_MACHINE),
+      );
+    if (inside) b.pass = DT / 2;
+    else {
+      b.pass = 0;
+      this.setPassing(b, false);
+    }
   }
 
   private launch(b: BallInternal, dirX: number, dirZ: number, speed: number): void {
@@ -622,13 +729,16 @@ export class Simulation {
    * if there is nothing to act on (at rest, in the cup, or inside a loop or a pipe).
    */
   act(id: string, card: CardId, dirX = 0, dirZ = 0, level = 1): boolean {
-    const b = this.balls.get(id);
-    if (!b || b.state.phase !== 'moving' || b.loop || b.ride || b.parked) return false;
-    if (card === 'brake') b.braked = true;
+    const lead = this.balls.get(id);
+    const free = (b: BallInternal) => b.state.phase === 'moving' && !b.loop && !b.ride && !b.parked;
+    const on = lead ? (lead.mate ? [lead, lead.mate] : [lead]).filter(free) : [];
+    if (!on.length) return false;
+    if (card === 'brake') for (const b of on) b.braked = true;
     else if (card === 'gust') {
       const l = Math.hypot(dirX, dirZ);
       if (!Number.isFinite(l) || l < 1e-6) return false;
-      b.gust = { dir: [dirX / l, 0, dirZ / l], left: (level > 1 ? GUST.plus : GUST).seconds };
+      for (const b of on)
+        b.gust = { dir: [dirX / l, 0, dirZ / l], left: (level > 1 ? GUST.plus : GUST).seconds };
     } else return false;
     this.events.push({ type: 'card', ball: id, card });
     return true;
@@ -641,6 +751,149 @@ export class Simulation {
     b.braked = false;
     b.gust = null;
     b.parked = null;
+    b.wedged = false;
+    b.sticky = false;
+    b.heavy = null;
+    b.skips = 0;
+    // (It turns solid again as soon as it is clear of any machine.)
+    if (b.pass > 0) b.pass = DT / 2;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Wrong Golf, Two Balls: one putt moves both and both have to drop. The match only knows the
+  // leading ball: it is "moving" until both have stopped, and when either one drops the ball that
+  // is left leads, so from there on it is ordinary golf.
+  // ------------------------------------------------------------------------------------------
+
+  /** The second ball's place on the tee: next to the first. */
+  private besideTee(p: Vec3): Vec3 {
+    const t = this.hole.tee;
+    const a = this.hole.path[1] ?? this.hole.cup;
+    const side = dirVec(Math.atan2(a[2] - t[2], a[0] - t[0]) + Math.PI / 2);
+    return [p[0] + side[0] * PAIR_GAP, p[1], p[2] + side[2] * PAIR_GAP];
+  }
+
+  private addMate(id: string, at: Vec3): void {
+    const mateId = `${id}${TWIN_MARK}1`;
+    this.makeBall(mateId, at);
+    const b = this.balls.get(id)!,
+      m = this.balls.get(mateId)!;
+    b.mate = m;
+    m.owner = b;
+    m.solid = false;
+    m.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD | GROUP_MACHINE));
+  }
+
+  private dropMate(b: BallInternal): void {
+    const m = b.mate;
+    if (!m) return;
+    b.mate = null;
+    m.owner = null;
+    this.removeBall(m.state.id);
+  }
+
+  /** Where a player's second ball is, if it is still out. */
+  mateOf(id: string): Vec3 | null {
+    const m = this.balls.get(id)?.mate;
+    return m ? [...m.state.pos] : null;
+  }
+
+  /** Put both balls back (a Second Chance), the second one too if it had dropped since. */
+  placePair(id: string, pos: Vec3, mate: Vec3 | null): void {
+    this.placeBall(id, pos);
+    const b = this.balls.get(id);
+    if (!b) return;
+    if (!mate) this.dropMate(b);
+    else if (b.mate) this.placeBall(b.mate.state.id, mate);
+    else this.addMate(id, mate);
+  }
+
+  /** Free a player's stuck ball (or whichever of their two is). */
+  rescue(id: string): void {
+    const b = this.balls.get(id);
+    if (!b) return;
+    const both = b.mate ? [b, b.mate] : [b];
+    const stuck = both.filter((x) => x.wedged);
+    for (const x of stuck.length ? stuck : [b])
+      this.placeBall(x.state.id, rescuePoint(this.hole.path, x.state.pos));
+  }
+
+  private leadOf(b: BallInternal): BallInternal | null {
+    return b.mate ? b : b.owner?.mate === b ? b.owner : null;
+  }
+
+  /** Both balls have stopped: the putt is over. */
+  private settlePair(lead: BallInternal): void {
+    const both = lead.mate ? [lead, lead.mate] : [lead];
+    if (both.some((x) => !x.parked)) return;
+    const stuck = both.map((x) => x.parked === 'stuck');
+    both.forEach((x, i) => {
+      this.toRest(x);
+      x.wedged = stuck[i];
+    });
+    this.events.push({ type: stuck.includes(true) ? 'stuck' : 'rest', ball: lead.state.id });
+  }
+
+  /** One of the two is dropping into the cup: the other one leads from now on. */
+  private halfDone(lead: BallInternal, b: BallInternal): void {
+    let other = lead.mate!;
+    if (b === lead) {
+      // They trade names, so the player's own ball is the one still in play.
+      const a = lead.state.id,
+        m = other.state.id;
+      lead.state.id = m;
+      other.state.id = a;
+      this.balls.set(a, other);
+      this.balls.set(m, lead);
+      other.owner = null;
+      lead.owner = other;
+      lead.mate = null;
+    } else {
+      other = lead;
+      lead.mate = null;
+    }
+    this.events.push({ type: 'half', ball: other.state.id });
+    if (other.parked) this.settlePair(other);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Wrong Golf, bowling
+  // ------------------------------------------------------------------------------------------
+
+  /** Pins still standing on a player's lane. */
+  pinsLeft(id: string): number {
+    return this.pins.length - (this.pinsDown[id]?.length ?? 0);
+  }
+
+  private hitPins(b: BallInternal): void {
+    const id = (b.owner ?? b).state.id;
+    const down = (this.pinsDown[id] ??= []);
+    if (down.length >= this.pins.length) return;
+    const p = b.state.pos;
+    const lv = b.body.linvel();
+    let v: Vec3 = [lv.x, lv.y, lv.z];
+    const had = down.length;
+    for (let i = 0; i < this.pins.length; i++) {
+      const at = this.pins[i];
+      const dx = at[0] - p[0],
+        dz = at[2] - p[2];
+      const d = Math.hypot(dx, dz);
+      if (d > PHYSICS.ballRadius + PIN_RADIUS || p[1] - at[1] > PIN_HEIGHT || down.some((x) => x.pin === i))
+        continue;
+      const speed = Math.hypot(v[0], v[2]);
+      if (speed < 0.5) continue;
+      // It goes over away from the ball, more so the way the ball was rolling.
+      const nx = dx / (d || 1),
+        nz = dz / (d || 1);
+      const dir = Math.atan2(nz + (0.5 * v[2]) / speed, nx + (0.5 * v[0]) / speed);
+      topple(this.pins, down, i, dir, 0.45 + speed / 9, this.tick + 1);
+      if (b.heavy) continue;
+      const push = 0.14 * speed;
+      v = [v[0] * 0.95 - nx * push, v[1], v[2] * 0.95 - nz * push];
+    }
+    if (down.length === had) return;
+    b.body.setLinvel({ x: v[0], y: v[1], z: v[2] }, true);
+    this.events.push({ type: 'pin', ball: id, left: this.pins.length - down.length });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -657,7 +910,7 @@ export class Simulation {
       t.owner = b;
       t.beacon = b.beacon;
       t.solid = false;
-      t.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD));
+      t.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD | GROUP_MACHINE));
       const c = Math.cos(a),
         s = Math.sin(a);
       this.launch(t, dirX * c - dirZ * s, dirX * s + dirZ * c, speed);
@@ -667,7 +920,7 @@ export class Simulation {
 
   private dropTwins(b: BallInternal): void {
     for (const t of b.twins.splice(0)) this.removeBall(t.state.id);
-    if (b.owner) {
+    if (b.owner && b.owner.mate !== b) {
       b.owner.twins = b.owner.twins.filter((t) => t !== b);
       b.owner = null;
     }
@@ -706,6 +959,8 @@ export class Simulation {
    * simply gone, and an owner carries on as one of the others. False: it was the last one.
    */
   private lostOne(b: BallInternal): boolean {
+    const lead = this.leadOf(b);
+    if (lead) return false;
     const owner = b.owner;
     if (owner) {
       this.removeBall(b.state.id);
@@ -787,6 +1042,7 @@ export class Simulation {
     const b = this.balls.get(id);
     if (!b) return;
     this.dropTwins(b);
+    this.dropMate(b);
     b.state.phase = 'holed';
     b.loop = null;
     b.ride = null;
@@ -848,7 +1104,7 @@ export class Simulation {
       const solid = !onTee && (b.solid || !this.touchingSolid(b));
       if (solid === b.solid) continue;
       b.solid = solid;
-      b.collider.setCollisionGroups(groups(GROUP_BALL, GROUP_WORLD | (solid ? GROUP_BALL : 0)));
+      this.setPassing(b, b.pass > 0);
     }
   }
 
@@ -908,7 +1164,7 @@ export class Simulation {
       PHYSICS.ballRadius + 0.09,
       true,
       undefined,
-      groups(GROUP_RAY, GROUP_WORLD),
+      groups(GROUP_RAY, GROUP_WORLD | (b.pass > 0 ? 0 : GROUP_MACHINE)),
     );
     if (!hit) return null;
     const info = this.colliderInfo.get(hit.collider.handle);
@@ -926,6 +1182,7 @@ export class Simulation {
   private preStep(b: BallInternal): void {
     const s = b.state;
     if (s.phase === 'holed' || s.phase === 'sinking') return;
+    if (b.pass > 0) this.tickPassing(b);
     if (b.loop) {
       this.rideLoop(b);
       return;
@@ -1010,8 +1267,9 @@ export class Simulation {
     const sp = SURFACES[surface];
     const wind = this.hole.wind;
     // Only pushes balls that are really rolling, so a slow ball can still settle.
+    const feels = b.heavy ? b.heavy.feels : 1;
     if ((wind[0] || wind[1]) && Math.hypot(v[0], v[2]) > 0.6)
-      v = [v[0] + wind[0] * DT, v[1], v[2] + wind[1] * DT];
+      v = [v[0] + wind[0] * feels * DT, v[1], v[2] + wind[1] * feels * DT];
     // Homing Putts: bend a ball that is rolling towards the cup a little further towards it.
     // It turns the velocity without speeding it up, so it never adds energy.
     const homing = Math.max(this.hole.homing ?? 0, b.beacon ? BEACON.turn : 0);
@@ -1046,7 +1304,7 @@ export class Simulation {
           dz = o.pos[2] - pos[2];
         const d = Math.hypot(dx, dz);
         if (d >= o.radius || d < 1e-3 || Math.abs(pos[1] - o.pos[1]) > 0.8) continue;
-        const k = (o.strength * Math.sin((Math.PI * d) / o.radius) * DT) / d;
+        const k = (feels * o.strength * Math.sin((Math.PI * d) / o.radius) * DT) / d;
         v = [v[0] + dx * k, v[1], v[2] + dz * k];
       }
     if (ground) {
@@ -1085,6 +1343,11 @@ export class Simulation {
           b.sinkT = 0;
           b.sinkFrom = pos;
           b.body.setEnabled(false);
+          const lead = this.leadOf(b);
+          if (lead) {
+            this.halfDone(lead, b);
+            return;
+          }
           const owner = b.owner ?? b;
           if (b.owner) this.become(owner, b);
           this.dropTwins(owner);
@@ -1150,6 +1413,23 @@ export class Simulation {
       b.body.setLinvel({ x: lv.x * LOB.soft, y: lv.y, z: lv.z * LOB.soft }, true);
       if (other.role !== 'floor') this.emit(b, { type: 'land', ball: b.state.id, speed: -v[1] });
     }
+    if (b.sticky && other.role !== 'floor') {
+      // Splat: it stays where it hit (and slides down if that was in the air).
+      b.sticky = false;
+      b.bend = null;
+      b.gust = null;
+      b.braked = true;
+      this.emit(b, { type: 'wall', ball: b.state.id, speed: Math.max(1, speed) });
+      return;
+    }
+    if (b.heavy && other.machine) {
+      // Barges on through, a little slower.
+      const k = b.heavy.keep;
+      this.goThrough(b, HEAVY.through);
+      b.body.setLinvel({ x: v[0] * k, y: v[1], z: v[2] * k }, true);
+      this.emit(b, { type: 'wall', ball: b.state.id, speed: Math.max(1, speed) });
+      return;
+    }
     if (other.obstacle?.type === 'bumper') {
       b.bend = null;
       const o = other.obstacle;
@@ -1158,7 +1438,7 @@ export class Simulation {
         nz = t.z - o.pos[2];
       const l = Math.hypot(nx, nz) || 1;
       const lv = b.body.linvel();
-      const boost = PHYSICS.bumperBoost * o.strength;
+      const boost = PHYSICS.bumperBoost * o.strength * (b.heavy ? b.heavy.feels : 1);
       b.body.setLinvel({ x: lv.x + (nx / l) * boost, y: lv.y, z: lv.z + (nz / l) * boost }, true);
       this.emit(b, { type: 'bumper', ball: b.state.id, obstacle: o.id });
       return;
@@ -1187,7 +1467,8 @@ export class Simulation {
       s.vel = [0, 0, 0];
       if (k >= 1) {
         s.phase = 'holed';
-        this.events.push({ type: 'holed', ball: s.id });
+        if (b.owner) this.removeBall(s.id);
+        else this.events.push({ type: 'holed', ball: s.id });
       }
       return;
     }
@@ -1276,6 +1557,7 @@ export class Simulation {
     }
 
     if (this.hole.boss) this.hitLocks(b);
+    if (this.pins.length) this.hitPins(b);
 
     // Settling.
     b.moveTime += DT;
@@ -1409,7 +1691,12 @@ export class Simulation {
 
   private stop(b: BallInternal, how: 'rest' | 'stuck'): void {
     this.toRest(b);
-    if (b.owner || b.twins.length) this.park(b, how);
+    const lead = this.leadOf(b);
+    if (lead) {
+      b.parked = how;
+      b.state.phase = 'moving';
+      this.settlePair(lead);
+    } else if (b.owner || b.twins.length) this.park(b, how);
     else this.events.push({ type: how, ball: b.state.id });
   }
 
@@ -1441,10 +1728,38 @@ export class Simulation {
         break;
       }
     }
+    b.hop = Math.max(0, b.hop - DT);
     if (!oob && !water) return false;
+    if (this.skipOff(b)) return false;
     if (this.lostOne(b)) return true;
-    this.events.push({ type: water ? 'water' : 'oob', ball: s.id });
+    const lead = this.leadOf(b);
+    this.events.push({ type: water ? 'water' : 'oob', ball: (lead ?? b).state.id });
     this.placeBall(s.id, s.lastRest);
+    if (lead) {
+      b.parked = 'rest';
+      s.phase = 'moving';
+      this.settlePair(lead);
+    }
+    return true;
+  }
+
+  /** Skipper: instead of being lost the ball bounces back up and flies on. */
+  private skipOff(b: BallInternal): boolean {
+    const s = b.state;
+    const p = s.pos;
+    const { min, max } = this.bounds;
+    if (p[0] < min[0] - 1 || p[0] > max[0] + 1 || p[2] < min[2] - 1 || p[2] > max[2] + 1) return false;
+    if (b.hop > 0) return true;
+    if (!b.skips || s.phase !== 'moving') return false;
+    b.skips--;
+    b.hop = 0.3;
+    const rise = clamp(s.lastRest[1] - p[1] + SKIP.lift, SKIP.lift, SKIP.most);
+    const lv = b.body.linvel();
+    const flat = Math.hypot(lv.x, lv.z);
+    const k = flat > 0.05 ? Math.max(SKIP.pace, flat) / flat : 0;
+    const up = Math.sqrt(2 * Math.abs(PHYSICS.gravity) * this.hole.gravityScale * rise);
+    b.body.setLinvel({ x: lv.x * k, y: up, z: lv.z * k }, true);
+    this.emit(b, { type: 'skip', ball: s.id });
     return true;
   }
 

@@ -38,6 +38,7 @@ import {
   caseItem,
 } from '../courses/builder';
 import { greens, lane } from '../courses/shapes';
+import { PAIR_PAR, UPSIDE_GRAVITY, WRONGS } from './wronggolf';
 import { PIECES, isLayout, setPieceHole } from './setpieces';
 import { ROUTE_IDS, routeMinDepth, routeNouns, type RouteId } from './routes';
 import { cardFor, type Card } from './deal';
@@ -158,7 +159,9 @@ export function stageHole(
         ? force
         : spec.kind === 'boss'
           ? 'arena'
-          : dealtLayout(seed, index, spec);
+          : spec.wrong === 'bowling'
+            ? 'bowling'
+            : dealtLayout(seed, index, spec);
   const input =
     spec.kind === 'rest'
       ? restHole(seed, index, spec)
@@ -273,8 +276,11 @@ export function stageHole(
   cupScale = Math.min(2, Math.max(0.5, cupScale));
   powerScale = Math.min(1.6, Math.max(0.5, powerScale));
   const collectibles = hideCase(seed, index, spec, input, caseChance ?? stageCaseChance(spec));
+  if (spec.wrong === 'upside') gravityScale = Math.min(gravityScale, UPSIDE_GRAVITY);
   return HoleSchema.parse({
     ...input,
+    ...(spec.wrong ? { wrong: spec.wrong, tip: WRONGS[spec.wrong].desc } : {}),
+    ...(spec.wrong === 'pair' ? { par: Math.min(8, input.par + PAIR_PAR) } : {}),
     collectibles,
     theme,
     cupScale,

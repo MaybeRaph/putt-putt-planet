@@ -1,3 +1,4 @@
+import { isOver } from '../rendering/flip';
 import { deliverFile } from './deliverFile';
 import { h } from './dom';
 
@@ -45,7 +46,10 @@ export function composePhoto(src: HTMLCanvasElement, o: PhotoOptions): HTMLCanva
   }
   const css = PHOTO_FILTERS.find((f) => f.id === o.filter)?.css ?? 'none';
   ctx.filter = css;
+  // (An Upside Down hole is turned over on the page, not in the picture itself.)
+  if (isOver()) ctx.setTransform(1, 0, 0, -1, 0, pad * 2 + hgt);
   ctx.drawImage(src, pad, pad, w, hgt);
+  ctx.resetTransform();
   ctx.filter = 'none';
   if (o.frame) {
     // Soft vignette on the picture, then the caption under it.

@@ -2,10 +2,39 @@
  * V2.0 Club Cards: a putt that breaks the rules. Everything about a card is in this file except
  * the physics itself, which Simulation applies (shoot, act and preStep).
  */
-export const CARD_IDS = ['lob', 'curve', 'brake', 'gust', 'split', 'called', 'second', 'beacon'] as const;
+export const CARD_IDS = [
+  'lob',
+  'curve',
+  'brake',
+  'gust',
+  'split',
+  'called',
+  'second',
+  'beacon',
+  'ghost',
+  'skipper',
+  'sticky',
+  'heavy',
+  'swap',
+] as const;
 export type CardId = (typeof CARD_IDS)[number];
 /** The cards anyone can pick up on a run. The others belong to a crew role (roles.ts). */
-export const POOL_CARDS: readonly CardId[] = ['lob', 'curve', 'brake', 'gust', 'split'];
+export const POOL_CARDS: readonly CardId[] = [
+  'lob',
+  'curve',
+  'brake',
+  'gust',
+  'split',
+  'ghost',
+  'skipper',
+  'sticky',
+  'heavy',
+  'swap',
+];
+/** The ones worth having in a crew of this size: Swap takes two. */
+export const poolFor = (crew: number): CardId[] => POOL_CARDS.filter((c) => c !== 'swap' || crew > 1);
+/** Cards whose stronger version may be played twice on a hole for one spark. */
+export const TWICE: readonly CardId[] = ['brake', 'sticky', 'swap'];
 
 /** Picking up a card you already hold makes it stronger, once ("Lob+"). */
 export const MAX_CARD_LEVEL = 2;
@@ -91,6 +120,46 @@ export const CARDS: Record<CardId, CardDef> = {
     desc: 'Everyone’s next putt curves towards the cup.',
     when: 'now',
   },
+  ghost: {
+    id: 'ghost',
+    icon: '👻',
+    name: 'Ghost',
+    desc: 'Pass through moving machines for 2 seconds.',
+    plus: 'Lasts 4 seconds.',
+    when: 'putt',
+  },
+  skipper: {
+    id: 'skipper',
+    icon: '🪨',
+    name: 'Skipper',
+    desc: 'Skip off the water, or off thin air, once.',
+    plus: 'Skips twice.',
+    when: 'putt',
+  },
+  sticky: {
+    id: 'sticky',
+    icon: '🍯',
+    name: 'Sticky',
+    desc: 'Stick to the first wall you hit.',
+    plus: 'One spark is good for two sticky putts.',
+    when: 'putt',
+  },
+  heavy: {
+    id: 'heavy',
+    icon: '🏋️',
+    name: 'Heavy',
+    desc: 'Barge through machines. Bumpers, wind and magnets barely move you.',
+    plus: 'Nothing slows you down.',
+    when: 'putt',
+  },
+  swap: {
+    id: 'swap',
+    icon: '🔄',
+    name: 'Swap',
+    desc: 'Trade places with a teammate’s resting ball.',
+    plus: 'One spark is good for two swaps.',
+    when: 'now',
+  },
 };
 
 /** A card played with a putt. `amount` is the Curve's bend: -1 (hard left) to 1 (hard right). */
@@ -129,6 +198,13 @@ export const GUST = {
   /** How quickly it kills sideways speed (1/s), so the ball really goes where it is blown. */
   grip: 4,
 };
+
+/** Seconds a Ghost goes through machines for. */
+export const GHOST = { seconds: 2, plus: 4 };
+/** Skipper: how many skips, how high over the green it was putted from, and its least pace after. */
+export const SKIP = { times: 1, plus: 2, lift: 0.75, most: 2.6, pace: 3 };
+/** Heavy: what a machine leaves of its pace, and how much of a bumper, wind or magnet it feels. */
+export const HEAVY = { keep: 0.65, feels: 0.15, through: 0.5, plus: { keep: 1, feels: 0 } };
 
 /** How far each side ball of a Split sets off from the middle one (radians). */
 export const SPLIT_ANGLE = 0.21;

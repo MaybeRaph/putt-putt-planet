@@ -5,6 +5,7 @@ import {
   MAX_CARD_LEVEL,
   MAX_PICKED_CARDS,
   OMENS,
+  WRONGS,
   POWERUPS,
   POWERUP_IDS,
   PRESTIGE,
@@ -181,6 +182,7 @@ export function optionCard(o: ChoiceOption, hs?: HopperState, me = ''): (HTMLEle
   }
   const rw = o.reward ? REWARDS[o.reward] : null;
   const om = o.omen ? OMENS[o.omen] : null;
+  const wrong = o.spec?.wrong ? WRONGS[o.spec.wrong] : null;
   const world = o.spec?.world ?? 'meadow';
   const sky = WORLD_SKY[world] ?? WORLD_SKY.meadow;
   return [
@@ -188,7 +190,7 @@ export function optionCard(o: ChoiceOption, hs?: HopperState, me = ''): (HTMLEle
     h(
       'div',
       {
-        class: 'rc-scene',
+        class: `rc-scene${wrong ? ` wrong w-${wrong.id}` : ''}`,
         style: `--sky1:${sky[0]};--sky2:${sky[1]};--orb1:${sky[2]};--orb2:${sky[3]}`,
       },
       h('span', { class: 'rc-planet' }),
@@ -196,6 +198,7 @@ export function optionCard(o: ChoiceOption, hs?: HopperState, me = ''): (HTMLEle
       h('span', { class: 'rc-world' }, WORLD_LABEL[world] ?? world),
       o.par ? h('span', { class: 'rc-par' }, `Par ${o.par}`) : null,
       om ? h('span', { class: 'rc-stamp', title: `${om.name}: ${om.desc}` }, om.icon) : null,
+      wrong ? h('span', { class: 'rc-wrong' }, 'Wrong Golf') : null,
     ),
     h(
       'div',
@@ -207,11 +210,19 @@ export function optionCard(o: ChoiceOption, hs?: HopperState, me = ''): (HTMLEle
         h('span', { class: 'rc-prize-icon' }, rw?.icon ?? '⛳'),
         h('span', {}, h('b', {}, rw?.name ?? 'Plain route'), h('small', {}, rw?.desc ?? '')),
       ),
-      h(
-        'div',
-        { class: `oc-omen ${om ? 'bad' : 'clear'}` },
-        om ? `${om.icon} ${om.name}: ${om.desc}` : '☀️ Clear skies',
-      ),
+      wrong
+        ? h(
+            'div',
+            { class: 'oc-omen wrong' },
+            h('b', {}, `${wrong.icon} ${wrong.name}`),
+            h('span', {}, wrong.desc),
+            h('em', {}, '✨ Double stardust'),
+          )
+        : h(
+            'div',
+            { class: `oc-omen ${om ? 'bad' : 'clear'}` },
+            om ? `${om.icon} ${om.name}: ${om.desc}` : '☀️ Clear skies',
+          ),
     ),
   ];
 }
@@ -498,7 +509,7 @@ export class HopperHud {
     const pos = (hs.stage % SKELETON.length) + 1;
     const kind = spec?.kind === 'boss' ? '☠️ Boss' : spec?.kind === 'rest' ? '🌿 Rest stop' : `Stage ${pos}`;
     const combos = activeCombos(hs.trinkets);
-    const omen = spec?.omen ? OMENS[spec.omen] : null;
+    const omen = spec?.omen ? OMENS[spec.omen] : spec?.wrong ? WRONGS[spec.wrong] : null;
     const parts: (HTMLElement | null)[] = [
       h(
         'div',
@@ -593,7 +604,7 @@ export class HopperHud {
       return h(
         'button',
         {
-          class: `hop-card k-${c.kind} ${(this.swap ? this.swap.option : mine) === i ? 'picked' : ''} ${o.omen ? 'omened' : ''} ${trinketLook(o)}`,
+          class: `hop-card k-${c.kind} ${(this.swap ? this.swap.option : mine) === i ? 'picked' : ''} ${o.omen ? 'omened' : ''} ${o.spec?.wrong ? 'wronged' : ''} ${trinketLook(o)}`,
           onclick: () => {
             if (o.card) return this.takeCard('choice', o.card, i);
             this.swap = null;

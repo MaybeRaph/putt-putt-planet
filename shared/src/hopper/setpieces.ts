@@ -29,6 +29,7 @@ import {
   threeRoads,
 } from './morepieces';
 import { bossArena } from './bosses';
+import { BOWL_NAMES, bowlingAlley } from './wronggolf';
 import { drawnRoute, ROUTE_IDS, type RouteId } from './routes';
 import { BASALT, PROPS, ROLLS, STONE, annulus, approach, lerp, type Built, type Ctx } from './piecekit';
 
@@ -836,7 +837,7 @@ export function setPieceHole(
   seed: number,
   index: number,
   spec: StageSpec,
-  piece: SetPieceId | RouteId | 'arena',
+  piece: SetPieceId | RouteId | 'arena' | 'bowling',
   bossName?: string,
   routeName?: string,
   socks = 0,
@@ -848,8 +849,10 @@ export function setPieceHole(
   const id = `hop${seed}-${index}`;
   const c: Ctx = { id, r, t, boss, s: r() < 0.5 ? 1 : -1, world, socks };
   const arena = piece === 'arena' ? bossArena(c, spec.crew ?? 1) : null;
+  const alley = piece === 'bowling' ? bowlingAlley(c) : null;
   const b =
     arena ??
+    alley ??
     (isRoute(piece) ? drawnRoute(piece, c, spec.depth) : PIECES.find((p) => p.id === piece)!.build(c));
 
   // Scenery round the edge of the hole (kept off the course by the renderer).
@@ -875,7 +878,7 @@ export function setPieceHole(
 
   const hole = makeHole({
     id,
-    name: boss && bossName ? bossName : isRoute(piece) ? (routeName ?? 'Ramble') : piece === 'arena' ? 'The Boss' : NAMES[piece][world],
+    name: boss && bossName ? bossName : isRoute(piece) ? (routeName ?? 'Ramble') : piece === 'arena' ? 'The Boss' : piece === 'bowling' ? BOWL_NAMES[world] : NAMES[piece][world],
     par: b.par,
     fairway: false,
     points: [b.tee, b.cup],
@@ -889,5 +892,6 @@ export function setPieceHole(
     decor: props.filter((d) => !wet(d.pos[0], d.pos[2])),
     tip: arena ? b.tip : boss ? `Boss hole! Clear it to bank a trinket and stardust. ${b.tip}` : b.tip,
   });
+  if (alley) return { ...hole, pins: alley.pins };
   return arena ? { ...hole, boss: arena.boss } : hole;
 }

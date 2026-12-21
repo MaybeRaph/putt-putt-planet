@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CARD_IDS, MAX_CARD_LEVEL } from './cards';
+import { WrongSchema } from '../schema';
 import { ROLE_IDS } from './roles';
 
 /**
@@ -502,6 +503,8 @@ export const StageSpecSchema = z.object({
   crew: z.number().int().min(1).max(6).optional(),
   /** v1.12: shop powerups spent on this hole (Big Cup changes the hole itself). */
   boosts: z.array(Powerup).max(8).optional(),
+  /** v2.0: a Wrong Golf hole. */
+  wrong: WrongSchema.optional(),
 });
 export type StageSpec = z.infer<typeof StageSpecSchema>;
 

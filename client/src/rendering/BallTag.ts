@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PHYSICS } from '@ppp/shared';
+import { isOver, upward } from './flip';
 
 /**
  * In-world HUD beside your own ball: a small tag with the shot number (the power while you
@@ -84,6 +85,10 @@ export class BallTag {
     this.root.position.copy(s.ball).setY(s.ball.y - R + 0.012);
     // Zoomed out or in the overview: grow so it stays readable.
     this.root.scale.setScalar(THREE.MathUtils.clamp(camera.position.distanceTo(s.ball) / 4.6, 1, 2.4));
+
+    // (Turned over again on an Upside Down hole, so it can be read.)
+    this.tagTex.repeat.y = upward();
+    this.tagTex.offset.y = isOver() ? 1 : 0;
 
     const [wx, wz] = s.wind;
     this.windMark.visible = wx !== 0 || wz !== 0;

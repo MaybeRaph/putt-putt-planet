@@ -1,18 +1,21 @@
 import { DT, isHopperWorld } from '../config';
 import { Match, type ScoreState } from '../match/Match';
-import type { CollectibleKind, Vec3 } from '../schema';
+import type { CollectibleKind, Vec3, WrongId } from '../schema';
+import type { PinFall } from '../sim/pins';
 import { hashString, rng } from '../rng';
 import {
   CALLED_FROM,
   CARDS,
   MAX_CARD_LEVEL,
-  POOL_CARDS,
+  TWICE,
   cardName,
+  poolFor,
   type CardId,
   type CardPlay,
   type HeldCard,
 } from './cards';
 import { ROLES, type RoleId } from './roles';
+import { ROLLS_EACH, WRONG_DUST, wrongAt } from './wronggolf';
 import {
   CARDS_ON_SALE,
   CARD_PRICE,
@@ -97,6 +100,12 @@ const CURSE_WEIGHT = 0.35;
 const REST_REWARDS: RewardId[] = ['heal', 'dust', 'trinket', 'vitality', 'gamble'];
 /** How often a fork offers a trinket route, against stardust at 1 (0.9 before v1.19). */
 export const TRINKET_ROUTE_WEIGHT = 0.45;
+/** Cards that make no sense on a Wrong Golf hole can't be played there. */
+export function cardFits(card: CardId, wrong: WrongId | undefined): boolean {
+  if (wrong === 'bowling') return card !== 'called' && card !== 'swap';
+  return wrong !== 'pair' || (card !== 'split' && card !== 'swap');
+}
+
 /** How often a fork offers a Club Card route. */
 export const CARD_ROUTE_WEIGHT = 0.8;
 /**
@@ -155,7 +164,10 @@ export class HopperMatch extends Match {
   /** Card picks: the card each player gives up if their hand is full. */
   private drops: Record<string, CardId | undefined> = {};
   /** Where each ball was, and its strokes, before its last putt (for a Second Chance). */
-  private before: Record<string, { pos: Vec3; strokes: number; penalties: number }> = {};
+  private before: Record<
+    string,
+    { pos: Vec3; mate: Vec3 | null; pins: PinFall[]; strokes: number; penalties: number }
+  > = {};
   private rerollsUsed = 0;
   private shieldUsed = 0;
   private restClaimed = false;
@@ -227,7 +239,7 @@ export class HopperMatch extends Match {
     if (p.role) this.hs.roles[p.id] = p.role;
     const own = p.role ? ROLES[p.role].card : null;
     const r = rng(hashString(`hand:${this.seed}`));
-    const deck = [...POOL_CARDS];
+    const deck = poolFor(this.players.length);
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(r() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -247,6 +259,7 @@ export class HopperMatch extends Match {
   }
 
   protected override mayPlay(playerId: string, held: HeldCard): boolean {
+    if (!cardFits(held.card, this.hole.wrong)) return false;
     if (held.card === 'called') {
       const b = this.sim.getBall(playerId);
       const cup = this.hole.cup;
@@ -259,7 +272,7 @@ export class HopperMatch extends Match {
     if (this.hs.again[playerId] === held.card) delete this.hs.again[playerId];
     else {
       this.hs.sparks[playerId]--;
-      if (held.card === 'brake' && held.level > 1) this.hs.again[playerId] = 'brake';
+      if (TWICE.includes(held.card) && held.level > 1) this.hs.again[playerId] = held.card;
     }
     this.changed();
   }
@@ -272,6 +285,8 @@ export class HopperMatch extends Match {
     const b = this.sim.getBall(playerId);
     const before = b && {
       pos: [...b.pos] as Vec3,
+      mate: this.sim.mateOf(playerId),
+      pins: [...(this.sim.pinsDown[playerId] ?? [])],
       strokes: this.strokes[playerId],
       penalties: this.penalties[playerId],
     };
@@ -298,8 +313,9 @@ export class HopperMatch extends Match {
       this.note('🧭 Next putt curves to the cup!', 'good');
       return true;
     }
+    if (card === 'swap') return this.swap(playerId, target);
     if (card !== 'second' || !this.canTakeBack(target)) return false;
-    const { pos, strokes, penalties } = this.before[target];
+    const { pos, mate, pins, strokes, penalties } = this.before[target];
     delete this.before[target];
     this.done[target] = false;
     this.card[target][this.holeIndex] = null;
@@ -307,11 +323,49 @@ export class HopperMatch extends Match {
     this.rescue.delete(target);
     this.strokes[target] = strokes;
     this.penalties[target] = penalties;
-    this.sim.placeBall(target, pos);
+    this.sim.placePair(target, pos, mate);
+    if (this.hole.pins) this.sim.pinsDown[target] = pins;
     this.events.push({ type: 'card', ball: target, entrant: target, card, by: playerId });
     const name = this.players.find((p) => p.id === target)?.name ?? '';
     this.note(this.players.length > 1 ? `💗 Second Chance for ${name}!` : '💗 Second Chance!', 'good');
     return true;
+  }
+
+  /** Two resting balls trade places. */
+  private swap(playerId: string, target: string): boolean {
+    if (target === playerId || !this.players.find((p) => p.id === target)?.connected) return false;
+    const [a, b] = [playerId, target].map((id) => (this.done[id] ? undefined : this.sim.getBall(id)));
+    if (a?.phase !== 'rest' || b?.phase !== 'rest') return false;
+    const [from, to]: Vec3[] = [[...a.pos], [...b.pos]];
+    this.sim.placeBall(playerId, to);
+    this.sim.placeBall(target, from);
+    // What they putted before belongs to the other place now, and so does being stuck.
+    for (const id of [playerId, target]) {
+      delete this.before[id];
+      this.rescue.delete(id);
+    }
+    this.events.push({ type: 'card', ball: target, entrant: target, card: 'swap', by: playerId });
+    const name = (id: string) => this.players.find((p) => p.id === id)?.name ?? '';
+    this.note(`🔄 ${name(playerId)} and ${name(target)} swapped places!`, 'good');
+    return true;
+  }
+
+  /** Wrong Golf bowling: a roll is over. Another one, or the pins that still stand are counted. */
+  protected override afterBallStopped(e: string): void {
+    if (!this.hole.pins) return super.afterBallStopped(e);
+    if (this.done[e] || this.phase !== 'playing') return;
+    const left = this.sim.pinsLeft(e);
+    const rolls = this.strokes[e];
+    if (left && rolls < ROLLS_EACH) {
+      this.sim.placeBall(e, this.sim.teePosition(Math.max(0, this.entrants.indexOf(e))));
+      return;
+    }
+    this.strokes[e] = Math.min(this.strokeLimit(), rolls + left);
+    this.sim.pickUp(e);
+    this.finishEntrant(e, false);
+    const name = this.players.length > 1 ? `${this.players.find((p) => p.id === e)?.name ?? ''}: ` : '';
+    if (!left) this.note(`🎳 ${name}${rolls === 1 ? 'STRIKE!' : 'Spare!'}`, rolls === 1 ? 'epic' : 'good');
+    else this.note(`🎳 ${name}${left} pin${left === 1 ? '' : 's'} left standing: +${left}`, 'info');
   }
 
   protected override finishEntrant(e: string, pickedUp: boolean, extra = 0, gimme = false): void {
@@ -350,7 +404,7 @@ export class HopperMatch extends Match {
   /** The same three cards for everyone, and the choice to keep your hand as it is. */
   private cardOptions(): ChoiceOption[] {
     const r = rng(hashString(`cards:${this.seed}:${this.hs.stage}:${this.rerollsUsed}`));
-    const pool = [...POOL_CARDS];
+    const pool = poolFor(this.players.length);
     const out: ChoiceOption[] = [];
     while (out.length < 3) out.push({ card: pool.splice(Math.floor(r() * pool.length), 1)[0] });
     return [...out, { action: 'keep' }];
@@ -405,7 +459,7 @@ export class HopperMatch extends Match {
   private addDust(n: number): void {
     // Prestige loops pay more for everything.
     const lap = Math.round(n * (1 + PRESTIGE.dustPerLoop * this.loop));
-    this.hs.dust += this.has('glass') ? lap * 2 : lap;
+    this.hs.dust += lap * (this.has('glass') ? 2 : 1) * (this.spec?.wrong ? 2 : 1);
   }
 
   /** Shaping list for a stage spec: one copy per level of each hole-shaping trinket. */
@@ -513,7 +567,7 @@ export class HopperMatch extends Match {
   /** The Club Cards this rest stop's shop sells. */
   private dealStock(): CardId[] {
     const r = rng(hashString(`stock:${this.seed}:${this.hs.stage}`));
-    const pool = [...POOL_CARDS];
+    const pool = poolFor(this.players.length);
     return Array.from({ length: CARDS_ON_SALE }, () => pool.splice(Math.floor(r() * pool.length), 1)[0]);
   }
 
@@ -539,6 +593,7 @@ export class HopperMatch extends Match {
   }
 
   protected override holedStrokes(e: string, strokes: number): number {
+    if (this.hole.pins) return strokes;
     const most = this.lv('bank') + (this.hs.roles[e] === 'trickster' ? 1 : 0);
     if (most && (this.bankContacts[e] ?? 0) > 0 && strokes > 1) {
       const refund = Math.min(strokes - 1, most);
@@ -827,6 +882,7 @@ export class HopperMatch extends Match {
         if (hot >= 2) this.addDust(5);
         this.note(`🔥 Hot Streak! +${n} ❤️${hot >= 2 ? ', +5 stardust' : ''}`, 'good');
       }
+      if (spec.wrong && cleared) this.addDust(WRONG_DUST);
       if (spec.reward) this.grant(spec.reward);
       if (boss && counted && !cleared) {
         // Nobody holed the boss: the run ends here, whatever hearts are left.
@@ -996,9 +1052,15 @@ export class HopperMatch extends Match {
       const omenChance = (risky ? 0.55 : 0.15) + 0.4 * t;
       const omen = r() < omenChance ? OMEN_IDS[Math.floor(r() * OMEN_IDS.length)] : null;
       const spec = this.makeSpec(i, omen, reward, this.rerollsUsed * 10 + k);
+      // Wrong Golf is always the last door, so there is an ordinary way on as well.
+      const wrong = k === n - 1 ? wrongAt(this.seed, i) : null;
+      if (wrong) {
+        spec.wrong = wrong;
+        spec.omen = null;
+      }
       this.optionSpecs.push(spec);
       const hole = stageHole(this.seed, i, spec);
-      out.push({ reward, omen, par: hole.par, name: hole.name, spec: structuredClone(spec) });
+      out.push({ reward, omen: spec.omen, par: hole.par, name: hole.name, spec: structuredClone(spec) });
     }
     return out;
   }

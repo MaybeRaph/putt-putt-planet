@@ -32,9 +32,10 @@ export class ShotPredictor {
     return this.lost.has(path);
   }
 
-
   constructor(hole: Hole) {
-    this.sim = new Simulation(hole, { activeCollectibles: [], skipMachinery: true });
+    // (Each of Two Balls is previewed by itself.)
+    const one = hole.wrong === 'pair' ? { ...hole, wrong: undefined } : hole;
+    this.sim = new Simulation(one, { activeCollectibles: [], skipMachinery: true });
     this.sim.step(); // builds the query pipeline
     this.timed = hole.obstacles.some(
       (o) => o.type === 'magnet' || o.type === 'bridge' || (o.type === 'mover' && o.role === 'floor'),

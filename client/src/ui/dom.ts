@@ -70,6 +70,10 @@ export function pulse(el: HTMLElement, cls = 'pulse'): void {
   el.classList.add(cls);
 }
 
+/** Bowling: what the pins still standing make of it. */
+export const pinScore = (left: number, strokes: number): string =>
+  left ? `${left} pin${left === 1 ? '' : 's'} left` : strokes === 1 ? 'Strike!' : 'Spare!';
+
 export const scoreName = (strokes: number, par: number): string => {
   if (strokes === 1) return 'Hole in One!';
   const d = strokes - par;

@@ -1,5 +1,6 @@
 import {
   type BrokenLock,
+  type PinFall,
   DT,
   NET,
   PHASES,
@@ -49,6 +50,7 @@ const CLOCK_JUMP_BACK = 600;
  *    line up with what is on screen.
  */
 const NONE: BrokenLock[] = [];
+const NO_PINS: PinFall[] = [];
 
 export class RemoteSession implements Session {
   readonly kind = 'remote' as const;
@@ -282,6 +284,11 @@ export class RemoteSession implements Session {
   broken(): BrokenLock[] {
     const s = this.scoreState;
     return (s.holeIndex === this.holeIndex && s.broken) || NONE;
+  }
+
+  pins(entrant: string): PinFall[] {
+    const s = this.scoreState;
+    return (s.holeIndex === this.holeIndex && s.pins?.[entrant]) || NO_PINS;
   }
 
   activeItems(): Set<string> {

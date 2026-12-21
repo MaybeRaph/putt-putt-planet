@@ -1,6 +1,7 @@
 import type {
   BallPhase,
   BrokenLock,
+  PinFall,
   CardId,
   CardPlay,
   Course,
@@ -64,6 +65,8 @@ export interface Session {
   obstacleTime(): number;
   /** Boss holes: the locks broken so far on this hole. */
   broken(): BrokenLock[];
+  /** Bowling holes: the pins down on a player's lane, in the order they fell. */
+  pins(entrant: string): PinFall[];
   activeItems(): Set<string>;
   score(): ScoreState;
   players(): SessionPlayer[];

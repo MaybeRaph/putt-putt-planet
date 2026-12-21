@@ -263,6 +263,11 @@ export const BossSchema = z.object({
 export type Boss = z.infer<typeof BossSchema>;
 export type BossFigure = Boss['figure'];
 
+/** v2.0 Wrong Golf: holes where one rule of golf is wrong on purpose (see hopper/wronggolf.ts). */
+export const WRONG_IDS = ['bowling', 'upside', 'pair', 'cup'] as const;
+export const WrongSchema = z.enum(WRONG_IDS);
+export type WrongId = z.infer<typeof WrongSchema>;
+
 /** A covered stretch of fairway: a tube drawn over the centreline (visual only). */
 export const TunnelSchema = z.object({
   points: z.array(Vec3Schema).min(2),
@@ -342,6 +347,9 @@ export const HoleSchema = z.object({
   homing: num.min(0).max(3).default(0),
   /** v2.0: the boss that keeps this hole. */
   boss: BossSchema.optional(),
+  /** v2.0 Wrong Golf, and the pins of a bowling hole. */
+  wrong: WrongSchema.optional(),
+  pins: z.array(Vec3Schema).max(10).optional(),
 });
 export type Hole = z.infer<typeof HoleSchema>;
 export type HoleInput = z.input<typeof HoleSchema>;

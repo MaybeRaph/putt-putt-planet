@@ -1,5 +1,6 @@
 import {
   type BrokenLock,
+  type PinFall,
   CardLab,
   DT,
   HopperMatch,
@@ -98,6 +99,10 @@ export class LocalSession implements Session {
 
   broken(): BrokenLock[] {
     return this.match.sim.broken;
+  }
+
+  pins(entrant: string): PinFall[] {
+    return this.match.sim.pinsDown[entrant] ?? [];
   }
 
   activeItems(): Set<string> {

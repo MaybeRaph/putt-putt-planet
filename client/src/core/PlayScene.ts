@@ -12,6 +12,10 @@ import {
   type HopperState,
   RULES,
   OMENS,
+  ROLLS_EACH,
+  TWIN_MARK,
+  WRONGS,
+  cardFits,
   caseOfItem,
   REST_CRATES,
   REWARDS,
@@ -36,7 +40,9 @@ import { CourseView } from '../rendering/CourseView';
 import { markLate } from '../rendering/scenePass';
 import { TIERS } from '../rendering/Renderer';
 import { goldenTheme } from '../rendering/lighting';
-import { BallView } from '../rendering/BallView';
+import { BallView, type CardLook } from '../rendering/BallView';
+import { RollingCup, WaitingBall } from '../rendering/wrong/cup';
+import { setOver } from '../rendering/flip';
 import { CameraRig } from '../rendering/CameraRig';
 import { AimView } from '../rendering/AimView';
 import { BallTag } from '../rendering/BallTag';
@@ -106,6 +112,11 @@ export class PlayScene {
   private replayOf = '';
   /** Boss holes: everyone's last putt, so the winning one can be shown again. */
   private readonly bossShots = new Map<string, { rec: ShotRecorder; phase: string }>();
+  /** Wrong Golf: the ball that waits for the cup, and the turned-over picture. */
+  private waiting: WaitingBall | null = null;
+  private turnTimer = 0;
+  /** Bowling: pins down before the roll in play. */
+  private pinsBefore = 0;
   private bossRoared = false;
   private bossBeaten = false;
   /** Each entrant's current putt, for trick shots. */
@@ -189,7 +200,7 @@ export class PlayScene {
         else if (this.card) this.pickCard(this.card); // past the end: no card
       },
       onBend: (by) => {
-        if (this.card === 'second') {
+        if (this.card === 'second' || this.card === 'swap') {
           this.targetTurn += by;
           if (Math.abs(this.targetTurn) >= 0.3) this.nextTarget(Math.sign(this.targetTurn));
           return true;
@@ -317,6 +328,9 @@ export class PlayScene {
     for (const b of this.balls.values()) b.dispose();
     this.balls.clear();
     this.particles.clear();
+    this.waiting?.dispose();
+    this.waiting = null;
+    this.turnOver(false, true);
 
     const course = this.session.course;
     const hole = course.holes[idx];
@@ -338,6 +352,13 @@ export class PlayScene {
     this.bossShots.clear();
     this.bossRoared = this.bossBeaten = false;
     this.hud.setBoss(this.view.boss ? { name: hole.name, colour: this.view.boss.colour } : null);
+    this.pinsBefore = 0;
+    this.hud.setPins(null);
+    if (hole.wrong === 'cup') {
+      const me = this.session.players().find((p) => p.id === this.session.localPlayerId);
+      this.waiting = new WaitingBall(v3(hole.cup), me?.loadout ?? DEFAULT_LOADOUT);
+      this.renderer.scene.add(this.waiting.root);
+    }
     this.renderer.scene.add(this.view.root);
     this.renderer.applyTheme(theme);
     this.renderer.fitShadow(this.view.bounds.min, this.view.bounds.max);
@@ -368,6 +389,17 @@ export class PlayScene {
       return;
     }
     if (!this.session.lab) this.startIntro();
+    if (!this.intro) this.turnOver(hole.wrong === 'upside', true);
+  }
+
+  /** Upside Down: turn the whole picture over (`cut`: at once, without the spin). */
+  private turnOver(on: boolean, cut = this.game.settings.reducedMotion): void {
+    const el = this.renderer.gl.domElement;
+    clearTimeout(this.turnTimer);
+    el.style.transition = cut ? '' : 'transform 0.95s cubic-bezier(0.6, 0, 0.25, 1)';
+    el.style.transform = on ? 'perspective(1600px) rotateX(180deg)' : '';
+    if (cut) setOver(on);
+    else this.turnTimer = window.setTimeout(() => setOver(on), 480);
   }
 
   /**
@@ -412,13 +444,16 @@ export class PlayScene {
     if (plan === 'none') return;
     this.introHole = idx;
     const boss = this.view?.boss;
+    const wrong = hole.wrong ? WRONGS[hole.wrong] : null;
     const kicker = boss
       ? 'Boss fight'
-      : course.id === 'hopper'
-        ? 'Planet Hopper'
-        : this.session.mode === 'daily'
-          ? 'Daily Challenge'
-          : `Hole ${idx + 1} of ${course.holes.length}`;
+      : wrong
+        ? `${wrong.icon} Wrong Golf: ${wrong.name}`
+        : course.id === 'hopper'
+          ? 'Planet Hopper'
+          : this.session.mode === 'daily'
+            ? 'Daily Challenge'
+            : `Hole ${idx + 1} of ${course.holes.length}`;
     // Reduced motion: no camera move, just the card for a moment (it never blocks play).
     const fly = plan === 'fly';
     this.hud.showIntro(
@@ -426,7 +461,15 @@ export class PlayScene {
       hole.name,
       hole.par,
       fly,
-      boss ? { colour: boss.colour, locks: hole.boss!.locks.length } : undefined,
+      boss
+        ? {
+            cls: 'boss',
+            colour: boss.colour,
+            note: `Break ${hole.boss!.locks.length} locks to open the cup`,
+          }
+        : wrong
+          ? { cls: 'wrong', colour: '#ff9f1c', note: wrong.desc }
+          : undefined,
     );
     if (fly) this.intro = new HoleIntro(hole.path, introBlockers(hole), boss?.faceAt() ?? null);
     else this.introCardTimer = window.setTimeout(() => this.hud.hideIntro(), 2200);
@@ -434,6 +477,10 @@ export class PlayScene {
 
   private endIntro(): void {
     clearTimeout(this.introCardTimer);
+    if (this.intro && this.session.course.holes[this.loadedHole]?.wrong === 'upside') {
+      this.turnOver(true);
+      audio.turnOver();
+    }
     this.intro = null;
     this.hud.hideIntro();
   }
@@ -476,7 +523,8 @@ export class PlayScene {
     const mine = ownerOf(id) === this.session.myEntrant();
     // On the practice green balls bump each other, so everyone's is solid.
     const ghost = !mine && this.session.mode !== 'relay' && !this.practice;
-    b = new BallView(id, owner?.loadout ?? DEFAULT_LOADOUT, ghost);
+    const cup = this.session.course.holes[this.loadedHole]?.wrong === 'cup';
+    b = new BallView(id, owner?.loadout ?? DEFAULT_LOADOUT, ghost, cup ? RollingCup : undefined);
     this.worn.set(id, JSON.stringify(owner?.loadout ?? DEFAULT_LOADOUT));
     if (!this.born.has(id)) this.born.set(id, performance.now());
     this.balls.set(id, b);
@@ -513,6 +561,8 @@ export class PlayScene {
     const me = this.session.localPlayerId;
     if (!run.sparks[me] && run.again[me] !== id) return true;
     const rest = run.stages[run.stage]?.kind === 'rest';
+    if (!cardFits(id, this.session.course.holes[this.loadedHole]?.wrong)) return true;
+    if (id === 'swap') return rest || this.myLastPhase !== 'rest' || !this.targets('swap').length;
     if (id === 'called') {
       if (this.view && this.locksOn().some(Boolean)) return true;
       const b = this.myBallView();
@@ -531,18 +581,30 @@ export class PlayScene {
     return boss.locks.map((_, i) => !log.some((b) => b.lock === i));
   }
 
-  /** Whose putt a Second Chance takes back: the one chosen, or who I'm watching, or mine. */
-  private takeBack(): string | null {
-    const can = this.session.run()?.undo ?? [];
+  /** Who a card can be played on: putts to take back, or resting balls to trade places with. */
+  private targets(card: CardId | null): string[] {
+    if (card === 'second') return this.session.run()?.undo ?? [];
+    if (card !== 'swap') return [];
+    const me = this.session.localPlayerId;
+    return this.session
+      .renderBalls()
+      .filter((b) => b.id !== me && b.phase === 'rest' && !isTwin(b.id))
+      .map((b) => b.id)
+      .sort();
+  }
+
+  /** The one it is set to: the one chosen, or who I'm watching, or me. */
+  private pickedTarget(): string | null {
+    const can = this.targets(this.card);
     const likely = [this.target, this.lastPhaseDone ? this.spectateId : null, this.session.localPlayerId];
     return likely.find((id) => id && can.includes(id)) ?? can[0] ?? null;
   }
 
   private nextTarget(by: number): void {
     this.targetTurn = 0;
-    const can = this.session.run()?.undo ?? [];
+    const can = this.targets(this.card);
     if (can.length < 2) return;
-    const at = can.indexOf(this.takeBack()!);
+    const at = can.indexOf(this.pickedTarget()!);
     this.target = can[(at + by + can.length) % can.length];
     audio.ui('click');
   }
@@ -565,7 +627,9 @@ export class PlayScene {
           ? 'No spark left on this hole'
           : id === 'second'
             ? 'No putt to take back yet'
-            : 'Nothing to do with that here',
+            : id === 'swap'
+              ? 'Both balls have to be lying still'
+              : 'Nothing to do with that here',
         'info',
         1300,
       );
@@ -589,7 +653,7 @@ export class PlayScene {
     if (!this.card || this.game.paused || this.replay || this.photo || this.intro) return;
     if (CARDS[this.card].when === 'now') {
       if (how === 'down' || this.blocked(this.card)) return;
-      this.session.act(this.card, 0, 0, this.card === 'second' ? (this.takeBack() ?? undefined) : undefined);
+      this.session.act(this.card, 0, 0, this.pickedTarget() ?? undefined);
       this.card = null;
       return;
     }
@@ -670,7 +734,39 @@ export class PlayScene {
           );
         break;
       }
+      case 'ghost':
+        puff(['#e6f6ff', '#bfe6ff', '#ffffff'], 22, 1.3, 0.8, 1.2);
+        break;
+      case 'skipper':
+        puff(['#9fd8ff', '#ffffff'], 14, 1.8, 0.4, 1);
+        break;
+      case 'sticky':
+        puff(['#ffb52e', '#ffd980', '#e08a00'], 18, 1.4, 0.4, 0.6);
+        break;
+      case 'heavy':
+        bv.impact(1);
+        puff(['#8d949e', '#d7ccc8', '#5f6570'], 24, 2.4, 0.15);
+        if (mine) this.rig.shake(0.16);
+        break;
+      case 'swap':
+        puff(['#7ee0ff', '#ffb3e6', '#ffffff'], 30, 2.4, 0.8, 1);
+        break;
     }
+  }
+
+  /** Cards that change how the ball looks until it stops, seen rolling since they were played. */
+  private readonly dressed = new Map<string, boolean>();
+  private dress(entrant: string, look: CardLook): void {
+    for (const [id, bv] of this.balls)
+      if (ownerOf(id) === entrant) {
+        bv.wear(look);
+        this.dressed.set(id, false);
+      }
+  }
+
+  /** Bowling: how many pins are down on this player's lane. */
+  private pinsDown(entrant: string): number {
+    return this.session.pins(entrant).length;
   }
 
   /** The path the putt being charged would take, or null before there is any power on it. */
@@ -863,6 +959,9 @@ export class PlayScene {
     return role ? `${ROLES[role].icon} ` : '';
   }
 
+  /** Bowling: pins down on each lane when the last ones fell. */
+  private readonly lastPins = new Map<string, number>();
+
   /** Follow each ball's trick combo from the same events the match scores it from. */
   private trackTricks(ev: MatchEvent): void {
     if (this.practice || this.isRestStop() || !('entrant' in ev)) return;
@@ -967,6 +1066,90 @@ export class PlayScene {
           if (!this.session.lab) this.hand?.learned();
         } else this.hud.feed(`${this.nameOf(by)} played ${CARDS[ev.card].name}`);
         this.cardFx(ev.card, bv, mine);
+        if (ev.card === 'ghost' || ev.card === 'heavy' || ev.card === 'sticky' || ev.card === 'skipper')
+          this.dress(ev.entrant, ev.card);
+        // (Both ends of a Swap light up, and nobody's ball rolls across the course to get there.)
+        if (ev.card === 'swap' && ev.by) this.cardFx('swap', this.balls.get(ev.by), false);
+        break;
+      }
+      case 'skip':
+        audio.skip();
+        bv?.impact(0.6);
+        if (bv) {
+          this.view?.splash(bv.pos);
+          this.particles.burst(bv.pos, {
+            count: 22,
+            colors: ['#ffffff', '#bfe9ff', '#7cc8f0'],
+            speed: 2.6,
+            spread: 0.6,
+            up: 1.6,
+            life: 0.55,
+            size: 0.08,
+          });
+        }
+        if (mine) this.hud.message('Skipped it!', 'good', 1100);
+        break;
+      case 'pin': {
+        const down = 10 - ev.left;
+        const more = down - (this.lastPins.get(ev.entrant) ?? 0);
+        this.lastPins.set(ev.entrant, down);
+        audio.pins(Math.max(1, more));
+        if (mine) {
+          this.rig.shake(Math.min(0.24, 0.05 + more * 0.025));
+          if (!rm && more > 2) this.slowmo = 0.45;
+        }
+        if (bv)
+          this.particles.burst(bv.pos.clone().setY(bv.pos.y + 0.2), {
+            count: 8 + more * 4,
+            colors: ['#ffffff', '#ffe08a', '#ff6b5a'],
+            speed: 3.2,
+            spread: 0.9,
+            up: 1.4,
+            life: 0.6,
+            size: 0.08,
+          });
+        break;
+      }
+      case 'half': {
+        audio.cup();
+        // The ball that is left carries the player's name now: keep each drawn ball where it is.
+        const twin = this.balls.get(`${ev.entrant}${TWIN_MARK}1`);
+        const now = this.session.renderBalls().find((b) => b.id === ev.entrant);
+        if (bv && twin && now) {
+          const at = v3(now.pos);
+          if (twin.pos.distanceTo(at) < bv.pos.distanceTo(at)) {
+            this.balls.set(twin.id, bv);
+            this.balls.set(bv.id, twin);
+          }
+        }
+        this.particles.burst(v3(this.session.course.holes[this.loadedHole].cup).setY(bv?.pos.y ?? 0), {
+          count: 26,
+          colors: ['#ffffff', '#ffe08a', '#7ee07a'],
+          speed: 2.4,
+          spread: 0.4,
+          up: 1.6,
+          life: 0.7,
+          size: 0.09,
+        });
+        if (mine) this.hud.message('One in, one to go!', 'good', 1700);
+        else this.hud.feed(`${this.nameOf(ev.entrant)}: one in, one to go`);
+        break;
+      }
+      case 'rest': {
+        // Bowling: the first roll is over. Watch the pins fall before going back to the tee.
+        if (!this.session.course.holes[this.loadedHole]?.pins || !bv) break;
+        const down = this.pinsDown(ev.entrant);
+        if (mine) {
+          this.hazardHold = { pos: bv.pos.clone(), until: performance.now() + 900 };
+          if (down < 10 && this.pinsBefore === 0 && !this.session.score().done[ev.entrant])
+            this.hud.message(
+              down ? `${down} down, ${10 - down} to go` : 'Gutter ball!',
+              down ? 'good' : 'bad',
+              1600,
+            );
+          this.pinsBefore = down;
+        }
+        bv.respawn();
         break;
       }
       case 'land':
@@ -1055,6 +1238,7 @@ export class PlayScene {
         break;
       case 'sunk':
         audio.cup();
+        if (this.waiting && bv) this.waiting.jump(bv.pos.clone().setY(bv.pos.y + 0.12));
         if (this.view?.boss) this.bossSunk(ev.entrant);
         if (bv)
           this.particles.burst(v3(this.session.course.holes[this.session.holeIndex].cup).setY(bv.pos.y), {
@@ -1121,7 +1305,7 @@ export class PlayScene {
           });
         break;
       case 'note':
-        this.hud.message(ev.text, ev.tone, 2600);
+        this.hud.note(ev.text, ev.tone);
         this.hud.feed(ev.text);
         if (ev.tone === 'epic') audio.fanfare(false);
         break;
@@ -1130,6 +1314,8 @@ export class PlayScene {
       case 'entrantDone': {
         if (this.isRestStop()) break;
         const ace = ev.strokes === 1;
+        // (Bowling: the note says strike, spare or how many are left.)
+        const pins = !!this.session.course.holes[this.loadedHole]?.pins;
         if (bv && !rm) bv.celebrate();
         const cup = v3(this.session.course.holes[this.session.holeIndex].cup);
         if (ace) this.holeInOneFx(cup, bv?.loadout.hio ?? 'hio.confetti');
@@ -1145,13 +1331,13 @@ export class PlayScene {
             gravity: -5,
           });
         // v1.12: a real ace (one putt struck, straight in) gets a replay once the cheering's done.
-        if (mine && ace && ev.shots === 1 && this.recorder.usable && !this.session.lab) {
+        if (mine && ace && !pins && ev.shots === 1 && this.recorder.usable && !this.session.lab) {
           this.recorder.stop();
           this.replaySoon(this.recorder.frames, ev.entrant, 'Hole in one!', 1300);
         }
         if (mine || this.session.mode === 'relay') {
           const name = scoreName(ev.strokes, ev.par);
-          this.hud.message(name, ace ? 'epic' : ev.strokes <= ev.par ? 'good' : 'info', 2200);
+          if (!pins) this.hud.message(name, ace ? 'epic' : ev.strokes <= ev.par ? 'good' : 'info', 2200);
           if (ace) audio.fanfare(true);
           else if (ev.strokes < ev.par) audio.fanfare(false);
           else if (ev.strokes - ev.par >= 3) audio.sad();
@@ -1291,8 +1477,8 @@ export class PlayScene {
       sparks: run ? (run.sparks[this.session.localPlayerId] ?? 0) : null,
       most: run ? sparksFor(run.stages[run.stage]?.kind ?? 'hole') : 1,
       blocked: run ? cards.map((c) => c.card).filter((c) => this.blocked(c)) : [],
-      targets: this.card === 'second' ? (run?.undo ?? []).map((id) => ({ id, name: nameFor(id) })) : [],
-      target: this.card === 'second' ? this.takeBack() : null,
+      targets: this.targets(this.card).map((id) => ({ id, name: nameFor(id) })),
+      target: this.pickedTarget(),
     });
   }
 
@@ -1457,6 +1643,17 @@ export class PlayScene {
       seen.add(b.id);
       const bv = this.ensureBallView(b.id);
       const pos = v3(b.pos);
+      // (The cup of Bring the Cup doesn't sink into the green: the ball comes to it.)
+      if (this.waiting && (b.phase === 'sinking' || b.phase === 'holed'))
+        pos.y = this.session.course.holes[this.loadedHole].cup[1] + PHYSICS.ballRadius;
+      const dressed = this.dressed.get(b.id);
+      if (dressed !== undefined) {
+        if (b.phase === 'moving') this.dressed.set(b.id, true);
+        else if (dressed) {
+          bv.wear(null);
+          this.dressed.delete(b.id);
+        }
+      }
       if (this.practice && !rm) pos.y += dropHeight((performance.now() - this.born.get(b.id)!) / 1000);
       // (During a replay the ball is out there, not in the cup.)
       bv.visibleBall = !this.photo?.state.hideBalls && !(this.replay && this.replayOf === b.id);
@@ -1532,6 +1729,8 @@ export class PlayScene {
     const info = view.sign && this.signInfo();
     if (info) view.sign!.set(info);
     view.broken = this.session.broken();
+    if (this.session.course.holes[this.loadedHole]?.pins) this.updatePins(view);
+    this.waiting?.update(dt, rm);
     view.bossLook = this.intro?.onBoss ? this.rig.camera.position : null;
     view.update(t, dt, positions);
     if (view.boss) this.updateBoss(view);
@@ -1552,6 +1751,13 @@ export class PlayScene {
         ? v3(other.pos)
         : this.fallbackFocus.copy(v3(this.session.course.holes[this.loadedHole].cup));
     }
+    // Bowling: stop short of the pins and watch them go, rather than diving in among them.
+    const pins = this.session.course.holes[this.loadedHole].pins;
+    if (pins && !this.intro)
+      focus = focus
+        .clone()
+        .setX(Math.min(focus.x, pins[0][0] - 1.6))
+        .setY(PHYSICS.ballRadius);
     const watching =
       !this.practice && !(me && me.phase !== 'holed') && this.spectateId && this.session.mode !== 'relay';
     this.hud.setSpectate(
@@ -1586,7 +1792,8 @@ export class PlayScene {
       );
 
     // Slow-mo on a final putt approaching the cup (local only).
-    const shut = view.boss && this.locksOn().some(Boolean);
+    const shut =
+      (view.boss && this.locksOn().some(Boolean)) || !!this.session.course.holes[this.loadedHole].pins;
     if (this.session.kind === 'local' && !rm && me && me.phase === 'moving' && !shut) {
       const cup = this.session.course.holes[this.loadedHole].cup;
       const d = Math.hypot(me.pos[0] - cup[0], me.pos[2] - cup[2]);
@@ -1612,12 +1819,15 @@ export class PlayScene {
       const path = this.predictPath(myView.pos, power);
       const play = path && this.playWithPutt();
       const sides = play && play.card === 'split' ? splitAngles(play.level) : [];
+      // Two Balls: the same putt from where the other one lies.
+      const mate = this.balls.get(`${myId}${TWIN_MARK}1`);
+      const other = path && mate ? this.predictPath(mate.pos, power) : null;
       this.aim.show(
         myView.pos,
         this.controls.aimAngle,
         power,
         path,
-        sides.map((a) => this.predictPath(myView.pos, power, a)!),
+        [...sides.map((a) => this.predictPath(myView.pos, power, a)!), ...(other ? [other] : [])],
         !path || !play || play.card !== 'lob' ? 'no' : this.predictor?.endsLost(path) ? 'lost' : 'yes',
       );
       myView.showPutter(
@@ -1644,9 +1854,11 @@ export class PlayScene {
           ball: myView.pos,
           power: this.controls.aiming ? this.controls.power : null,
           strokes: this.lastScore?.strokesThisHole[myId] ?? 0,
-          limit: this.practice
-            ? 0
-            : this.lastScore?.hopper?.strokeLimit || hole.par + RULES.strokeLimitOverPar,
+          limit: hole.pins
+            ? ROLLS_EACH
+            : this.practice
+              ? 0
+              : this.lastScore?.hopper?.strokeLimit || hole.par + RULES.strokeLimitOverPar,
           par: hole.par,
           wind: hole.wind ?? [0, 0],
         },
@@ -1658,6 +1870,19 @@ export class PlayScene {
 
     this.updateHopperWorld();
     this.updateDebug(dt, balls);
+  }
+
+  /** Bowling: the lane of whoever I'm watching, and its pins at the top of the screen. */
+  private updatePins(view: CourseView): void {
+    const me = this.session.myEntrant();
+    const who = this.lastPhaseDone && this.spectateId ? this.spectateId : me;
+    view.pinFalls = this.session.pins(who);
+    const down = Array.from({ length: 10 }, () => false);
+    for (const f of view.pinFalls) down[f.pin] = true;
+    const s = this.lastScore;
+    const rolled = s?.done[who] ? ROLLS_EACH : (s?.strokesThisHole[who] ?? 0);
+    const rolling = this.myLastPhase === 'moving' && who === me;
+    this.hud.setPins(this.intro ? null : down, rolled + (rolling ? 0 : 1), ROLLS_EACH);
   }
 
   /** The boss's roar as the intro finds it, the thump of what it brings down, and its locks. */
@@ -1938,6 +2163,8 @@ export class PlayScene {
   }
 
   dispose(): void {
+    this.turnOver(false, true);
+    this.waiting?.dispose();
     this.endReplay();
     this.exitPhoto();
     this.unsub.forEach((u) => u());

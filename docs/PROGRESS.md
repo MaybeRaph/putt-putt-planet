@@ -84,6 +84,21 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Unreleased — Wrong Golf and five more cards (V2.0 step E)
+
+- **Wrong Golf** (`hopper/wronggolf.ts`, `rendering/wrong/`): one fork per planet has a marked last door to a
+  hole that breaks golf, for double stardust. All four kinds turn up once in every lap.
+  - *Bowling:* two rolls at ten pins; every pin left standing is a stroke. Pins (`sim/pins.ts`) go down by
+    rule from the ball's line and speed, so guests see the same strike. Just off the middle takes all ten.
+  - *Upside Down:* the finished picture is turned over (`rendering/flip.ts`) and gravity is halved. Labels,
+    aiming and photos turn with it; with reduced motion it is a cut.
+  - *Two Balls:* one putt moves both, both have to drop. `Simulation` keeps the second as the player's mate.
+  - *Bring the Cup:* the looks of ball and cup trade places; the rules stay the same.
+- **Five more Club Cards:** Ghost (through anything that moves), Skipper (skips off water and edges), Sticky
+  (stays at the first wall), Heavy (machines can't stop it) and Swap (trade places with a teammate).
+- Two notes at once now take turns on screen instead of covering each other.
+- `npx tsx scripts/validate-wrong.ts [seeds] [bowling|solve]` measures the lanes and solves the rest.
+
 ## Unreleased — boss fights (V2.0 step D)
 
 - **Eight arenas, eight bosses** (`hopper/bosses.ts`, `rendering/bosses/`): each planet's boss hole is now a

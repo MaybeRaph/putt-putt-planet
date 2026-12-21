@@ -80,6 +80,7 @@ Main menu → **🪐 Planet Hopper** opens **the Clubhouse**, the hub between ru
 - **The Clubhouse:** stardust from every run, won or lost, is banked there and spent on permanent upgrades (extra hearts, Second Wind, rerolls, wider trinket drafts, more stardust, a third route at forks). Trinkets you have found become **keepsakes**: equip one to start runs with it. In co-op only the **host's** keepsake and upgrades apply (v1.12: everyone's keepsakes stacking up made big teams far too strong).
 
 `npx tsx scripts/validate-hopper.ts [seeds]` generates whole runs and proves every stage is completable with the solver.
+`scripts/validate-bosses.ts [world]` does the same for the boss arenas, `scripts/validate-wrong.ts` for the Wrong Golf holes.
 
 ## Scripts
 

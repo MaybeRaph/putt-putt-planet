@@ -10,6 +10,7 @@ import {
   isRole,
   OMEN_IDS,
   MoodSchema,
+  WrongSchema,
   MAX_STAGES,
   stageHole,
   type OmenId,
@@ -162,6 +163,9 @@ export class Game {
       if (q.get('depth')) spec.depth = Number(q.get('depth'));
       // &world=lagoon plays the stage on that planet, &mood=dusk at that time of day.
       if (q.get('world')) spec.world = q.get('world')!;
+      // &wrong=upside makes it a Wrong Golf hole (bowling needs a real run for its rules).
+      const wrong = WrongSchema.safeParse(q.get('wrong'));
+      if (wrong.success) spec.wrong = wrong.data;
       const hole = stageHole(m.seed, i, spec, undefined, q.get('piece') ?? undefined);
       const mood = MoodSchema.safeParse(q.get('mood'));
       if (mood.success) hole.mood = mood.data;

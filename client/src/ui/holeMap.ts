@@ -289,6 +289,17 @@ export function drawHoleMap(canvas: HTMLCanvasElement, hole: Hole, w: number, h:
     g.stroke();
   }
 
+  // Pins.
+  for (const p of hole.pins ?? []) {
+    const [x, y] = at(p[0], p[2]);
+    g.beginPath();
+    g.arc(x, y, 2.4, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = '#d0342c';
+    g.stroke();
+  }
   // A boss's locks.
   for (const k of hole.boss?.locks ?? []) {
     const phase = k.orbit?.phase ?? 0,

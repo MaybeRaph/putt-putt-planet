@@ -3,7 +3,7 @@ import { block, coinLine, makeHole, room, slab, wall, zone } from '../courses/bu
 import { getCourse } from '../courses/index';
 import { Match } from '../match/Match';
 import { CourseSchema, type Course, type HoleInput, type Vec3 } from '../schema';
-import { POOL_CARDS, type HeldCard } from './cards';
+import { poolFor, type HeldCard } from './cards';
 import { stageHole } from './generate';
 import type { StageSpec } from './defs';
 
@@ -185,7 +185,7 @@ export class CardLab extends Match {
   }
 
   override hand(): HeldCard[] {
-    return POOL_CARDS.map((card) => ({ card, level: 1 }));
+    return poolFor(1).map((card) => ({ card, level: 1 }));
   }
 
   /** As many putts as you want. */
