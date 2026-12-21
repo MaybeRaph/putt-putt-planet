@@ -25,6 +25,7 @@ import { LockerPreview } from './LockerPreview';
 import { icon } from './icons';
 import { promptBar, stagger } from './shell';
 import { caseFx } from './caseFx';
+import { photo, photoNow } from './itemPhoto';
 import { CASE_TIMES, CaseStage, caseStill, caseStillNow } from './case3d';
 
 /**
@@ -66,7 +67,12 @@ function drawnCase(id: CaseId, size: 'small' | 'big'): HTMLElement {
 }
 
 /** A skin thumbnail drawn with the same textures as the game (balls), or a sketch (trail, putter). */
-export function skinSwatch(c: Cosmetic, px = 64): HTMLElement {
+/**
+ * What an item looks like: a photo of the real model for balls, putters and hats, a drawing for the
+ * rest. Until its photo is taken a drawing stands in. `wait` false: only use a photo that is there
+ * already (the reel, where nothing may cost a frame).
+ */
+export function skinSwatch(c: Cosmetic, px = 64, wait = true): HTMLElement {
   const cv = document.createElement('canvas');
   const s = px * 2;
   cv.width = cv.height = s;
@@ -89,6 +95,18 @@ export function skinSwatch(c: Cosmetic, px = 64): HTMLElement {
       } else ctx.drawImage(img, 0, 0, s, s);
     };
     img.src = baked;
+  } else if (c.id.endsWith('.none')) {
+    ctx.strokeStyle = 'rgba(42, 31, 92, 0.4)';
+    ctx.lineWidth = s * 0.07;
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, s * 0.3, 0, 7);
+    ctx.moveTo(s * 0.29, s * 0.71);
+    ctx.lineTo(s * 0.71, s * 0.29);
+    ctx.stroke();
+  } else if (c.slot === 'hio' || c.slot === 'victory') {
+    drawParty(ctx, s, c);
+  } else if (c.slot === 'hat') {
+    // Drawn by its photo alone.
   } else if (c.slot === 'sticker') {
     const art = stickerCanvas(c.id);
     if (art) ctx.drawImage(art, s * 0.04, s * 0.04, s * 0.92, s * 0.92);
@@ -166,6 +184,18 @@ export function skinSwatch(c: Cosmetic, px = 64): HTMLElement {
     ctx.fillStyle = b;
     ctx.fillRect(s * 0.24, s * 0.73, s * 0.3, s * 0.04);
   }
+  if (!baked && (wait || photoNow(c.id)))
+    photo(c, (pic) => {
+      ctx.clearRect(0, 0, s, s);
+      if (c.slot === 'ball') {
+        ctx.fillStyle = '#2a1f5c';
+        ctx.beginPath();
+        ctx.arc(s / 2, s / 2, s * 0.4375, 0, 7);
+        ctx.fill();
+        const w = s * 0.8736;
+        ctx.drawImage(pic, (s - w) / 2, (s - w) / 2, w, w);
+      } else ctx.drawImage(pic, 0, 0, s, s);
+    });
   return h(
     'div',
     {
@@ -174,6 +204,156 @@ export function skinSwatch(c: Cosmetic, px = 64): HTMLElement {
     },
     cv,
   );
+}
+
+/** Hole-in-one effects and victory moves, as they look in the game. */
+function drawParty(ctx: CanvasRenderingContext2D, s: number, c: Cosmetic): void {
+  const spot = (i: number, n: number, r: number): [number, number] => {
+    const a = (i / n) * Math.PI * 2 + 0.3;
+    return [s / 2 + Math.cos(a) * r * s, s / 2 + Math.sin(a) * r * s];
+  };
+  const blob = (x: number, y: number, r: number, colour: string) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(x, y, r * s, 0, 7);
+    ctx.fill();
+  };
+  const glyph = (text: string, x: number, y: number, size: number, turn = 0) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(turn);
+    ctx.font = `${size * s}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = c.color;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  };
+  const PAPER = ['#ff5252', '#ffd23f', '#40c4ff', '#4cd97b', '#c65bff'];
+  switch (c.id) {
+    case 'hio.confetti':
+      for (let i = 0; i < 22; i++) {
+        const [x, y] = spot(i * 5, 22, 0.14 + ((i * 7) % 10) * 0.032);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(i * 1.9);
+        ctx.fillStyle = PAPER[i % 5];
+        ctx.fillRect(-s * 0.045, -s * 0.025, s * 0.09, s * 0.05);
+        ctx.restore();
+      }
+      return;
+    case 'hio.fireworks':
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 14; i++) {
+        ctx.strokeStyle = PAPER[i % 2 ? 1 : 0];
+        ctx.lineWidth = s * 0.035;
+        ctx.beginPath();
+        ctx.moveTo(...spot(i, 14, 0.14));
+        ctx.lineTo(...spot(i, 14, i % 2 ? 0.3 : 0.4));
+        ctx.stroke();
+        blob(...spot(i, 14, i % 2 ? 0.36 : 0.45), 0.022, '#ffd23f');
+      }
+      return;
+    case 'hio.hearts':
+      glyph('💖', s * 0.42, s * 0.56, 0.5, -0.15);
+      glyph('💗', s * 0.74, s * 0.3, 0.28, 0.25);
+      return;
+    case 'hio.stars':
+      glyph('⭐', s * 0.44, s * 0.55, 0.5, -0.12);
+      glyph('✨', s * 0.76, s * 0.28, 0.3);
+      return;
+    case 'hio.petals':
+      glyph('🌸', s * 0.42, s * 0.56, 0.48, -0.2);
+      glyph('🌸', s * 0.74, s * 0.3, 0.26, 0.5);
+      return;
+    case 'hio.bubbles':
+      for (const [x, y, r] of [
+        [0.4, 0.58, 0.24],
+        [0.72, 0.36, 0.14],
+        [0.68, 0.74, 0.09],
+      ]) {
+        const g = ctx.createRadialGradient(x * s, y * s, r * s * 0.3, x * s, y * s, r * s);
+        g.addColorStop(0, 'rgba(160, 230, 255, 0.15)');
+        g.addColorStop(1, 'rgba(64, 180, 240, 0.8)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x * s, y * s, r * s, 0, 7);
+        ctx.fill();
+        blob((x - r * 0.35) * s, (y - r * 0.4) * s, r * 0.2, '#ffffff');
+      }
+      return;
+  }
+  // Victory moves: a ball, and the way it goes.
+  const ball = (x: number, y: number, tilt = 0) => {
+    ctx.save();
+    ctx.translate(x * s, y * s);
+    ctx.rotate(tilt);
+    blob(0, 0, 0.2, '#2a1f5c');
+    blob(0, 0, 0.17, '#fdfcf5');
+    ctx.fillStyle = c.color;
+    ctx.fillRect(-s * 0.166, -s * 0.045, s * 0.332, s * 0.09);
+    ctx.restore();
+  };
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = c.color;
+  ctx.lineWidth = s * 0.06;
+  const arc = (x: number, y: number, r: number, from: number, to: number) => {
+    ctx.beginPath();
+    ctx.arc(x * s, y * s, r * s, from, to);
+    ctx.stroke();
+    // An arrow head at the end.
+    const ex = x * s + Math.cos(to) * r * s,
+      ey = y * s + Math.sin(to) * r * s;
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(to + Math.PI / 2);
+    ctx.fillStyle = c.color;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.11, 0);
+    ctx.lineTo(-s * 0.03, -s * 0.085);
+    ctx.lineTo(-s * 0.03, s * 0.085);
+    ctx.fill();
+    ctx.restore();
+  };
+  switch (c.id) {
+    case 'victory.spin':
+      arc(0.5, 0.5, 0.33, 0.4, 2.7);
+      arc(0.5, 0.5, 0.33, 3.5, 5.85);
+      return ball(0.5, 0.5, -0.5);
+    case 'victory.flip':
+      arc(0.5, 0.66, 0.36, Math.PI * 1.02, Math.PI * 1.85);
+      return ball(0.5, 0.62, 0.8);
+    case 'victory.rocket':
+      for (const [x, y, r, k] of [
+        [0.5, 0.86, 0.1, '#ffd23f'],
+        [0.5, 0.74, 0.13, '#ff9c3f'],
+        [0.5, 0.6, 0.15, '#ff5a3f'],
+      ] as [number, number, number, string][])
+        blob(x * s, y * s, r, k);
+      return ball(0.5, 0.36);
+    case 'victory.dance':
+      for (const [x, f] of [
+        [0.14, 1],
+        [0.86, -1],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(x * s, s * 0.28);
+        ctx.quadraticCurveTo((x + 0.13 * f) * s, s * 0.4, x * s, s * 0.5);
+        ctx.quadraticCurveTo((x - 0.1 * f) * s, s * 0.6, x * s, s * 0.72);
+        ctx.stroke();
+      }
+      return ball(0.5, 0.5, 0.35);
+    default:
+      ctx.beginPath();
+      ctx.moveTo(s * 0.5, s * 0.9);
+      ctx.lineTo(s * 0.5, s * 0.74);
+      ctx.moveTo(s * 0.3, s * 0.88);
+      ctx.lineTo(s * 0.3, s * 0.78);
+      ctx.moveTo(s * 0.7, s * 0.88);
+      ctx.lineTo(s * 0.7, s * 0.78);
+      ctx.stroke();
+      return ball(0.5, 0.42);
+  }
 }
 
 const SLOT_WORD: Partial<Record<CosmeticSlot, string>> = {
@@ -384,7 +564,7 @@ function reelCard(s: Cosmetic): HTMLElement {
   return h(
     'div',
     { class: `reel-card r-${rarityOf(s)}`, style: `--rc:${RARITY_INFO[rarityOf(s)].color}` },
-    skinSwatch(s, 50),
+    skinSwatch(s, 50, false),
     h('div', { class: 'rc-name' }, s.name),
   );
 }

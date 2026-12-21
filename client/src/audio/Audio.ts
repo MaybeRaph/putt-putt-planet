@@ -143,7 +143,9 @@ export class AudioEngine {
   // Game sounds
   // ------------------------------------------------------------------------------------------
 
-  putt(power: number): void {
+  /** A putt, and what this putter adds to it. */
+  putt(power: number, putter = ''): void {
+    this.putterVoice(putter, 0.35 + power * 0.65);
     if (this.ctx && this.puttBuf) {
       // The recorded "tock": louder and a touch brighter the harder you hit, with a little
       // variation so repeated putts don't sound identical.
@@ -161,6 +163,94 @@ export class AudioEngine {
     this.noise(0.05, 0.5 + power * 0.4, 'bandpass', 2400 + power * 1500, { q: 2 });
     this.tone(180 + power * 120, 0.12, 'sine', 0.5, { slide: 0.5 });
     this.tone(900, 0.04, 'triangle', 0.2);
+  }
+
+  /** Looks only, like the putters themselves: a quiet second sound under the strike. */
+  private putterVoice(id: string, v: number): void {
+    const off = 1 + (Math.random() - 0.5) * 0.03;
+    switch (id.replace('putter.', '')) {
+      case 'gong':
+        // A bronze gong: partials that don't quite agree, ringing on.
+        for (const [k, gain, long] of [
+          [1, 0.3, 1.9],
+          [1.48, 0.16, 1.5],
+          [2.03, 0.14, 1.2],
+          [2.74, 0.08, 0.9],
+          [3.91, 0.05, 0.5],
+        ])
+          this.tone(98 * k * off, long, 'sine', gain * v, { slide: 0.985 });
+        this.noise(0.5, 0.06 * v, 'bandpass', 1800, { q: 1.5, sweep: 0.5 });
+        break;
+      case 'paddle':
+        this.tone(230 * off, 0.12, 'triangle', 0.3 * v, { slide: 0.7 });
+        this.noise(0.38, 0.22 * v, 'bandpass', 700, { q: 0.9, sweep: 3.2, delay: 0.03 });
+        this.noise(0.25, 0.1 * v, 'highpass', 3200, { delay: 0.1 });
+        break;
+      case 'wood':
+      case 'hammer':
+        this.tone(310 * off, 0.09, 'triangle', 0.34 * v, { slide: 0.72 });
+        this.tone(790 * off, 0.045, 'sine', 0.16 * v);
+        break;
+      case 'bamboo':
+        // A hollow cane, and its short echo.
+        this.tone(520 * off, 0.12, 'sine', 0.36 * v, { slide: 0.93 });
+        this.tone(1240 * off, 0.05, 'triangle', 0.12 * v);
+        this.tone(520 * off, 0.1, 'sine', 0.1 * v, { delay: 0.13, slide: 0.93 });
+        break;
+      case 'hockey':
+        this.noise(0.07, 0.4 * v, 'bandpass', 1500, { q: 0.8, sweep: 0.5 });
+        this.tone(150 * off, 0.08, 'sine', 0.3 * v, { slide: 0.6 });
+        break;
+      case 'cane':
+      case 'lollipop':
+        this.tone(1180 * off, 0.07, 'triangle', 0.16 * v);
+        this.tone(420 * off, 0.09, 'sine', 0.26 * v, { slide: 2.1, delay: 0.015 });
+        break;
+      case 'flamingo':
+        this.tone(330 * off, 0.13, 'sawtooth', 0.09 * v, { slide: 1.35 });
+        this.tone(440 * off, 0.16, 'sawtooth', 0.08 * v, { slide: 0.7, delay: 0.11 });
+        break;
+      case 'rocket':
+        this.noise(0.55, 0.3 * v, 'bandpass', 500, { q: 0.8, sweep: 4 });
+        this.tone(70, 0.3, 'sine', 0.24 * v, { slide: 1.6 });
+        break;
+      case 'star':
+        for (let i = 0; i < 4; i++)
+          this.tone(1047 * [1, 1.26, 1.5, 2][i] * off, 0.4, 'sine', 0.09 * v, { delay: i * 0.045 });
+        break;
+      case 'gold':
+        this.tone(1568 * off, 0.7, 'sine', 0.13 * v);
+        this.tone(2637 * off, 0.45, 'sine', 0.06 * v);
+        break;
+      case 'neon':
+        this.tone(440 * off, 0.16, 'square', 0.07 * v, { slide: 2 });
+        this.tone(660 * off, 0.2, 'sine', 0.1 * v, { delay: 0.05, slide: 0.5 });
+        break;
+      case 'icepick':
+        this.tone(2350 * off, 0.24, 'sine', 0.12 * v);
+        this.tone(3620 * off, 0.16, 'sine', 0.07 * v, { delay: 0.02 });
+        this.noise(0.12, 0.14 * v, 'highpass', 5200, { delay: 0.02 });
+        break;
+      case 'wrench':
+        this.tone(640 * off, 0.3, 'square', 0.05 * v, { slide: 0.97 });
+        this.tone(1710 * off, 0.26, 'triangle', 0.1 * v);
+        this.tone(2390 * off, 0.18, 'sine', 0.07 * v);
+        break;
+      case 'hedge':
+        this.noise(0.05, 0.24 * v, 'highpass', 4200);
+        this.noise(0.06, 0.24 * v, 'highpass', 3400, { delay: 0.08 });
+        break;
+      case 'tesla':
+        for (let i = 0; i < 4; i++)
+          this.noise(0.035, 0.26 * v, 'highpass', 2600 + i * 700, { delay: i * 0.042 });
+        this.tone(118, 0.28, 'sawtooth', 0.12 * v, { slide: 1.7 });
+        break;
+      case 'saber':
+        this.tone(96, 0.42, 'sawtooth', 0.13 * v, { slide: 1.9 });
+        this.tone(192, 0.36, 'square', 0.05 * v, { slide: 0.6, delay: 0.03 });
+        this.noise(0.24, 0.12 * v, 'bandpass', 2200, { q: 3, sweep: 0.4 });
+        break;
+    }
   }
 
   wall(speed: number): void {
@@ -218,7 +308,8 @@ export class AudioEngine {
         this.noise(0.8, 0.12, 'bandpass', 1400, { q: 6, sweep: 2 });
         break;
       case 'skipper':
-        for (let i = 0; i < 3; i++) this.tone(620 + i * 90, 0.06, 'sine', 0.3, { delay: i * 0.07, slide: 1.4 });
+        for (let i = 0; i < 3; i++)
+          this.tone(620 + i * 90, 0.06, 'sine', 0.3, { delay: i * 0.07, slide: 1.4 });
         break;
       case 'sticky':
         this.noise(0.28, 0.4, 'lowpass', 700, { q: 3, sweep: 0.4 });

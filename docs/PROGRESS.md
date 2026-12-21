@@ -87,6 +87,16 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Unreleased — boss trophies, photos and putter sounds
+
+- **Boss trophies:** each of the eight bosses has a hat with moving parts (`BossHats.ts`), won the first time it
+  is beaten in a run, by a new achievement (`boss_<world>`; all eight: Giant Slayer). The Clubhouse has a shelf
+  that counts them (`hopper.bosses` in the profile). Bosses beaten before this version aren't known.
+- **Photos in the menus:** balls, putters and hats are photographed from the game's own models
+  (`itemPhoto.ts`, one per frame, kept until the game closes). The case reel only uses photos that are ready.
+- **Putter sounds:** every special putter adds its own sound to the strike (`Audio.putterVoice`).
+- Fixed: the Festive hat's bobble floated beside its tip.
+
 ## Unreleased — the Lagoon and Temple Cases open
 
 - All 16 skins are made and both cases are live (`docs/CASES.md`): twelve balls baked in Blender with real

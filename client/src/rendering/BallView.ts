@@ -7,6 +7,7 @@ import { CaseSkin, isCaseSkin } from './caseSkins';
 import { StrandTrail, type Trail } from './caseTrails';
 import { buildPutter } from './Putter';
 export { buildPutter } from './Putter';
+import { bossHat, moveBossHat } from './BossHats';
 import { buildSticker } from './stickers';
 import { markLate } from './scenePass';
 import { COSMETIC_BY_ID, PHYSICS, type Cosmetic, type Loadout } from '@ppp/shared';
@@ -463,6 +464,8 @@ export function buildHat(id: string): THREE.Group {
   const grp = new THREE.Group();
   const c = COSMETIC_BY_ID.get(id);
   if (!c || id === 'hat.none') return grp;
+  const trophy = bossHat(id);
+  if (trophy) return grp.add(trophy);
   const col = c.color,
     col2 = c.color2 ?? '#ffffff';
   const add = (
@@ -612,8 +615,8 @@ export function buildHat(id: string): THREE.Group {
         0,
         Math.PI / 2,
       );
-      add(cone, col, 0, R * 0.6, 0, 0, 0, 0.35);
-      add(ball, col2, R * 0.48, R * 1.2);
+      add(cone, col, 0, R * 0.6, 0, 0, 0, -0.35);
+      add(ball, col2, R * 0.27, R * 1.32);
       break;
     case 'hat.kasa': {
       // Woven straw: a wide shallow cone with rings, and a red band inside the brim.
@@ -946,6 +949,12 @@ export class BallView {
     this.celebrate(true, THREE.MathUtils.clamp(reach / full, 0, 1));
   }
 
+  /** For a menu picture: no shadow on the ground, and the pattern's best side to the front. */
+  pose(): void {
+    if (this.contact) this.contact.visible = false;
+    if (!this.baked) this.body.rotation.set(0.1, -0.15, 0);
+  }
+
   /** How far above its centre the ball reaches, hat and all. */
   crownHeight(): number {
     this.root.updateMatrixWorld(true);
@@ -1028,6 +1037,7 @@ export class BallView {
     this.hat.position.y = R * 0.85 * s.y + Math.sin(this.squash * Math.PI) * 0.03;
     const spin = this.hat.getObjectByName('spin');
     if (spin) spin.rotation.y += dt * (6 + speed * 4);
+    moveBossHat(this.hat, dt, speed, reducedMotion);
 
     animateCoil(this.putter, dt, reducedMotion);
     animateIcePick(this.putter, dt, reducedMotion);

@@ -731,8 +731,8 @@ body[data-input='mouse'] :focus {
   background: var(--paper-3);
 }
 .lk-tile.locked .lk-art {
-  filter: saturate(0.3) brightness(0.85);
-  opacity: 0.8;
+  filter: saturate(0.8);
+  opacity: 0.85;
 }
 .lk-tile.locked .lk-tname {
   color: var(--ink-soft);

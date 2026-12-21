@@ -801,8 +801,8 @@ export class PlayScene {
     this.cardUsed = !!this.playWithPutt();
     this.session.shoot(dx, dz, power, this.playWithPutt());
     // Instant local feedback (hides network latency for remote sessions).
-    audio.putt(power);
     const me = this.myBallView();
+    audio.putt(power, me?.loadout.putter);
     me?.swing();
     me?.impact(0.3 + power * 0.4);
     if (power > 0.8) this.rig.shake(0.08 * power);
@@ -1041,7 +1041,7 @@ export class PlayScene {
         if (this.introHole !== this.loadedHole && !this.session.lab) this.startIntro(true);
         break;
       case 'shot':
-        if (!mine) audio.putt(ev.power * 0.6); // own shots already played instantly on input
+        if (!mine) audio.putt(ev.power * 0.6, bv?.loadout.putter); // own shots already played instantly on input
         if (!mine) bv?.swing();
         break;
       case 'wall':

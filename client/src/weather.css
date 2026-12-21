@@ -450,3 +450,52 @@
   justify-content: center;
   gap: 8px;
 }
+
+/* The Clubhouse's trophy shelf: a hat from every boss. */
+.ch-trophies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.ch-trophy {
+  display: grid;
+  font: inherit;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 8px 10px;
+  border: var(--line) solid var(--ink);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff7dc, #ffe9b0);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.16s var(--spring);
+}
+.ch-trophy:not(:disabled):hover {
+  transform: translateY(-3px);
+}
+.ch-trophy.on {
+  background: linear-gradient(180deg, #ffe36b, var(--sun-2));
+}
+.ch-trophy b {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.15;
+  text-align: center;
+}
+.ch-trophy small {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+.ch-trophy.locked {
+  background: var(--paper-3);
+  border-style: dashed;
+  border-color: rgba(42, 31, 92, 0.35);
+  box-shadow: none;
+  cursor: default;
+}
+.ch-trophy.locked canvas {
+  filter: brightness(0) opacity(0.22);
+}

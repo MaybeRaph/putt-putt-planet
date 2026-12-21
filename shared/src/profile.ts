@@ -93,13 +93,17 @@ export function defaultProfile(id: string, name: string): Profile {
   };
 }
 
+function mostOf(a: Record<string, number> = {}, b: Record<string, number> = {}): Record<string, number> {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = Math.max(out[k] ?? 0, v);
+  return out;
+}
+
 function mergeHopper(a: HopperProfile, b: HopperProfile): HopperProfile {
-  const upgrades: Record<string, number> = { ...a.upgrades };
-  for (const [k, v] of Object.entries(b.upgrades)) upgrades[k] = Math.max(upgrades[k] ?? 0, v);
   return {
     dustEarned: Math.max(a.dustEarned, b.dustEarned),
     dustSpent: Math.max(a.dustSpent, b.dustSpent),
-    upgrades,
+    upgrades: mostOf(a.upgrades, b.upgrades),
     keepsake: b.keepsake ?? a.keepsake,
     discovered: [...new Set([...a.discovered, ...b.discovered])],
     runs: Math.max(a.runs, b.runs),
@@ -112,6 +116,7 @@ function mergeHopper(a: HopperProfile, b: HopperProfile): HopperProfile {
       : {}),
     ...((b.storm ?? a.storm) !== undefined ? { storm: b.storm ?? a.storm } : {}),
     ...(a.daily || b.daily ? { daily: mergeDaily(a.daily, b.daily) } : {}),
+    ...(a.bosses || b.bosses ? { bosses: mostOf(a.bosses, b.bosses) } : {}),
   };
 }
 

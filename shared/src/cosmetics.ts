@@ -171,6 +171,15 @@ export const COSMETICS: Cosmetic[] = [
   C('hat.kasa', 'hat', 'Straw Kasa', '#dcb56c', ach('sakura_master'), { color2: '#c0392b' }),
   C('hat.halo', 'hat', 'Halo', '#fff59d', ach('no_water')),
   C('hat.beanie', 'hat', 'Beanie', '#ff7043', shop(70), { color2: '#ffffff' }),
+  // V2.0: the bosses' own hats, one for the first time each of them goes down.
+  C('hat.windmill', 'hat', 'Old Windmill', '#d8443a', ach('boss_meadow'), { color2: '#f4ead8' }),
+  C('hat.jawbreaker', 'hat', 'Jawbreakers', '#ff5fa2', ach('boss_candy'), { color2: '#59d5ff' }),
+  C('hat.glacier', 'hat', 'Glacier Crown', '#8fdcff', ach('boss_frozen'), { color2: '#ffffff' }),
+  C('hat.escapement', 'hat', 'Grand Escapement', '#d9a441', ach('boss_clockwork'), { color2: '#6b3f22' }),
+  C('hat.torii', 'hat', 'Thousand Gates', '#e0452c', ach('boss_sakura'), { color2: '#ffb7d2' }),
+  C('hat.kraken', 'hat', 'Baby Kraken', '#8b4fd6', ach('boss_lagoon'), { color2: '#ffb0a0' }),
+  C('hat.throne', 'hat', 'Cloud Throne', '#1f9c94', ach('boss_temple'), { color2: '#ffcf4d' }),
+  C('hat.horizon', 'hat', 'Event Horizon', '#0b0814', ach('boss_space'), { color2: '#ff9d3c' }),
   // Victory animations
   C('victory.hop', 'victory', 'Happy Hop', '#81c784', def),
   C('victory.spin', 'victory', 'Spin Out', '#64b5f6', lvl(3)),

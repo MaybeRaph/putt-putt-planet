@@ -628,7 +628,11 @@ export const HopperProfileSchema = z.object({
   /** V2.0: the storm level picked last. */
   storm: z.number().int().min(-1).max(8).optional(),
   /** V2.0: the first try of each day's Daily Run, newest first. */
-  daily: z.object({ solo: z.array(DailyRunSchema).max(60), crew: z.array(DailyRunSchema).max(60) }).optional(),
+  daily: z
+    .object({ solo: z.array(DailyRunSchema).max(60), crew: z.array(DailyRunSchema).max(60) })
+    .optional(),
+  /** V2.0: how often each planet's boss has been beaten. */
+  bosses: z.record(z.string().max(20), z.number().int().nonnegative()).optional(),
 });
 export type HopperProfile = z.infer<typeof HopperProfileSchema>;
 

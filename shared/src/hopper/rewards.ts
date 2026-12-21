@@ -14,6 +14,20 @@ export function runLaps(match: HopperMatch): number {
   return match.hs.prestige + (match.hs.result === 'won' ? 1 : 0);
 }
 
+/** The planets whose boss went down in this run, once for each time. */
+export function bossesBeaten(match: HopperMatch): string[] {
+  return match.hs.stages
+    .filter(
+      (spec, i) =>
+        spec.kind === 'boss' &&
+        match.entrants.some((e) => {
+          const r = match.results[e]?.[i];
+          return !!r && !r.pickedUp;
+        }),
+    )
+    .map((spec) => spec.world);
+}
+
 /**
  * End of a Planet Hopper run for one player: the usual hole/coin XP plus depth XP, and the
  * run's stardust banked into the Clubhouse (won or lost, like any good roguelike).
@@ -31,7 +45,15 @@ export function applyHopperRun(
   const entrant = match.entrantOf(playerId) ?? playerId;
   run.holes = (match.results[entrant] ?? []).filter((h, i) => h && match.hs.stages[i]?.kind !== 'rest');
   run.completed = false;
-  const { profile: p, grant } = applyRun(profile, run, null);
+  // Bosses first: their trophies are achievements, and applyRun hands those out.
+  const beaten = bossesBeaten(match);
+  const before = beaten.length ? structuredClone(profile) : profile;
+  if (beaten.length) {
+    const count = { ...before.hopper.bosses };
+    for (const w of beaten) count[w] = (count[w] ?? 0) + 1;
+    before.hopper.bosses = count;
+  }
+  const { profile: p, grant } = applyRun(before, run, null);
   const cleared = stagesCleared(match);
   // v1.12 prestige: every full lap of the planets counts as a win, cashed out or not.
   const laps = runLaps(match);

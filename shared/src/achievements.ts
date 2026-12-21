@@ -12,6 +12,18 @@ export interface AchievementDef {
   check: (p: Profile, run: RunSummary | null) => boolean;
 }
 
+/** Beating a boss for the first time: its hat (cosmetics.ts) comes with it. */
+const boss = (world: string, name: string, desc: string, icon: string): AchievementDef => ({
+  id: `boss_${world}`,
+  name,
+  desc,
+  icon,
+  xp: 120,
+  coins: 60,
+  check: (p) => (p.hopper.bosses?.[world] ?? 0) >= 1,
+});
+export const BOSS_WORLDS = ['meadow', 'candy', 'frozen', 'clockwork', 'sakura', 'lagoon', 'temple', 'space'];
+
 const holesPlayed = (r: RunSummary | null) => r?.holes ?? [];
 
 export const ACHIEVEMENTS: AchievementDef[] = [
@@ -273,6 +285,23 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     xp: 100,
     coins: 40,
     check: (_p, r) => !!r?.completed && !!r.chaos,
+  },
+  boss('meadow', 'Out of Wind', 'Beat The Old Windmill in Planet Hopper.', '🌬️'),
+  boss('candy', 'Sweet Victory', 'Beat the Sugar Rush Gauntlet in Planet Hopper.', '🍬'),
+  boss('frozen', 'Meltdown', 'Beat The Glacier King in Planet Hopper.', '🧊'),
+  boss('clockwork', 'Time’s Up', 'Beat The Grand Escapement in Planet Hopper.', '⏰'),
+  boss('sakura', 'Gatekeeper', 'Beat The Thousand Gates in Planet Hopper.', '⛩️'),
+  boss('lagoon', 'Tea Is Served', 'Beat The Kraken’s Teacup in Planet Hopper.', '🐙'),
+  boss('temple', 'Head in the Clouds', 'Beat The Cloud Throne in Planet Hopper.', '🛕'),
+  boss('space', 'Point of No Return', 'Beat the Event Horizon in Planet Hopper.', '🕳️'),
+  {
+    id: 'boss_all',
+    name: 'Giant Slayer',
+    desc: 'Beat the boss of every planet.',
+    icon: '👑',
+    xp: 600,
+    coins: 400,
+    check: (p) => BOSS_WORLDS.every((w) => (p.hopper.bosses?.[w] ?? 0) >= 1),
   },
 ];
 

@@ -18,6 +18,8 @@ import {
   COSMETIC_BY_ID,
   achievementName,
   ACHIEVEMENTS,
+  BOSS_NAMES,
+  BOSS_WORLDS,
   COSMETICS,
   SLOT_LABELS,
   SABER_COLORS,
@@ -1870,14 +1872,11 @@ export class Screens {
             ? 'trophy'
             : 'bag';
     const rarityOf = (c: Cosmetic) =>
-      c.rarity ? RARITY_INFO[c.rarity] : { label: 'Standard', color: '#8a93b8' };
-    const swatch = (c: Cosmetic, px: number) =>
-      c.unlock.type === 'case' || c.slot === 'sticker'
-        ? skinSwatch(c, px)
-        : h('i', {
-            class: `swatch big pat-${c.pattern ?? 'solid'}`,
-            style: `width:${px}px;height:${px}px;background:${c.pattern === 'rainbow' ? 'linear-gradient(90deg,#ff5252,#ffeb3b,#69f0ae,#40c4ff,#e040fb)' : c.color2 ? `linear-gradient(135deg, ${c.color} 50%, ${c.color2} 50%)` : c.color}`,
-          });
+      c.rarity
+        ? RARITY_INFO[c.rarity]
+        : c.unlock.type === 'achievement' && c.unlock.id.startsWith('boss_')
+          ? { label: 'Boss trophy', color: '#e8912d' }
+          : { label: 'Standard', color: '#8a93b8' };
 
     const rarityEl = h('span', { class: 'lk-rarity' });
     const nameEl = h('h2', { class: 'lk-name' });
@@ -2092,7 +2091,7 @@ export class Screens {
                 showInfo(c);
               },
             },
-            h('div', { class: 'lk-art' }, swatch(c, 56)),
+            h('div', { class: 'lk-art' }, skinSwatch(c, 56)),
             h('div', { class: 'lk-tname' }, c.name),
             equipped
               ? h('span', { class: 'lk-badge eq' }, icon('check', 14))
@@ -3220,6 +3219,30 @@ export class Screens {
   // ------------------------------------------------------------------------------------------
 
   /** The hub between runs: bank stardust into permanent upgrades, pick a keepsake, start a run. */
+  /** One place on the Clubhouse's trophy shelf: the boss's hat, or its shadow until it is beaten. */
+  private trophy(world: string): HTMLElement {
+    const g = this.game;
+    const times = this.p.hopper.bosses?.[world] ?? 0;
+    const hat = COSMETICS.find((c) => c.unlock.type === 'achievement' && c.unlock.id === `boss_${world}`)!;
+    const worn = this.p.loadout.hat === hat.id;
+    return h(
+      'button',
+      {
+        class: `ch-trophy ${times ? '' : 'locked'} ${worn ? 'on' : ''}`,
+        disabled: !times,
+        title: times ? (worn ? 'You are wearing it' : 'Wear this hat') : 'Not beaten yet',
+        onclick: () => {
+          g.profile.equip('hat', worn ? 'hat.none' : hat.id);
+          audio.ui('click');
+          this.clubhouse();
+        },
+      },
+      skinSwatch(hat, 74),
+      h('b', {}, BOSS_NAMES[world]),
+      h('small', {}, times ? (worn ? 'Wearing it' : `Beaten ${times}×`) : 'Not beaten yet'),
+    );
+  }
+
   clubhouse(): void {
     const g = this.game;
     const hp = this.p.hopper;
@@ -3395,6 +3418,18 @@ export class Screens {
           h('span', { class: 'ch-sec-note on-tint' }, 'Permanent · paid with stardust'),
         ),
         h('div', { class: 'ch-grid', 'data-stagger': '' }, ...upgrades),
+        h(
+          'div',
+          { class: 'ch-sec' },
+          h('h3', { class: 'sticker-h' }, 'Boss trophies'),
+          h(
+            'span',
+            { class: 'ch-count' },
+            `${BOSS_WORLDS.filter((w) => hp.bosses?.[w]).length}/${BOSS_WORLDS.length} beaten`,
+          ),
+          h('span', { class: 'ch-sec-note on-tint' }, 'Beat a boss to win its hat.'),
+        ),
+        h('div', { class: 'ch-trophies card2' }, ...BOSS_WORLDS.map((w) => this.trophy(w))),
         h(
           'div',
           { class: 'ch-sec' },
