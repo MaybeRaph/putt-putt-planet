@@ -84,6 +84,18 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## v2.0.0-beta.1 — one-code rooms (pre-release)
+
+The first test version of V2.0 (`docs/V2.md`, step B). A small Cloudflare service (`service/`, live, without
+the relay yet) passes the connection offer and answer between the host and a friend who types the room
+code. `HostDesk` keeps the host's code alive through dropped lines; `askToJoin` is the friend's side. A
+removed player can't come back with the code, only with a new long invite. Holes and physics are as in
+v1.22.0 (content version 7), so the two still play together through long invite codes.
+
+Also in the code but in no menu: the first five Club Cards on the Card Green (step A).
+
+To check with Raph: joining from another home, and from phone data (which may need the relay).
+
 ## v1.22.0 — hole variety, Lagoon moonlight, two case shells (released)
 
 - **Why:** measured over 150 runs, 8.8 of a run's 16 golf holes came from six fixed set pieces, and 99% of

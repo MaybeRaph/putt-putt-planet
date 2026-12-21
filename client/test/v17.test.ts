@@ -6,7 +6,7 @@ const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, import.meta.u
 describe('game version', () => {
   it('comes from the root package.json and the installer agrees with it', async () => {
     const root = json('../../package.json').version as string;
-    expect(root).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(root).toMatch(/^\d+\.\d+\.\d+(-beta\.\d+)?$/);
     // The desktop package.json names the installers; it must never drift from the game's version.
     expect(json('../../desktop/package.json').version).toBe(root);
     const lock = json('../../package-lock.json');
