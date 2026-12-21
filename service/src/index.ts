@@ -7,11 +7,15 @@ import {
   type IceServer,
   type RoomsNo,
 } from '../../shared/src/rooms';
+import { BOARD_URL, BoardPostSchema } from '../../shared/src/board';
+import type { DailyBoard } from '../../shared/src/hopper/storm';
+import { open, post, show, type Kept } from './board';
 import { Desk, type Line, type Who } from './desk';
 
 export interface Env {
   ROOMS: DurableObjectNamespace<RoomDesk>;
   RELAY: DurableObjectNamespace<RelayBudget>;
+  BOARDS: DurableObjectNamespace<DayBoard>;
   TRIES: RateLimit;
   /** Relay logins handed out a month at most (see README). */
   RELAY_LOGINS_PER_MONTH: string;
@@ -31,6 +35,8 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === '/') return new Response('ok\n');
+    const board = BOARD_URL.exec(pathname);
+    if (board) return boardRequest(req, env, board[1], board[2] as DailyBoard);
     const code = pathname.startsWith(ROOMS_PATH) ? pathname.slice(ROOMS_PATH.length) : '';
     if (!ROOM_CODE.test(code)) return new Response('Not found\n', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only\n', { status: 426 });
@@ -40,6 +46,63 @@ export default {
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
   },
 } satisfies ExportedHandler<Env>;
+
+/** The board is read by web pages too, and holds nothing private. */
+const OPEN_TO_ALL = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST',
+};
+const reply = (body: unknown, status = 200): Response =>
+  Response.json(body, { status, headers: OPEN_TO_ALL });
+
+async function boardRequest(req: Request, env: Env, date: string, board: DailyBoard): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: OPEN_TO_ALL });
+  const { success } = await env.TRIES.limit({ key: `b:${req.headers.get('CF-Connecting-IP') ?? 'local'}` });
+  if (!success) return reply({ why: 'slow' }, 429);
+  const day = env.BOARDS.get(env.BOARDS.idFromName(`${date}/${board}`));
+  if (req.method === 'GET') return reply(await day.read(new URL(req.url).searchParams.get('key')));
+  if (req.method !== 'POST') return reply({ why: 'bad' }, 405);
+  if (!open(date, Date.now())) return reply({ why: 'closed' }, 403);
+  const text = await req.text();
+  if (text.length > 2000) return reply({ why: 'bad' }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return reply({ why: 'bad' }, 400);
+  }
+  const p = BoardPostSchema.safeParse(body);
+  if (!p.success) return reply({ why: 'bad' }, 400);
+  const out = await day.add(p.data, date, board);
+  return typeof out === 'string' ? reply({ why: out }, 400) : reply(out);
+}
+
+/** One day's Daily Run board. It forgets everything after a month. */
+export class DayBoard extends DurableObject<Env> {
+  private async list(): Promise<Kept[]> {
+    return (await this.ctx.storage.get<Kept[]>('list')) ?? [];
+  }
+
+  async read(key: string | null) {
+    return show(await this.list(), key);
+  }
+
+  async add(p: Parameters<typeof post>[1], date: string, board: DailyBoard) {
+    const list = await this.list();
+    const next = post(list, p, date, board, Date.now());
+    if (typeof next === 'string') return next;
+    if (next !== list) {
+      await this.ctx.storage.put('list', next);
+      if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 31 * 86400e3);
+    }
+    return show(next, p.key);
+  }
+
+  override async alarm(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
+}
 
 /** A browser can't read why a socket was refused, so open it, say why, and close it. */
 function turnAway(why: RoomsNo): Response {

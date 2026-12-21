@@ -9,6 +9,7 @@ import {
   clampStorm,
   stormOpen,
   STORMS,
+  type DailyBoard,
   type DailyRun,
   type RoomState,
   dateKey,
@@ -62,6 +63,8 @@ import {
 import { bannerClass, bannerCrest, bannerTitle } from './prestigeBanner';
 import { WORLD_LABEL, comboChip, heartsEl, trinketChip } from './HopperHud';
 import { roleChip, rolePicker } from './rolePicker';
+import { boardPanel } from './boardPanel';
+import { hasBoard } from '../net/worldBoard';
 import { dailyReceipt, dailyRunCard, stormPicker } from './runWeather';
 import { awardsEl } from './awards';
 import { deliverFile } from './deliverFile';
@@ -692,6 +695,16 @@ export class Screens {
 
   private readonly copyRun = (run: DailyRun): void =>
     this.copyPlain(dailyShare(run), 'Copied! Paste it to your friends');
+
+  /** Opens a day's world board, where this build can reach it. */
+  private worldBoard(date: string, start: DailyBoard = 'solo'): (() => void) | undefined {
+    if (!hasBoard()) return undefined;
+    return () => {
+      const hp = this.p.hopper;
+      const runs = { solo: dailyOn(hp, date, 'solo'), crew: dailyOn(hp, date, 'crew') };
+      this.game.ui.showOverlay(boardPanel(date, runs, () => this.game.ui.showOverlay(null), start));
+    };
+  }
 
   /** Put exactly this text on the clipboard. */
   private copyPlain(text: string, done: string): void {
@@ -3337,7 +3350,11 @@ export class Screens {
             ),
           ),
         ),
-        dailyRunCard(hp, dateKey(), { play: () => g.startHopper(true), copy: this.copyRun }),
+        dailyRunCard(hp, dateKey(), {
+          play: () => g.startHopper(true),
+          copy: this.copyRun,
+          board: this.worldBoard(dateKey()),
+        }),
         h(
           'div',
           { class: 'ch-sec' },
@@ -3573,7 +3590,16 @@ export class Screens {
             'section',
             { class: 'rs-right' },
             today
-              ? h('div', { class: 'rs-daily card2' }, dailyReceipt(today.run, this.copyRun, today.first))
+              ? h(
+                  'div',
+                  { class: 'rs-daily card2' },
+                  dailyReceipt(
+                    today.run,
+                    this.copyRun,
+                    today.first,
+                    this.worldBoard(today.run.date, online ? 'crew' : 'solo'),
+                  ),
+                )
               : null,
             opened ? h('div', { class: 'rs-opened card2' }, opened) : null,
             h(

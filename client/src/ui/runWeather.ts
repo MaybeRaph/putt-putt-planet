@@ -83,7 +83,13 @@ export const squares = (run: Pick<DailyRun, 'marks'>): HTMLElement =>
   h('div', { class: 'dr-squares' }, ...dailySquares(run.marks).map((r) => h('span', {}, r)));
 
 /** A finished Daily Run with its score, and a button that copies it without giving anything away. */
-export function dailyReceipt(run: DailyRun, copy: (run: DailyRun) => void, first = true): HTMLElement {
+export function dailyReceipt(
+  run: DailyRun,
+  copy: (run: DailyRun) => void,
+  first = true,
+  /** Opens the world board (missing: this build has none). */
+  board?: () => void,
+): HTMLElement {
   return h(
     'div',
     { class: `dr-receipt ${run.won ? 'won' : ''}` },
@@ -100,7 +106,14 @@ export function dailyReceipt(run: DailyRun, copy: (run: DailyRun) => void, first
       ),
     ),
     squares(run),
-    h('button', { class: 'btn small dr-copy', onclick: () => copy(run) }, icon('link', 16), 'Copy result'),
+    h(
+      'div',
+      { class: 'dr-buttons' },
+      h('button', { class: 'btn small dr-copy', onclick: () => copy(run) }, icon('link', 16), 'Copy result'),
+      board && first
+        ? h('button', { class: 'btn small', onclick: board }, icon('trophy', 16), 'World board')
+        : null,
+    ),
   );
 }
 
@@ -108,7 +121,7 @@ export function dailyReceipt(run: DailyRun, copy: (run: DailyRun) => void, first
 export function dailyRunCard(
   hp: HopperProfile,
   today: string,
-  act: { play: () => void; copy: (run: DailyRun) => void },
+  act: { play: () => void; copy: (run: DailyRun) => void; board?: () => void },
 ): HTMLElement {
   const run = dailyOn(hp, today, 'solo');
   const storm = STORMS[dailyStorm(today)];
@@ -172,13 +185,16 @@ export function dailyRunCard(
     h(
       'div',
       { class: 'dr-side' },
-      run ? dailyReceipt(run, act.copy) : null,
+      run ? dailyReceipt(run, act.copy, true, act.board) : null,
       h(
         'button',
         { class: `btn big ${run ? '' : 'primary'}`, onclick: act.play },
         icon(run ? 'refresh' : 'play', 20),
         run ? 'Practise it again' : 'Play today’s run',
       ),
+      !run && act.board
+        ? h('button', { class: 'btn small', onclick: act.board }, icon('trophy', 16), 'World board')
+        : null,
     ),
   );
 }

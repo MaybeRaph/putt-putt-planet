@@ -95,6 +95,9 @@
   keepsakes, one lap long. The first try counts and is written down as it goes, so quitting doesn't give it
   back; after that it is practice. Score: holes, strokes under par, bosses, hearts left. The result copies as
   coloured squares that give nothing away. Crews play it from the lobby and have their own list.
+- **World board** (`service/src/board.ts`, `shared/src/board.ts`, `ui/boardPanel.ts`): a finished Daily Run can be
+  posted under a nickname typed for the board; one list a day for solo runs and one for crews. Built and
+  tested on a local copy of the service, **not deployed yet**: until then the panel says it isn't open.
 - **Balance** (`STORM=n npx tsx scripts/balance-hopper.ts`, an average player without upgrades): Breeze 70%,
   Clear Skies 37%, storm 2 about 25%, storm 4 about 10%, storm 6 about 6%, storm 8 none in 60 runs.
 

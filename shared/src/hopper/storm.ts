@@ -77,6 +77,10 @@ export const DAILY_KEPT = 30;
 
 export const DAILY_POINTS = { hole: 100, under: 25, boss: 200, hearts: 300 };
 
+/** The points a run has before its hearts. */
+export const dailyBase = (r: Pick<DailyRun, 'holes' | 'bosses' | 'under'>): number =>
+  r.holes * DAILY_POINTS.hole + r.bosses * DAILY_POINTS.boss + Math.max(0, r.under) * DAILY_POINTS.under;
+
 /** How a daily run stands, for one player's own holes and the crew's hearts. */
 export function dailyResult(match: HopperMatch, playerId: string): DailyRun {
   const { hs } = match;
@@ -106,9 +110,7 @@ export function dailyResult(match: HopperMatch, playerId: string): DailyRun {
   const won = hs.result === 'won';
   const hearts = won ? hs.hearts : 0;
   const score =
-    holes * DAILY_POINTS.hole +
-    bosses * DAILY_POINTS.boss +
-    Math.max(0, under) * DAILY_POINTS.under +
+    dailyBase({ holes, bosses, under }) +
     Math.round((hearts / Math.max(1, hs.maxHearts)) * DAILY_POINTS.hearts);
   return {
     date: hs.daily ?? '',
