@@ -15,6 +15,7 @@ import {
   type HeldCard,
 } from './cards';
 import { ROLES, type RoleId } from './roles';
+import { STORM, clampStorm, dailyRunSeed, dailyStorm } from './storm';
 import { ROLLS_EACH, WRONG_DUST, wrongAt } from './wronggolf';
 import {
   CARDS_ON_SALE,
@@ -67,6 +68,13 @@ export interface HopperSetup {
   keepsakes: (string | null | undefined)[];
   /** Chaos mode: balls collide with each other. */
   chaos?: boolean;
+  /** How hard the run is (storm.ts). */
+  storm?: number;
+  /**
+   * A Daily Run: the day it belongs to. Seed and storm are the day's, nobody brings upgrades or a
+   * keepsake, and the run is one lap long.
+   */
+  daily?: string;
 }
 
 /** Trinkets that change the hole itself (baked into the generated geometry/physics). */
@@ -176,12 +184,16 @@ export class HopperMatch extends Match {
   /** Hot Streak: holes in a row the whole team finished at par or better. */
   private streak = 0;
 
-  constructor(setup: HopperSetup) {
+  constructor(from: HopperSetup) {
+    const setup: HopperSetup = from.daily
+      ? { ...from, seed: dailyRunSeed(from.daily), storm: dailyStorm(from.daily), upgrades: {}, keepsakes: [] }
+      : from;
+    const storm = clampStorm(setup.storm);
     super({ mode: 'hopper', holes: [], players: setup.players, holeEndDelay: 3.5, chaos: !!setup.chaos });
     this.seed = setup.seed;
     this.worlds = runWorlds(setup.seed);
     this.upgrades = setup.upgrades;
-    const max = teamHearts(setup.players.length) + this.rank('vigor');
+    const max = STORM.hearts(storm, teamHearts(setup.players.length)) + this.rank('vigor');
     this.hs = {
       seed: setup.seed,
       stage: 0,
@@ -198,6 +210,8 @@ export class HopperMatch extends Match {
       lastDelta: null,
       result: 'running',
       prestige: 0,
+      storm,
+      ...(setup.daily ? { daily: setup.daily } : {}),
       coins: 0,
       coinsEarned: 0,
       coinsSpent: 0,
@@ -458,7 +472,7 @@ export class HopperMatch extends Match {
   /** Stardust gained (the Glass Cannon doubles it). */
   private addDust(n: number): void {
     // Prestige loops pay more for everything.
-    const lap = Math.round(n * (1 + PRESTIGE.dustPerLoop * this.loop));
+    const lap = Math.round(n * (1 + PRESTIGE.dustPerLoop * this.loop) * STORM.dust(this.hs.storm));
     this.hs.dust += lap * (this.has('glass') ? 2 : 1) * (this.spec?.wrong ? 2 : 1);
   }
 
@@ -494,6 +508,8 @@ export class HopperMatch extends Match {
       shaping: this.shaping(),
     };
     if (loop > 0) spec.loop = loop;
+    const storm = this.hs.storm;
+    if (storm) spec.storm = storm;
     if (sk.kind === 'rest') {
       const r = rng(hashString(`rest:${this.seed}:${index}`));
       const pool = [...REST_REWARDS];
@@ -501,8 +517,8 @@ export class HopperMatch extends Match {
       spec.omen = null;
       spec.reward = null;
     }
-    // Prestige: no golf hole comes without an omen.
-    if (loop > 0 && sk.kind === 'hole' && !spec.omen) {
+    // Prestige and dark clouds: no golf hole comes without an omen.
+    if ((loop > 0 || STORM.omens(storm)) && sk.kind === 'hole' && !spec.omen) {
       const r = rng(hashString(`heat-omen:${this.seed}:${index}:${variant}`));
       spec.omen = OMEN_IDS[Math.floor(r() * OMEN_IDS.length)];
     }
@@ -514,6 +530,7 @@ export class HopperMatch extends Match {
       // The locks are shared work: par follows the size of the crew.
       if (this.players.length > 1) spec.crew = Math.min(6, this.players.length);
     }
+    if (STORM.calmStart(storm) && loop === 0 && sk.sector === 0) spec.omen = null;
     return spec;
   }
 
@@ -535,7 +552,7 @@ export class HopperMatch extends Match {
         ? 0
         : this.spec.kind === 'boss'
           ? PRESTIGE.bossLimitCut(this.loop)
-          : PRESTIGE.limitCut(this.loop);
+          : PRESTIGE.limitCut(this.loop) + STORM.limitCut(this.hs.storm);
     const overtime = [0, 3, 5, 7][this.lv('overtime')];
     const moth = [0, 0, 2, 4][this.lv('moth')];
     const extra = this.spec.boosts?.includes('strokes') ? 3 : 0;
@@ -638,7 +655,7 @@ export class HopperMatch extends Match {
 
   /** A heal that prestige loops cut down (rest stops, picnics, snacks, bosses, streaks). Returns the hearts it gives. */
   private recover(n: number): number {
-    const got = Math.max(0, n - PRESTIGE.healCut(this.loop));
+    const got = Math.max(0, n - PRESTIGE.healCut(this.loop) - STORM.healCut(this.hs.storm));
     this.heal(got);
     return got;
   }
@@ -818,7 +835,8 @@ export class HopperMatch extends Match {
       // A small, fully kitted team needs to beat a boss's par to stay level.
       // Prestige: from the second lap every team does, and more from the fourth.
       const bossPar = boss
-        ? Math.max(small && this.clubhousePower() >= STRONG_CLUBHOUSE ? 1 : 0, PRESTIGE.bossPar(this.loop))
+        ? Math.max(small && this.clubhousePower() >= STRONG_CLUBHOUSE ? 1 : 0, PRESTIGE.bossPar(this.loop)) +
+          STORM.bossPar(this.hs.storm)
         : 0;
       let cleared = false;
       let counted = false;
@@ -846,9 +864,10 @@ export class HopperMatch extends Match {
         if (small && !res.pickedUp && d < 0 && spec.sector >= 1) d = Math.max(-3, d - 1);
         // Greedy Gremlin: an over-par hole costs one more heart.
         if (this.has('greed') && !res.pickedUp && res.strokes > res.par) d = Math.max(-4, d - 1);
-        // Prestige: every hole over par costs more.
-        if (this.loop > 0 && !res.pickedUp && res.strokes > res.par)
-          d = Math.max(-PRESTIGE.maxHoleLoss, d - PRESTIGE.overParHearts(this.loop));
+        // Prestige and hurricanes: every hole over par costs more.
+        const more = PRESTIGE.overParHearts(this.loop) + STORM.overPar(this.hs.storm);
+        if (more && !res.pickedUp && res.strokes > res.par)
+          d = Math.max(-PRESTIGE.maxHoleLoss, d - more);
         if (d > 0) d += this.lv('feeder');
         by[e] = d;
         net += d;
@@ -908,7 +927,8 @@ export class HopperMatch extends Match {
     }
     // The last boss of a loop: go round again (prestige) or cash out.
     const lastOfLoop = (idx + 1) % SKELETON.length === 0;
-    if (!this.pendingEnd && lastOfLoop) this.queue.push('prestige');
+    if (!this.pendingEnd && lastOfLoop && this.hs.daily) this.pendingEnd = 'won';
+    else if (!this.pendingEnd && lastOfLoop) this.queue.push('prestige');
     else if (!this.pendingEnd && skeletonAt(idx + 1).kind === 'hole') this.queue.push('route');
     if (this.pendingEnd) this.queue = [];
     this.changed();
@@ -942,7 +962,9 @@ export class HopperMatch extends Match {
         this.pendingEnd === 'won'
           ? this.hs.prestige > 0
             ? `🏆 Cashed out after ${this.hs.prestige + 1} laps of the planets!`
-            : '🏆 You conquered every planet!'
+            : this.hs.daily
+              ? '🏆 Daily Run finished!'
+              : '🏆 You conquered every planet!'
           : this.lostToBoss
             ? '☠️ The boss beat you: nobody holed out'
             : '💔 Out of hearts…',

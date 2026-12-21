@@ -5,6 +5,7 @@ import {
   MAX_CARD_LEVEL,
   MAX_PICKED_CARDS,
   OMENS,
+  STORMS,
   WRONGS,
   POWERUPS,
   POWERUP_IDS,
@@ -552,6 +553,14 @@ export class HopperHud {
           {},
           `${WORLD_LABEL[spec?.world ?? 'meadow'] ?? ''} · Sector ${(spec?.sector ?? 0) + 1}/4 · ${kind} of ${SKELETON.length}`,
         ),
+        hs.daily ? h('span', { class: 'hop-storm' }, '📅 Daily Run') : null,
+        hs.storm
+          ? h(
+              'span',
+              { class: 'hop-storm', title: STORMS[hs.storm].rule },
+              `${STORMS[hs.storm].icon} ${STORMS[hs.storm].name}`,
+            )
+          : null,
       ),
       spec?.boosts?.length
         ? h(

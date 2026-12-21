@@ -2,6 +2,7 @@ import { addXp, applyRun, buildRunSummary, type Grant } from '../progression';
 import type { Profile } from '../profile';
 import { UPGRADES, dustBalance, upgradeRank, type UpgradeId } from './defs';
 import type { HopperMatch } from './HopperMatch';
+import { dailyResult, noteDaily } from './storm';
 
 /** Stages cleared in a run (a won run cleared all of them). */
 export function stagesCleared(match: HopperMatch): number {
@@ -59,6 +60,10 @@ export function applyHopperRun(
     bestPrestige: Math.max(p.hopper.bestPrestige ?? 0, match.hs.prestige),
     discovered: [...new Set([...p.hopper.discovered, ...match.hs.trinkets])],
   };
+  // Winning opens the next storm level (a Daily Run's weather isn't yours to pick, so it doesn't count).
+  if (laps > 0 && !match.hs.daily && match.hs.storm > (p.hopper.stormWon ?? -1))
+    p.hopper.stormWon = match.hs.storm;
+  if (match.hs.daily) p.hopper = noteDaily(p.hopper, dailyResult(match, playerId));
   grant.dust = dust;
   return { profile: p, grant };
 }

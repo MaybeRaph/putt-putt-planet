@@ -2,21 +2,36 @@ import type { HoleInput, Obstacle, Solid, Vec3, Zone } from '../schema';
 import { WALL_T } from '../courses/builder';
 import { pick } from '../rng';
 import { PRESTIGE } from './defs';
+import { STORM } from './storm';
 
 /**
  * Prestige "heat": what a finished golf hole gets on top of full depth from the first prestige
- * on. Its own machinery runs faster, and more moving hazards are set across its straights.
+ * on, or in a storm. Its own machinery runs faster, and more moving hazards are set across its
+ * straights.
  * Works on any hole, set piece or generated, because it reads the finished solids.
  */
-export function turnUpHeat(hole: HoleInput, r: () => number, loop: number, world: string): void {
-  const f = 1 + Math.min(PRESTIGE.maxSpeedUp, PRESTIGE.speedPerLoop * loop);
+export function turnUpHeat(
+  hole: HoleInput,
+  r: () => number,
+  loop: number,
+  world: string,
+  storm = 0,
+): void {
+  const f = (1 + Math.min(PRESTIGE.maxSpeedUp, PRESTIGE.speedPerLoop * loop)) * STORM.speed(storm);
   const obstacles = (hole.obstacles ?? []).map((o) => quicken(o as Obstacle, f));
   // A boss brings all the machinery its arena has room for.
   if (hole.boss) {
     hole.obstacles = obstacles;
     return;
   }
-  const count = Math.min(PRESTIGE.maxHazards, PRESTIGE.hazards + loop - 1);
+  const count = Math.min(
+    PRESTIGE.maxHazards,
+    (loop > 0 ? PRESTIGE.hazards + loop - 1 : 0) + STORM.hazards(storm),
+  );
+  if (!count) {
+    hole.obstacles = obstacles;
+    return;
+  }
   // Well clear of everything where the hole allows; where it does not, a little closer.
   const spots = hazardSpots(hole, obstacles, r, 1, []);
   if (spots.length < count) spots.push(...hazardSpots(hole, obstacles, r, 0.65, spots));

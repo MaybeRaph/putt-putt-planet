@@ -1,6 +1,8 @@
 import {
   applyRun,
   applyHopperRun,
+  noteDaily,
+  type DailyRun,
   buyUpgrade,
   buyCaseKey,
   openCase,
@@ -160,6 +162,15 @@ export class ProfileStore {
 
   setRole(role: RoleId): void {
     this.replace({ ...this.profile, hopper: { ...this.profile.hopper, role } });
+  }
+
+  setStorm(storm: number): void {
+    this.replace({ ...this.profile, hopper: { ...this.profile.hopper, storm } });
+  }
+
+  /** Write a Daily Run down (`same`: this is today's first try, further on). */
+  noteDaily(run: DailyRun, same: boolean): void {
+    this.replace({ ...this.profile, hopper: noteDaily(this.profile.hopper, run, same) });
   }
 
   loadout(): Loadout {

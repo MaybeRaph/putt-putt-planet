@@ -14,6 +14,8 @@ import { prestigeReached } from '../hopper/defs';
 import { hopperCourse } from '../hopper/generate';
 import { fillRoles, isRole, missingRole, type RoleId } from '../hopper/roles';
 import { applyHopperRun } from '../hopper/rewards';
+import { clampStorm, stormOpen } from '../hopper/storm';
+import { dateKey } from '../rng';
 import type { Conn, Lobby } from './Lobby';
 import { PracticeGreen } from './PracticeGreen';
 
@@ -66,6 +68,9 @@ export class Room {
   courseId = 'meadow';
   mode: GameMode = 'parallel';
   chaos = false;
+  /** Planet Hopper: how hard, and is it today's Daily Run? */
+  storm = 0;
+  dailyRun = false;
   match: Match | null = null;
   course: Course | null = null;
   private loop: { stop(): void } | null = null;
@@ -278,6 +283,8 @@ export class Room {
         this.courseId = c.id;
         this.mode = msg.mode;
         this.chaos = msg.chaos;
+        if (msg.storm !== undefined) this.storm = clampStorm(msg.storm, this.stormOpen());
+        if (msg.dailyRun !== undefined) this.dailyRun = msg.dailyRun;
         this.broadcastRoom();
         break;
       }
@@ -450,6 +457,8 @@ export class Room {
         // v1.12: only the host's keepsake joins the run (one per player made co-op too easy).
         keepsakes: [host?.hopper.keepsake],
         chaos: this.chaos,
+        storm: clampStorm(this.storm, this.stormOpen()),
+        ...(this.dailyRun ? { daily: dateKey() } : {}),
       });
       this.match = match;
       this.course = hopperCourse(match.seed, match.cfg.holes);
@@ -592,6 +601,11 @@ export class Room {
   // Output
   // ------------------------------------------------------------------------------------------
 
+  /** The host's wins decide how hard a run the room may start. */
+  private stormOpen(): number {
+    return stormOpen(this.members.get(this.hostId)?.conn?.profile?.hopper);
+  }
+
   state(): RoomState {
     return {
       code: this.code,
@@ -600,6 +614,9 @@ export class Room {
       courseId: this.courseId,
       mode: this.mode,
       chaos: this.chaos,
+      storm: this.storm,
+      stormOpen: this.stormOpen(),
+      dailyRun: this.dailyRun,
       players: [...this.members.values()].map((m) => ({
         id: m.id,
         name: m.name,

@@ -11,6 +11,7 @@ import './prestige.css';
 import './hopperCards.css';
 import './tricks.css';
 import './clubCards.css';
+import './weather.css';
 import { Game } from './core/Game';
 
 // Fast clicks (opening cases, putting) count as double and triple clicks, and those

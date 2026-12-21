@@ -84,6 +84,20 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Unreleased — Daily Run and storm levels (V2.0 step F)
+
+- **Storm levels** (`hopper/storm.ts`, `ui/runWeather.ts`): Breeze, Clear Skies and eight storms, picked in the
+  Clubhouse or by the host in the lobby. Each keeps the rules below it and adds one: faster machines, smaller
+  cups, an omen on every hole, weaker heals, hazards on every hole, an earlier pick-up, harder bosses, dearer
+  bogeys. Each pays 20% more stardust than the last; winning one opens the next. `StageSpec.storm` carries the
+  level, so guests build the same holes.
+- **Daily Run:** one run a day, the same planets, doors, cards and weather for everyone, without upgrades or
+  keepsakes, one lap long. The first try counts and is written down as it goes, so quitting doesn't give it
+  back; after that it is practice. Score: holes, strokes under par, bosses, hearts left. The result copies as
+  coloured squares that give nothing away. Crews play it from the lobby and have their own list.
+- **Balance** (`STORM=n npx tsx scripts/balance-hopper.ts`, an average player without upgrades): Breeze 70%,
+  Clear Skies 37%, storm 2 about 25%, storm 4 about 10%, storm 6 about 6%, storm 8 none in 60 runs.
+
 ## Unreleased — Wrong Golf and five more cards (V2.0 step E)
 
 - **Wrong Golf** (`hopper/wronggolf.ts`, `rendering/wrong/`): one fork per planet has a marked last door to a

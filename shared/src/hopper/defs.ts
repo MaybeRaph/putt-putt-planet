@@ -505,6 +505,8 @@ export const StageSpecSchema = z.object({
   boosts: z.array(Powerup).max(8).optional(),
   /** v2.0: a Wrong Golf hole. */
   wrong: WrongSchema.optional(),
+  /** v2.0: the run's storm level, where it changes the hole (faster machines, smaller cups). */
+  storm: z.number().int().min(-1).max(8).optional(),
 });
 export type StageSpec = z.infer<typeof StageSpecSchema>;
 
@@ -558,6 +560,9 @@ export const HopperStateSchema = z.object({
   result: z.enum(['running', 'won', 'lost']),
   /** v1.12: prestige loops completed (0 on the first time round). */
   prestige: z.number().int().min(0).max(99).default(0),
+  /** V2.0: how hard the run is (see storm.ts), and the day, if it is a Daily Run. */
+  storm: z.number().int().min(-1).max(8).default(0),
+  daily: z.string().max(10).optional(),
   /** v1.12 shop coins: picked up this run, spent at rest-stop shops, and what was bought. */
   coins: z.number().int().default(0),
   coinsEarned: z.number().int().default(0),
@@ -588,6 +593,23 @@ export const HopperStateSchema = z.object({
 });
 export type HopperState = z.infer<typeof HopperStateSchema>;
 
+/** V2.0: one Daily Run, as a profile remembers it (see storm.ts). */
+export const DailyRunSchema = z.object({
+  date: z.string().max(10),
+  score: z.number().int().nonnegative(),
+  /** Golf holes cleared (rest stops don't count). */
+  holes: z.number().int().nonnegative(),
+  /** Strokes under par over the whole run (a crew: on average). */
+  under: z.number().int(),
+  bosses: z.number().int().nonnegative(),
+  hearts: z.number().int().nonnegative(),
+  won: z.boolean(),
+  crew: z.number().int().min(1).max(6),
+  /** One letter per golf hole: a(ce) u(nder) p(ar) o(ver) x (picked up), B(oss beaten), X (boss lost). */
+  marks: z.string().max(40),
+});
+export type DailyRun = z.infer<typeof DailyRunSchema>;
+
 export const HopperProfileSchema = z.object({
   dustEarned: z.number().int().nonnegative(),
   dustSpent: z.number().int().nonnegative(),
@@ -601,6 +623,12 @@ export const HopperProfileSchema = z.object({
   bestPrestige: z.number().int().nonnegative().optional(),
   /** V2.0: the crew role picked last. */
   role: z.string().max(20).optional(),
+  /** V2.0: hardest storm level won (missing: none, or a run from before there were any). */
+  stormWon: z.number().int().min(-1).max(8).optional(),
+  /** V2.0: the storm level picked last. */
+  storm: z.number().int().min(-1).max(8).optional(),
+  /** V2.0: the first try of each day's Daily Run, newest first. */
+  daily: z.object({ solo: z.array(DailyRunSchema).max(60), crew: z.array(DailyRunSchema).max(60) }).optional(),
 });
 export type HopperProfile = z.infer<typeof HopperProfileSchema>;
 

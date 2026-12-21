@@ -28,6 +28,7 @@ export * from './hopper/cards';
 export * from './hopper/roles';
 export * from './hopper/defs';
 export * from './hopper/wronggolf';
+export * from './hopper/storm';
 export * from './hopper/generate';
 export { BASALT } from './hopper/piecekit';
 export * from './hopper/HopperMatch';

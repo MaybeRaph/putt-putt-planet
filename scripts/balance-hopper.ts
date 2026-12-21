@@ -7,6 +7,8 @@
  * gives about a third: -0.05 for 1 and 2 players, 0.35 for 3, 0.4 for 4 and 5, 0.42 for 6. How often
  * a card saves a stroke (SAVES) is an estimate, so check it against real runs.
  * Give each team size its own process: a run takes about a third of a second.
+ * STORM=-1..8 plays that storm level. The model can't see faster machines, smaller cups, omens or
+ * extra hazards, so each adds a guess (STORM_PUTTS) to the strokes.
  * Usage: npx tsx scripts/balance-hopper.ts [runs=200] [team sizes, e.g. 1,2] [hearts, e.g. 3,6,12,16,22,27]
  */
 import {
@@ -33,6 +35,14 @@ const SPREAD = 0.95;
 const CARD_SAVES = Number(process.env.SAVES ?? 0.15);
 const CALLED = 0.25;
 const BANK = 0.06;
+const STORM_LEVEL = Number(process.env.STORM ?? 0);
+/** Strokes a hole costs more from storm levels 1, 2, 3 and 5 on. */
+const STORM_PUTTS = [
+  [1, 0.04],
+  [2, 0.05],
+  [3, 0.06],
+  [5, 0.08],
+].reduce((a, [from, more]) => a + (STORM_LEVEL >= from ? more : 0), 0);
 
 await initPhysics();
 /** No ball is ever hit here, so every hole is played on one tiny green (with its own par). */
@@ -54,7 +64,7 @@ function play(size: number, seed: number, cards: boolean): { won: boolean; stage
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
   const base = Array.from({ length: size }, (_, i) => ({ id: 'abcdef'[i], name: `P${i}`, role: null }));
   const players = cards ? fillRoles(base) : base;
-  const m = new Quick({ seed: seed * 104729, players, upgrades: {}, keepsakes: [] });
+  const m = new Quick({ seed: seed * 104729, players, upgrades: {}, keepsakes: [], storm: STORM_LEVEL });
   const inside = m as unknown as Inside;
   m.startHole(0);
   if (HEARTS) m.hs.hearts = m.hs.maxHearts = HEARTS[size - 1];
@@ -75,7 +85,7 @@ function play(size: number, seed: number, cards: boolean): { won: boolean; stage
     }
     const kind = m.hs.stages[m.hs.stage].kind;
     const par = m.hole.par;
-    const mu = START + (RISE * stageDepth(m.hs.stage)) / MAX_DEPTH;
+    const mu = STORM_PUTTS + START + (RISE * stageDepth(m.hs.stage)) / MAX_DEPTH;
     for (const p of m.players) {
       let strokes = Math.max(1, Math.round(par + mu + SPREAD * gauss()));
       if (cards && kind !== 'rest')

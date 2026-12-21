@@ -1,0 +1,339 @@
+/* V2.0: storm levels and the Daily Run (ui/runWeather.ts). */
+.storm-pick {
+  display: grid;
+  gap: 10px;
+}
+.storm-dial {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+/* The tube behind the stops, filled up to the chosen level. */
+.storm-dial::before {
+  content: '';
+  position: absolute;
+  inset: 17px 18px auto;
+  height: 14px;
+  border: var(--line) solid var(--ink);
+  border-radius: 99px;
+  background:
+    linear-gradient(90deg, transparent calc(var(--at) * 100%), var(--paper-3) calc(var(--at) * 100%)),
+    linear-gradient(90deg, #7ee07a, #ffd23f 25%, #ff8a4a 50%, #e0457b 72%, #6d3ff0);
+  transition: background 0.3s;
+}
+.storm-stop {
+  --hue: color-mix(in oklab, #7ee07a, #6d3ff0 calc(var(--k) * 100%));
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--display);
+  cursor: pointer;
+}
+.storm-stop span {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  font-size: 22px;
+  box-shadow: 0 3px 0 var(--ink);
+  transition:
+    scale 0.2s var(--spring),
+    background 0.2s;
+}
+.storm-stop.past span {
+  background: #fff3c9;
+}
+.storm-stop.on span {
+  background: #fff;
+  scale: 1.18;
+  box-shadow:
+    0 0 0 4px var(--sun),
+    0 6px 0 3px var(--ink);
+}
+.storm-stop.shut span {
+  background: var(--paper-3);
+  color: var(--ink-soft);
+}
+.storm-stop:disabled {
+  cursor: default;
+}
+.storm-stop:not(:disabled):hover span {
+  scale: 1.1;
+}
+.storm-stop small {
+  font-size: 13px;
+}
+.storm-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.storm-info b {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 400;
+}
+.storm-rule {
+  font-weight: 700;
+}
+.storm-pays {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #f3e6ff, #d9b8ff);
+  border: 2px solid var(--ink);
+  font-weight: 800;
+  font-size: 14px;
+}
+.storm-pays.less {
+  background: var(--paper-3);
+}
+.storm-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.storm-also small {
+  color: var(--ink-soft);
+}
+.storm-also span {
+  padding: 1px 9px;
+  border-radius: 99px;
+  background: var(--paper-3);
+}
+.ch-storm {
+  padding: 18px 20px;
+}
+
+/* ---------- The Daily Run ---------- */
+.dr-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(210px, auto);
+  align-items: center;
+  gap: 24px;
+  margin-top: 18px;
+  padding: 18px 24px;
+  background:
+    radial-gradient(circle at 88% 10%, rgba(255, 255, 255, 0.6), transparent 38%),
+    linear-gradient(120deg, #ffe9a8, #ffc46b 60%, #ff9f7a);
+  color: var(--ink);
+}
+.dr-day {
+  display: grid;
+  justify-items: center;
+  width: 92px;
+  overflow: hidden;
+  border: var(--line) solid var(--ink);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 0 5px 0 var(--ink);
+  rotate: -4deg;
+}
+.dr-day small {
+  width: 100%;
+  padding: 2px 0;
+  text-align: center;
+  background: var(--coral);
+  border-bottom: var(--line) solid var(--ink);
+  color: #fff;
+  font-family: var(--display);
+  font-size: 17px;
+}
+.dr-day b {
+  font-family: var(--display);
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+.dr-main {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.dr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dr-head h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1;
+}
+.dr-streak {
+  padding: 1px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: #fff;
+  font-weight: 800;
+}
+.dr-main p {
+  margin: 0;
+  max-width: 620px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.dr-way {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dr-way span {
+  padding: 2px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: var(--paper);
+  font-weight: 800;
+  font-size: 14px;
+}
+.dr-way .dr-weather {
+  background: var(--ink);
+  color: #fff;
+}
+.dr-week {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.dr-week i {
+  position: relative;
+  width: 26px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(42, 31, 92, 0.14);
+  font-style: normal;
+  overflow: hidden;
+}
+.dr-week i::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--h) * 100%);
+  background: var(--coral);
+}
+.dr-week i.won::before {
+  background: var(--grass);
+}
+.dr-week i.today {
+  outline: 3px solid var(--ink);
+}
+.dr-week small {
+  position: absolute;
+  inset: auto 0 1px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+.dr-side {
+  display: grid;
+  gap: 12px;
+}
+.dr-receipt {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 18px 14px;
+  background: var(--paper);
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  color: var(--ink);
+}
+.dr-score {
+  display: grid;
+  justify-items: center;
+  line-height: 1.2;
+}
+.dr-score small,
+.dr-score span {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.dr-score b {
+  font-family: var(--display);
+  font-size: 34px;
+  font-weight: 400;
+}
+.dr-squares {
+  display: grid;
+  gap: 2px;
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: 2px;
+}
+@media (max-width: 1000px) {
+  .dr-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .dr-side {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .storm-dial {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .storm-dial::before {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .dr-card {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .dr-side {
+    width: 100%;
+  }
+}
+/* On the results: beside the rewards, and in the lobby: a line instead of the picker. */
+.rs-daily {
+  padding: 14px 18px;
+  background: linear-gradient(120deg, #ffe9a8, #ffc46b);
+}
+.rs-daily .dr-receipt {
+  grid-template-columns: auto auto auto;
+  justify-content: space-around;
+  align-items: center;
+}
+.rs-opened {
+  padding: 10px 18px;
+  font-family: var(--display);
+  font-size: 20px;
+  text-align: center;
+  background: linear-gradient(120deg, #d6c8ff, #a98bff);
+  color: var(--ink);
+}
+.hop-storm {
+  padding: 0 9px;
+  border-radius: 99px;
+  background: var(--paper-3);
+  font-weight: 800;
+}

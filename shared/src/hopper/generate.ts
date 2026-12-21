@@ -43,6 +43,7 @@ import { PIECES, isLayout, setPieceHole } from './setpieces';
 import { ROUTE_IDS, routeMinDepth, routeNouns, type RouteId } from './routes';
 import { cardFor, type Card } from './deal';
 import { turnUpHeat } from './heat';
+import { STORM, stageStorm } from './storm';
 import { CASE_SPAWN_CHANCE, isCaseId } from '../cases';
 import { hashString, pick, range, rng } from '../rng';
 import {
@@ -192,8 +193,16 @@ export function stageHole(
   else if (spec.world === 'temple') dressTemple(input, seed, index, spec);
   const loop = spec.loop ?? 0;
   // (A boss's own machinery sets the pace of its arena, prestige or not.)
-  if (loop > 0 && spec.kind !== 'rest')
-    turnUpHeat(input, rng(hashString(`hop-heat:${seed}:${index}:${spec.variant}`)), loop, spec.world);
+  const storm = stageStorm(spec);
+  // (A lane of pins has no room for a ball rolling across it.)
+  if ((loop > 0 || storm > 0) && spec.kind !== 'rest')
+    turnUpHeat(
+      input,
+      rng(hashString(`hop-heat:${seed}:${index}:${spec.variant}`)),
+      loop,
+      spec.world,
+      spec.wrong === 'bowling' ? Math.min(storm, 4) : storm,
+    );
   // Storm Compass softens omens by level; at Lv3 they have no effect at all.
   const g = lv(spec, 'compass');
   const theme: Theme = structuredClone(worldTheme(spec.world));
@@ -204,7 +213,7 @@ export function stageHole(
   const boosts = spec.boosts ?? [];
   // v1.12: prestige loops shrink the cup a little; the Big Cup powerup and the Haunted Lantern
   // widen it; the Jittery Glove hits harder (its wobble is applied to each putt by the match).
-  cupScale *= Math.max(PRESTIGE.minCup, 1 - PRESTIGE.cupPerLoop * loop);
+  cupScale *= Math.max(PRESTIGE.minCup, 1 - PRESTIGE.cupPerLoop * loop) * STORM.cup(storm);
   if (boosts.includes('bigcup')) cupScale *= 1.5;
   if (lv(spec, 'lantern')) cupScale *= 1.4;
   if (lv(spec, 'jitter')) powerScale *= 1.3;

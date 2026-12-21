@@ -34,7 +34,15 @@ export const C2S = z.discriminatedUnion('t', [
   z.object({ t: z.literal('resume'), token: z.string().min(8).max(64) }),
   z.object({ t: z.literal('leaveRoom') }),
   z.object({ t: z.literal('ready'), ready: z.boolean() }),
-  z.object({ t: z.literal('configure'), courseId: id, mode: OnlineModeSchema, chaos: z.boolean() }),
+  z.object({
+    t: z.literal('configure'),
+    courseId: id,
+    mode: OnlineModeSchema,
+    chaos: z.boolean(),
+    /** Planet Hopper: the storm level, and whether it is today's Daily Run (missing: as it was). */
+    storm: z.number().int().min(-1).max(8).optional(),
+    dailyRun: z.boolean().optional(),
+  }),
   /** Host only. `force` starts without waiting for everyone to ready up. */
   z.object({ t: z.literal('start'), force: z.boolean().optional() }),
   /** Host only: remove a player from the room. */
@@ -107,6 +115,10 @@ export const RoomStateSchema = z.object({
   courseId: id,
   mode: ModeSchema,
   chaos: z.boolean(),
+  /** Planet Hopper: the storm level, the hardest the host may pick, and is it the Daily Run? */
+  storm: z.number().int().optional(),
+  stormOpen: z.number().int().optional(),
+  dailyRun: z.boolean().optional(),
   players: z.array(RoomPlayerSchema).max(RULES.maxPlayers),
 });
 export type RoomState = z.infer<typeof RoomStateSchema>;

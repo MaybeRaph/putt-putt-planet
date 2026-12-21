@@ -16,6 +16,12 @@ import {
   type OmenId,
   syncHopperHoles,
   dailyCourse,
+  dailyOn,
+  dailyResult,
+  dateKey,
+  clampStorm,
+  stormOpen,
+  type DailyRun,
   getCourse,
   initPhysics,
   type Course,
@@ -292,8 +298,11 @@ export class Game {
     }, 30);
   }
 
-  /** Start a solo Planet Hopper run (the Clubhouse's "Start run"). */
-  startHopper(): void {
+  /** The Daily Run being played: how it stands, and is it the day's first try (the one that counts)? */
+  dailyRun: { run: DailyRun; first: boolean } | null = null;
+
+  /** Start a solo Planet Hopper run (the Clubhouse's "Start run"), or today's Daily Run. */
+  startHopper(daily = false): void {
     this.state = 'loading';
     this.ui.showScreen(null);
     this.ui.setLoading('Charting a course across the planets…');
@@ -302,12 +311,17 @@ export class Game {
       const p = this.profile.profile;
       const match = new HopperMatch({
         seed: Math.floor(Math.random() * 2 ** 31),
-        players: fillRoles([
-          { id: p.id, name: p.name, role: isRole(p.hopper.role) ? p.hopper.role : null },
-        ]),
+        players: fillRoles([{ id: p.id, name: p.name, role: isRole(p.hopper.role) ? p.hopper.role : null }]),
         upgrades: p.hopper.upgrades,
         keepsakes: [p.hopper.keepsake],
+        storm: clampStorm(p.hopper.storm, stormOpen(p.hopper)),
+        ...(daily ? { daily: dateKey() } : {}),
       });
+      this.dailyRun = daily
+        ? { run: dailyResult(match, p.id), first: !dailyOn(p.hopper, match.hs.daily!, 'solo') }
+        : null;
+      // (Written down from the start, so quitting doesn't give the day's one try back.)
+      if (this.dailyRun?.first) this.profile.noteDaily(this.dailyRun.run, false);
       const course = hopperCourse(match.seed, match.cfg.holes);
       const session = new LocalSession(
         course,
@@ -319,9 +333,19 @@ export class Game {
         0,
         match,
       );
+      if (daily)
+        session.bus.on('match', (ev) => {
+          if (ev.type === 'holeComplete') this.noteDailyRun(match);
+        });
       this.beginPlaying(session);
       this.ui.setLoading(null);
     }, 30);
+  }
+
+  private noteDailyRun(match: HopperMatch): void {
+    if (!this.dailyRun) return;
+    this.dailyRun.run = dailyResult(match, this.profile.profile.id);
+    if (this.dailyRun.first) this.profile.noteDaily(this.dailyRun.run, true);
   }
 
   beginPlaying(session: Session): void {
@@ -339,6 +363,7 @@ export class Game {
     const playtime = (performance.now() - this.runStart) / 1000;
     let grant: Grant | null = null;
     if (session instanceof LocalSession && session.match instanceof HopperMatch) {
+      this.noteDailyRun(session.match);
       grant = this.profile.applyHopperRun(session.match, playtime);
     } else if (session instanceof LocalSession) {
       const daily = session.mode === 'daily' ? session.course.id.replace('daily-', '') : undefined;

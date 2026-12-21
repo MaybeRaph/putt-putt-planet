@@ -3,6 +3,14 @@ import {
   RULES,
   COURSES,
   dailyCourse,
+  dailyOn,
+  dailyShare,
+  dailyStorm,
+  clampStorm,
+  stormOpen,
+  STORMS,
+  type DailyRun,
+  type RoomState,
   dateKey,
   WORLD_GATES,
   MODE_INFO,
@@ -54,6 +62,7 @@ import {
 import { bannerClass, bannerCrest, bannerTitle } from './prestigeBanner';
 import { WORLD_LABEL, comboChip, heartsEl, trinketChip } from './HopperHud';
 import { roleChip, rolePicker } from './rolePicker';
+import { dailyReceipt, dailyRunCard, stormPicker } from './runWeather';
 import { awardsEl } from './awards';
 import { deliverFile } from './deliverFile';
 import {
@@ -680,6 +689,9 @@ export class Screens {
     g.ui.onLeave(() => g.cancelJoin());
     if (joinNow) void join();
   }
+
+  private readonly copyRun = (run: DailyRun): void =>
+    this.copyPlain(dailyShare(run), 'Copied! Paste it to your friends');
 
   /** Put exactly this text on the clipboard. */
   private copyPlain(text: string, done: string): void {
@@ -1450,6 +1462,29 @@ export class Screens {
           }),
       }),
     );
+    const dailySwitch = h(
+      'label',
+      { class: `lb-switch ${isHost ? '' : 'off'}` },
+      h(
+        'span',
+        { class: 'lb-switch-text' },
+        icon('clock', 18),
+        h('span', {}, h('b', {}, 'Daily Run'), h('small', {}, 'Today’s planets, the same for every crew')),
+      ),
+      h('input', {
+        type: 'checkbox',
+        checked: !!room.dailyRun,
+        disabled: !isHost,
+        onchange: (e: Event) =>
+          g.net.send({
+            t: 'configure',
+            courseId: room.courseId,
+            mode: 'hopper',
+            chaos: room.chaos,
+            dailyRun: (e.target as HTMLInputElement).checked,
+          }),
+      }),
+    );
     const allReady = room.players.every((p) => p.id === room.hostId || p.ready || !p.connected);
     const refresh = !!g.ui.screenLayer.querySelector('.screen.lobby');
     const copy = () =>
@@ -1537,15 +1572,19 @@ export class Screens {
           : h('label', { class: 'lb-course' }, h('span', {}, icon('flag', 16), 'Course'), courseSel),
         h('div', { class: 'lb-modes' }, ...modeBtns),
         chaos,
+        hopper ? dailySwitch : null,
+        hopper ? this.lobbyWeather(room, isHost) : null,
         h(
           'div',
           { class: 'lb-info' },
-          hopper
-            ? `${SKELETON.length} procedurally generated stages across 4 planets · shared hearts · the host's Clubhouse upgrades and keepsake apply · prestige to go round again`
-            : [
-                h('span', {}, icon('flag', 14), `${course.holes.length} holes`),
-                h('span', {}, icon('target', 14), `Par ${par}`),
-              ],
+          hopper && room.dailyRun
+            ? 'Today’s run: the same planets, doors and cards for every crew · no upgrades or keepsakes · one lap · your first try counts'
+            : hopper
+              ? `${SKELETON.length} procedurally generated stages across 4 planets · shared hearts · the host's Clubhouse upgrades and keepsake apply · prestige to go round again`
+              : [
+                  h('span', {}, icon('flag', 14), `${course.holes.length} holes`),
+                  h('span', {}, icon('target', 14), `Par ${par}`),
+                ],
         ),
       ),
       // Pinned to the bottom of the window: on short windows (laptops with display scaling) the
@@ -3298,6 +3337,22 @@ export class Screens {
             ),
           ),
         ),
+        dailyRunCard(hp, dateKey(), { play: () => g.startHopper(true), copy: this.copyRun }),
+        h(
+          'div',
+          { class: 'ch-sec' },
+          h('h3', { class: 'sticker-h' }, 'Weather'),
+          h('span', { class: 'ch-sec-note on-tint' }, 'How hard your runs are. Win one to open the next.'),
+        ),
+        h(
+          'div',
+          { class: 'ch-storm card2' },
+          stormPicker(clampStorm(hp.storm, stormOpen(hp)), stormOpen(hp), (s) => {
+            g.profile.setStorm(s);
+            audio.ui('click');
+            this.clubhouse();
+          }),
+        ),
         h(
           'div',
           { class: 'ch-sec' },
@@ -3364,6 +3419,22 @@ export class Screens {
     );
   }
 
+  /** The lobby's storm level: the host's to pick, unless the Daily Run brings its own. */
+  private lobbyWeather(room: RoomState, isHost: boolean): HTMLElement {
+    const level = room.dailyRun ? dailyStorm(dateKey()) : (room.storm ?? 0);
+    const pick = (storm: number) => {
+      this.game.net.send({
+        t: 'configure',
+        courseId: room.courseId,
+        mode: 'hopper',
+        chaos: room.chaos,
+        storm,
+      });
+      audio.ui('click');
+    };
+    return stormPicker(level, room.stormOpen ?? 0, isHost && !room.dailyRun ? pick : undefined);
+  }
+
   private pickRole(role: RoleId): void {
     this.game.profile.setRole(role);
     audio.ui('click');
@@ -3399,6 +3470,14 @@ export class Screens {
     const cleared = hs.stage + (won ? 1 : 0);
     const spec = hs.stages[hs.stage];
     const laps = hs.prestige + (won ? 1 : 0);
+    // (In a crew the host scores it and sends it with the rewards.)
+    const crewRun = hs.daily && online ? dailyOn(this.p.hopper, hs.daily, 'crew') : null;
+    const today = hs.daily ? (online ? crewRun && { run: crewRun, first: true } : g.dailyRun) : null;
+    const next = STORMS[hs.storm + 1];
+    const opened =
+      laps && !hs.daily && hs.storm >= 0 && next && stormOpen(this.p.hopper) === hs.storm + 1
+        ? `${next.icon} ${next.name} is open: ${next.rule.toLowerCase()}`
+        : null;
     const pos = (hs.stage % SKELETON.length) + 1;
     const combos = activeCombos(hs.trinkets);
     const bought = hs.shopLog.filter((x) => !x.sold);
@@ -3447,12 +3526,21 @@ export class Screens {
           h(
             'h1',
             { class: 'rs-title' },
-            won ? (laps > 1 ? `${laps} laps, cashed out!` : 'Every planet conquered!') : 'Run over',
+            hs.daily
+              ? won
+                ? 'Daily Run complete!'
+                : 'Daily Run over'
+              : won
+                ? laps > 1
+                  ? `${laps} laps, cashed out!`
+                  : 'Every planet conquered!'
+                : 'Run over',
           ),
           h(
             'div',
             { class: 'rs-sub' },
             h('span', {}, icon('globe', 16), 'Planet Hopper'),
+            hs.storm ? h('span', {}, `${STORMS[hs.storm].icon} ${STORMS[hs.storm].name}`) : null,
             won
               ? h('span', {}, `${cleared} stages cleared${laps > 1 ? ` · Prestige ${hs.prestige}` : ''}`)
               : h(
@@ -3484,6 +3572,10 @@ export class Screens {
           h(
             'section',
             { class: 'rs-right' },
+            today
+              ? h('div', { class: 'rs-daily card2' }, dailyReceipt(today.run, this.copyRun, today.first))
+              : null,
+            opened ? h('div', { class: 'rs-opened card2' }, opened) : null,
             h(
               'div',
               { class: 'rs-rewards card2' },
@@ -3588,7 +3680,9 @@ export class Screens {
           { class: 'rs-actions' },
           online
             ? btn('primary', 'people', 'Back to lobby', () => g.returnToLobby(), 'select')
-            : btn('primary', 'refresh', 'New run', () => g.startHopper(), 'select'),
+            : hs.daily
+              ? btn('primary', 'refresh', 'Practise it again', () => g.startHopper(true), 'select')
+              : btn('primary', 'refresh', 'New run', () => g.startHopper(), 'select'),
           online
             ? btn('', 'door', 'Leave', () => g.leaveOnline())
             : btn('', 'globe', 'Clubhouse', () => {

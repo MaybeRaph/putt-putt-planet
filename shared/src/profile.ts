@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_LOADOUT, COSMETICS, type Loadout } from './cosmetics';
+import { mergeDaily } from './hopper/storm';
 import { HopperProfileSchema, defaultHopperProfile, type HopperProfile } from './hopper/defs';
 
 export const StatsSchema = z.object({
@@ -106,6 +107,11 @@ function mergeHopper(a: HopperProfile, b: HopperProfile): HopperProfile {
     bestStage: Math.max(a.bestStage, b.bestStage),
     bestPrestige: Math.max(a.bestPrestige ?? 0, b.bestPrestige ?? 0),
     ...((b.role ?? a.role) ? { role: b.role ?? a.role } : {}),
+    ...((a.stormWon ?? b.stormWon) !== undefined
+      ? { stormWon: Math.max(a.stormWon ?? -1, b.stormWon ?? -1) }
+      : {}),
+    ...((b.storm ?? a.storm) !== undefined ? { storm: b.storm ?? a.storm } : {}),
+    ...(a.daily || b.daily ? { daily: mergeDaily(a.daily, b.daily) } : {}),
   };
 }
 
