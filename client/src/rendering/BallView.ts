@@ -3,7 +3,7 @@ import { animateCoil } from './ToolPutters';
 import { animateIcePick } from './IcePick';
 import type { RollingCup } from './wrong/cup';
 import { drawSakuraPattern } from './sakura/skins';
-import { CaseSkin, isCaseSkin } from './caseSkins';
+import { CaseSkin, isBakedSkin } from './caseSkins';
 import { StrandTrail, type Trail } from './caseTrails';
 import { buildPutter } from './Putter';
 export { buildPutter } from './Putter';
@@ -19,7 +19,7 @@ const skinCache = new Map<string, THREE.Texture>();
 export function skinTexture(id: string): THREE.Texture | null {
   const c = COSMETIC_BY_ID.get(id);
   // (Baked skins put on their own paint: see caseSkins.ts.)
-  if (!c || !c.pattern || c.pattern === 'solid' || isCaseSkin(c.pattern)) return null;
+  if (!c || !c.pattern || c.pattern === 'solid' || isBakedSkin(c.id)) return null;
   let t = skinCache.get(id);
   if (t) return t;
   // Painted on a 128 grid, rendered at 256 so stripes and speckles stay crisp up close.
@@ -746,7 +746,7 @@ export class BallView {
       map.wrapS = THREE.RepeatWrapping;
       map.needsUpdate = true;
     }
-    this.baked = isCaseSkin(skin.pattern) ? new CaseSkin(skin.pattern, skin.color, ghost) : null;
+    this.baked = isBakedSkin(skin.id) ? new CaseSkin(skin.id, skin.color, ghost) : null;
     this.bodyMat = this.baked?.mat ?? this.plainMaterial(skin, tex, map);
     this.body = new THREE.Mesh(this.baked?.geometry ?? new THREE.SphereGeometry(R, 40, 28), this.bodyMat);
     this.body.castShadow = !ghost;

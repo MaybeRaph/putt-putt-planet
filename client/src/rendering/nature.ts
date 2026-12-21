@@ -5,6 +5,7 @@ import type { Theme } from '@ppp/shared';
 import natureUrl from '../assets/nature.glb?url';
 import cliffUrl from '../assets/rocks-cliff.webp?url';
 import { addTranslucency } from './lighting';
+import { loadProps } from './props';
 
 /**
  * Stylised scenery models (Quaternius' Stylized Nature MegaKit, CC0; see scripts/build-nature.ts)
@@ -50,6 +51,7 @@ export function loadNature(): Promise<boolean> {
   loading = Promise.all([
     loader.loadAsync(natureUrl),
     new THREE.TextureLoader().loadAsync(cliffUrl).catch(() => null),
+    loadProps(),
   ])
     .then(([gltf, cliff]) => {
       for (const root of gltf.scene.children) {

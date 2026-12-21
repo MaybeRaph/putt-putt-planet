@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hashString, rng, range, pick, type Decor, type Theme } from '@ppp/shared';
 import { flat } from './materials';
 import { natureActive, naturePartsFor } from './nature';
+import { propPartsFor } from './props';
 import { enableSceneryFade, fadeBaseAttribute } from './fade';
 
 /**
@@ -90,9 +91,15 @@ function modelParts(kind: string, kit: Kit, r: () => number): Part[] | null {
   return naturePartsFor(pick(r, def.names), kit, def.height, def.scale);
 }
 
-function partsFor(kind: string, color: string | undefined, r: () => number, kit: Kit = 'meadow'): Part[] {
+function partsFor(
+  kind: string,
+  color: string | undefined,
+  r: () => number,
+  kit: Kit = 'meadow',
+  far = false,
+): Part[] {
   if (natureActive()) {
-    const parts = modelParts(kind, kit, r);
+    const parts = propPartsFor(kind, kit, color, r, far) ?? modelParts(kind, kit, r);
     if (parts) return parts;
   }
   const c = (hex: string) => flat(color ?? hex);
@@ -523,7 +530,7 @@ export function buildDecor(
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rotY),
       new THREE.Vector3(p.scale, p.scale, p.scale),
     );
-    for (const part of partsFor(p.kind, p.color, r, kit)) {
+    for (const part of partsFor(p.kind, p.color, r, kit, p.far)) {
       const far = !!p.far || p.kind === 'planet';
       const key = part.geo.uuid + part.mat.uuid + (far ? 'f' : 'n');
       let b = batches.get(key);

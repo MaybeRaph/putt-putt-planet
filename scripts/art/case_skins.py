@@ -18,7 +18,9 @@ import sys
 import bpy
 import numpy as np
 
-W, H = 2048, 1024
+# (SKIN_W=1024 bakes quick, rough previews.)
+W = int(os.environ.get('SKIN_W', 2048))
+H = W // 2
 TAU = math.pi * 2
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'client', 'src', 'assets', 'skins')
@@ -67,7 +69,9 @@ def hexc(s):
 
 
 def step(a, b, x):
-    t = np.clip((x - a) / (b - a), 0, 1)
+    d = b - a
+    d = np.where(np.abs(d) < 1e-9, 1e-9, d)
+    t = np.clip((x - a) / d, 0, 1)
     return t * t * (3 - 2 * t)
 
 

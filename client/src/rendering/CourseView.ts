@@ -556,7 +556,7 @@ export class CourseView {
     } else if (s.role === 'wall') {
       // Plain rails get the planet's dressing (cap and all); painted ones stay as authored.
       const dressed = !s.color && s.shape === 'box';
-      const geo = dressed ? this.own(railGeometry(this.railSize(s.size), true)) : this.solidGeometry(s, true);
+      const geo = dressed ? this.own(railGeometry(this.railSize(s.size), this.theme.decorKit)) : this.solidGeometry(s, true);
       mesh = new THREE.Mesh(geo, s.color ? toon(s.color) : dressed ? this.railMat() : this.woodMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;

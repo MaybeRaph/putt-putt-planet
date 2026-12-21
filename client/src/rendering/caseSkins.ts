@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { SkinPattern } from '@ppp/shared';
 import { canvasTexture } from './materials';
 
 /**
- * The ball skins of the Lagoon and Temple Cases. Their paint, relief, polish and light are baked by
- * scripts/art/case_skins.py; this puts them on a ball and adds what moves: tentacles that sway,
- * clouds that drift, an eye that looks round and a dragon.
+ * The ball skins. Their paint, relief, polish and light are baked by scripts/art/case_skins.py (the
+ * Lagoon and Temple Cases) and ball_skins.py (the shop and the other Cases); this puts them on a
+ * ball and adds what moves: tentacles that sway, clouds that drift, an eye that looks round and a
+ * dragon.
  */
 
 const R = 0.16;
@@ -18,7 +18,7 @@ const files = import.meta.glob<string>('../assets/skins/*.{webp,glb}', {
 const url = (name: string): string | undefined => files[`../assets/skins/${name}`];
 
 interface Look {
-  /** The baked pictures' name, where it isn't the pattern's. */
+  /** The baked pictures' name, where it isn't the item's. */
   art?: string;
   /** How strongly its relief catches the light, and how far it really stands out. */
   relief?: number;
@@ -40,7 +40,51 @@ export interface SkinExtra {
   dispose(): void;
 }
 
-const LOOKS: Partial<Record<SkinPattern, Look>> = {
+/** By item name: ball.melon is melon. */
+const LOOKS: Partial<Record<string, Look>> = {
+  beach: { coat: 0.8 },
+  dotty: { coat: 0.4 },
+  melon: { coat: 0.35 },
+  eight: { coat: 1, stand: 0.6 },
+  half: { coat: 0.6 },
+  galaxy: { coat: 1, stand: 0, glow: 0.9, drift: 0.006 },
+  rainbow: { coat: 0.8 },
+  swirl: { coat: 1 },
+  gold: { relief: 1.05, coat: 0.3 },
+  frost: { coat: 0.8, sheen: 0.25 },
+  clover: { coat: 0.15 },
+  ladybug: { coat: 1 },
+  sunflower: { coat: 0.1 },
+  honeycomb: { coat: 0.8, glow: 0.45 },
+  gaia: { coat: 0.2, glow: 1 },
+  gumdrop: { coat: 0.4, sheen: 0.2 },
+  licorice: { coat: 0.7 },
+  jawbreaker: { coat: 0.8 },
+  sprinklebomb: { coat: 0.6, glow: 0.7 },
+  caramel: { coat: 1 },
+  sugarnova: { coat: 1, sheen: 0.7, glow: 1 },
+  snowball: {},
+  glacier: { coat: 0.8 },
+  icicle: { coat: 0.8 },
+  aurora: { coat: 0.8, glow: 1 },
+  diamonddust: { coat: 1, sheen: 1, glow: 0.8 },
+  absolutezero: { coat: 1, sheen: 0.4, glow: 1 },
+  brass: { relief: 1.05, coat: 0.2 },
+  rivet: { coat: 0.1 },
+  cogwork: { relief: 1.05 },
+  circuit: { coat: 0.5, glow: 1 },
+  chronos: { coat: 0.4, glow: 1 },
+  moonrock: {},
+  redplanet: {},
+  ringworld: { coat: 0.3 },
+  nebula: { coat: 1, stand: 0, glow: 0.9, drift: 0.005 },
+  eventhorizon: { coat: 0.6, glow: 1 },
+  mochi: { coat: 0.1 },
+  temari: { coat: 0.15 },
+  koi: { coat: 0.9, sheen: 0.35 },
+  lantern: { glow: 0.95 },
+  kintsugi: { coat: 1 },
+  hanami: { coat: 0.2, glow: 0.8 },
   coconut: { relief: 1.1 },
   starfish: { relief: 1, coat: 0.15 },
   reef: { relief: 1, coat: 0.5 },
@@ -62,7 +106,8 @@ const LOOKS: Partial<Record<SkinPattern, Look>> = {
   },
 };
 
-export const isCaseSkin = (pattern?: string): pattern is SkinPattern => !!pattern && pattern in LOOKS;
+/** Whether an item's paint is baked. */
+export const isBakedSkin = (id: string): boolean => id.startsWith('ball.') && id.slice(5) in LOOKS;
 
 /** The picture of a skin for the menus, if it was baked (balls and putters). */
 export const skinThumb = (id: string): string | undefined => url(`${id.split('.')[1]}.thumb.webp`);
@@ -101,8 +146,9 @@ export class CaseSkin {
   private readonly look: Look;
   private gone = false;
 
-  constructor(pattern: SkinPattern, color: string, ghost: boolean) {
-    const look = (this.look = LOOKS[pattern]!);
+  constructor(id: string, color: string, ghost: boolean) {
+    const name = id.slice(5);
+    const look = (this.look = LOOKS[name]!);
     this.mat = new THREE.MeshPhysicalMaterial({
       color,
       roughness: 0.5,
@@ -116,7 +162,7 @@ export class CaseSkin {
       opacity: ghost ? 0.5 : 1,
     });
     this.extra = look.extra?.(ghost) ?? null;
-    const art = look.art ?? pattern;
+    const art = look.art ?? name;
     const all = [
       picture(`${art}.color.webp`, true),
       picture(`${art}.relief.webp`, false),

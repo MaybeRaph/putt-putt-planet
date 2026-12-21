@@ -18,3 +18,4 @@ mobile/ios/App/App/config.xml
 mobile/ios/App/Pods
 mobile/ios/App/build
 *.tsbuildinfo
+__pycache__/

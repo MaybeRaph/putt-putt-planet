@@ -6,15 +6,17 @@ import frozen from './music/frozen-vivaldi-winter.ogg';
 import clockwork from './music/clockwork-beethoven-eroica-scherzo.ogg';
 import space from './music/space-debussy-clair-de-lune.ogg';
 import sakura from './music/sakura-satie-gymnopedie.ogg';
+import lagoon from './music/lagoon-mendelssohn-hebrides.ogg';
+import temple from './music/temple-grieg-morning-mood.ogg';
 
 /**
  * Recorded classical music for each world (v1.20.1), in place of the made-up band. All are public
  * domain recordings from Wikimedia Commons: Vivaldi's Spring, Concerto for 2 Mandolins RV 532 and
  * Winter (The Modena Chamber Orchestra), Beethoven's "Eroica" Scherzo (Musopen Symphony),
- * Debussy's Clair de lune (Laurens Goedhart) and Satie's Gymnopedie No. 1 (Robin Alciatore).
+ * Debussy's Clair de lune (Laurens Goedhart), Satie's Gymnopedie No. 1 (Robin Alciatore),
+ * Mendelssohn's Hebrides (its first four minutes) and Grieg's Morning Mood (Musopen Symphony).
  * Each is turned into a seamless loop when it loads (see makeLoop). Worlds without one, and any
- * whose track fails to load, keep the band. Planned for later worlds: Mendelssohn's Hebrides for
- * Lagoon Isles and Grieg's Morning Mood for Sky Temple.
+ * whose track fails to load, keep the band.
  */
 export const CLASSICAL: Partial<Record<Theme['decorKit'], string>> = {
   meadow,
@@ -23,6 +25,8 @@ export const CLASSICAL: Partial<Record<Theme['decorKit'], string>> = {
   clockwork,
   space,
   sakura,
+  lagoon,
+  temple,
 };
 
 /** How long the end of a piece fades into its opening, in seconds. */
