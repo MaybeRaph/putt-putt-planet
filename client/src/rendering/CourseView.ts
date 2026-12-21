@@ -31,7 +31,9 @@ import {
   type Vec3,
   type Zone,
 } from '@ppp/shared';
-import { canvasTexture, checkerMaterial, darken, mottleTexture, toon, woodTexture } from './materials';
+import { canvasTexture, checkerMaterial, darken, toon } from './materials';
+import { standModel } from './props';
+import { dress, type SurfaceName } from './surfaces';
 import { buildPosts, railGeometry, railMaterial } from './rails';
 import { turfClock, turfCup, turfMaterial } from './turf';
 import { iceMaterial, sandMaterial, stickyMaterial } from './hazards';
@@ -60,6 +62,30 @@ const isFrozen = (s: Solid['surface']): boolean =>
  */
 import { TeeSign, signSpot } from './TeeSign';
 import { WindViz, windStrength } from './WindViz';
+
+type Kit = Theme['decorKit'];
+/** What a world's blocks are made of, how rough and how metal. */
+const BLOCK_OF: Record<Kit, [SurfaceName, number, number]> = {
+  meadow: ['blocks', 0.9, 0],
+  candy: ['candy', 0.3, 0],
+  frozen: ['ice', 0.25, 0],
+  clockwork: ['plates', 0.5, 0.45],
+  space: ['plates', 0.45, 0.3],
+  sakura: ['wood', 0.6, 0],
+  lagoon: ['wood', 0.75, 0],
+  temple: ['marble', 0.45, 0],
+};
+/** And the banks under the greens. */
+const BANK_OF: Record<Kit, SurfaceName> = {
+  meadow: 'stone',
+  candy: 'candy',
+  frozen: 'snow',
+  clockwork: 'plates',
+  space: 'plates',
+  sakura: 'stone',
+  lagoon: 'stone',
+  temple: 'blocks',
+};
 
 export class CourseView {
   readonly root = new THREE.Group();
@@ -431,9 +457,7 @@ export class CourseView {
     geo.addGroup(top.length, side.length, 1);
     geo.computeVertexNormals();
     // (A double-sided copy: the cached toon material is shared by every floor's sides.)
-    this.ribbonSideMat ??= this.own(
-      Object.assign(toon(darken(this.theme.ground, 0.62)).clone(), { side: THREE.DoubleSide }),
-    );
+    this.ribbonSideMat ??= this.floorSide();
     const sideMat = this.ribbonSideMat;
     // Painted ribbons (a volcano's flanks) keep their colour over the checker.
     const mesh = new THREE.Mesh(geo, [s.color ? toon(s.color) : this.floorTopMaterial(s), sideMat]);
@@ -556,7 +580,9 @@ export class CourseView {
     } else if (s.role === 'wall') {
       // Plain rails get the planet's dressing (cap and all); painted ones stay as authored.
       const dressed = !s.color && s.shape === 'box';
-      const geo = dressed ? this.own(railGeometry(this.railSize(s.size), this.theme.decorKit)) : this.solidGeometry(s, true);
+      const geo = dressed
+        ? this.own(railGeometry(this.railSize(s.size), this.theme.decorKit))
+        : this.solidGeometry(s, true);
       mesh = new THREE.Mesh(geo, s.color ? toon(s.color) : dressed ? this.railMat() : this.woodMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -659,9 +685,7 @@ export class CourseView {
       const v = new THREE.Vector3((-slope * dx) / (rho || 1), 1, (-slope * dz) / (rho || 1)).normalize();
       nrm.setXYZ(i, v.x, v.y, v.z);
     }
-    this.ribbonSideMat ??= this.own(
-      Object.assign(toon(darken(this.theme.ground, 0.62)).clone(), { side: THREE.DoubleSide }),
-    );
+    this.ribbonSideMat ??= this.floorSide();
     const mesh = new THREE.Mesh(geo, [this.floorTopMaterial(s), this.ribbonSideMat]);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
@@ -675,10 +699,8 @@ export class CourseView {
   private woodMat: THREE.Material | null = null;
   private woodMaterial(): THREE.Material {
     this.woodMat ??= this.own(
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(this.theme.wall).multiplyScalar(1.15),
-        map: woodTexture(),
-        roughness: 0.82,
+      dress(new THREE.MeshStandardMaterial({ color: this.theme.wall, roughness: 0.8 }), 'planks', {
+        world: true,
       }),
     );
     return this.woodMat;
@@ -734,19 +756,58 @@ export class CourseView {
     this.staticBatches.clear();
   }
 
+  private readonly partMats = new Map<string, THREE.Material>();
+  /** Moving platforms are planks; bars and blades are painted metal. */
+  private partMaterial(look: string, color: string): THREE.Material {
+    const key = `${look}:${color}`;
+    let m = this.partMats.get(key);
+    if (!m) {
+      const planks = look === 'platform';
+      m = dress(
+        this.own(
+          new THREE.MeshStandardMaterial({
+            color,
+            roughness: planks ? 0.8 : 0.42,
+            metalness: planks ? 0 : 0.15,
+          }),
+        ),
+        planks ? 'planks' : 'metal',
+        planks ? {} : { relief: 0.5, tone: 0.6 },
+      );
+      this.partMats.set(key, m);
+    }
+    return m;
+  }
+
   private readonly blockMats = new Map<string, THREE.Material>();
   private blockMaterial(color: string): THREE.Material {
     let m = this.blockMats.get(color);
     if (!m) {
-      m = this.own(new THREE.MeshStandardMaterial({ color, map: mottleTexture(), roughness: 0.7 }));
+      const [of, rough, metal] = BLOCK_OF[this.theme.decorKit];
+      m = dress(this.own(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })), of, {
+        world: true,
+        along: 'x',
+      });
       this.blockMats.set(color, m);
     }
     return m;
   }
 
   /** Visual-only earth "skirt" under a floor down to the terrain, so raised greens read as terraces. */
+  private sideMat: THREE.Material | null = null;
   private floorSide(): THREE.Material {
-    return toon(darken(this.theme.ground, 0.62));
+    this.sideMat ??= dress(
+      this.own(
+        new THREE.MeshStandardMaterial({
+          color: darken(this.theme.ground, 0.62),
+          roughness: 0.92,
+          side: THREE.DoubleSide,
+        }),
+      ),
+      BANK_OF[this.theme.decorKit],
+      { world: true },
+    );
+    return this.sideMat;
   }
 
   private addSkirt(s: Solid, into?: THREE.Group): void {
@@ -778,17 +839,20 @@ export class CourseView {
 
   private skirtMat: THREE.Material | null = null;
   private skirtMaterial(): THREE.Material {
-    this.skirtMat ??= this.own(
-      new THREE.MeshStandardMaterial({
-        color: darken(this.theme.ground, 0.7),
-        map: mottleTexture(),
-        roughness: 0.95,
-        // Banks only fill in under the course: wherever one lies flat against a floor, rail or
-        // block, the other surface wins instead of the two flickering.
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 4,
-      }),
+    this.skirtMat ??= dress(
+      this.own(
+        new THREE.MeshStandardMaterial({
+          color: darken(this.theme.ground, 0.7),
+          roughness: 0.95,
+          // Banks only fill in under the course: wherever one lies flat against a floor, rail or
+          // block, the other surface wins instead of the two flickering.
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 4,
+        }),
+      ),
+      BANK_OF[this.theme.decorKit],
+      { world: true },
     );
     return this.skirtMat;
   }
@@ -1250,7 +1314,7 @@ export class CourseView {
                 ),
               )
             : this.own(new THREE.CylinderGeometry(p.size[0] / 2, p.size[0] / 2, p.size[1], 20));
-        const m = new THREE.Mesh(geo, toon(color));
+        const m = new THREE.Mesh(geo, this.partMaterial(p.look, color));
         m.position.set(...p.offset);
         m.quaternion.set(...p.rot);
         m.castShadow = true;
@@ -1280,21 +1344,12 @@ export class CourseView {
           toon('#ff4f8b'),
         );
         body.position.y = o.height / 2;
-        const ring = new THREE.Mesh(
-          this.own(new THREE.TorusGeometry(o.radius, 0.05, 8, 24)),
-          toon('#fff176', { emissive: 0.5 }),
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = o.height * 0.7;
-        const cap = new THREE.Mesh(
-          this.own(new THREE.SphereGeometry(o.radius * 0.95, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)),
-          toon('#ffffff'),
-        );
-        cap.position.y = o.height;
-        cap.scale.y = 0.35;
-        for (const m of [body, ring, cap]) {
-          m.castShadow = true;
-          g.add(m);
+        body.castShadow = true;
+        g.add(body);
+        const look = standModel(g, 'set_bumper');
+        if (look) {
+          look.scale.set(o.radius, o.height, o.radius);
+          body.visible = false;
         }
         this.root.add(g);
         this.colliders.push(body);
@@ -1548,14 +1603,7 @@ export class CourseView {
       }
       case 'crate': {
         obj = new THREE.Group();
-        const box = new THREE.Mesh(
-          this.own(new RoundedBoxGeometry(0.42, 0.42, 0.42, 2, 0.05)),
-          toon('#8e5cf7'),
-        );
-        const rib1 = new THREE.Mesh(this.own(new THREE.BoxGeometry(0.44, 0.44, 0.08)), toon('#ffd23f'));
-        const rib2 = rib1.clone();
-        rib2.rotation.y = Math.PI / 2;
-        obj.add(box, rib1, rib2);
+        standModel(obj, 'set_gift');
         break;
       }
       case 'case': {
@@ -1563,26 +1611,7 @@ export class CourseView {
         // a glowing ring beneath and a faint beam so a sharp eye spots it from across the hole.
         const def = CASES[caseOfItem(c.id) ?? 'meadow'];
         obj = new THREE.Group();
-        const shell = new THREE.Mesh(
-          this.own(new RoundedBoxGeometry(0.5, 0.34, 0.2, 3, 0.06)),
-          toon(def.color, { emissive: 0.25 }),
-        );
-        const band = new THREE.Mesh(
-          this.own(new THREE.BoxGeometry(0.52, 0.05, 0.22)),
-          toon('#ffc94d', { emissive: 0.4, metalness: 0.6 }),
-        );
-        const latchL = new THREE.Mesh(
-          this.own(new THREE.BoxGeometry(0.06, 0.08, 0.23)),
-          toon('#ffe08a', { emissive: 0.5 }),
-        );
-        const latchR = latchL.clone();
-        latchL.position.set(-0.13, 0.11, 0);
-        latchR.position.set(0.13, 0.11, 0);
-        const handle = new THREE.Mesh(
-          this.own(new THREE.TorusGeometry(0.08, 0.022, 8, 16, Math.PI)),
-          toon('#2b2b2b'),
-        );
-        handle.position.y = 0.17;
+        standModel(obj, 'set_case', def.color);
         const ring = new THREE.Mesh(
           this.own(new THREE.TorusGeometry(0.36, 0.03, 8, 40)),
           new THREE.MeshBasicMaterial({ color: def.color2, transparent: true, opacity: 0.85 }),
@@ -1603,7 +1632,7 @@ export class CourseView {
         );
         beam.position.y = 1.3;
         beam.name = 'case-beam';
-        obj.add(shell, band, latchL, latchR, handle, ring, beam);
+        obj.add(ring, beam);
         break;
       }
     }

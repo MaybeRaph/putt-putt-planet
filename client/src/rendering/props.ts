@@ -54,6 +54,17 @@ const STUFF: Record<string, Stuff> = {
   moss: { surface: 'moss', rough: 0.95 },
   cap: { surface: 'candy', opts: { size: 0.5, relief: 0.4, tone: 0.6 }, rough: 0.42 },
   leafy: { rough: 0.55, glow: 0.05 },
+  wall: { surface: 'stone', opts: { size: 1.1, relief: 0.7 }, rough: 0.9 },
+  trim: { surface: 'stone', opts: { size: 0.8, relief: 0.4, tone: 0.5 }, rough: 0.72 },
+  roof: { surface: 'wood', opts: { along: 'y', size: 0.7, relief: 0.5, tone: 0.5 }, rough: 0.66 },
+  rock: { surface: 'stone', opts: { size: 1.5, relief: 1 }, rough: 0.92 },
+  tower_a: { surface: 'stone', opts: { size: 0.9, relief: 0.35, tone: 0.5 }, rough: 0.62 },
+  tower_b: { surface: 'stone', opts: { size: 0.9, relief: 0.35, tone: 0.5 }, rough: 0.55 },
+  gold: { surface: 'metal', opts: { relief: 0.4, tone: 0.5 }, rough: 0.27, metal: 0.55, glow: 0.22 },
+  rubber: { rough: 0.35, glow: 0.12 },
+  ribbon: { surface: 'cloth', opts: { size: 0.2, relief: 0.4, tone: 0.4 }, rough: 0.38, glow: 0.18 },
+  shell: { surface: 'candy', opts: { size: 0.3, relief: 0.5, tone: 0.5 }, rough: 0.35, glow: 0.2 },
+  dark: { rough: 1 },
   petal: { rough: 0.6, glow: 0.12 },
 };
 
@@ -287,14 +298,40 @@ export function propPartsFor(
   }));
 }
 
-/** One model on its own (its parts, at its own size). */
-export function propModel(name: string, tint = '#ffffff'): PropPart[] | null {
+/** One model on its own (its parts, at its own size). `tint`: one colour, or one for each stuff. */
+export function propModel(
+  name: string,
+  tint: string | Record<string, string> = '#ffffff',
+): PropPart[] | null {
   const parts = models.get(name);
-  return parts
-    ? parts.map((p) => ({
-        geo: p.geo,
-        mat: stuffMaterial(p.stuff, p.tint ? tint : '#ffffff'),
-        m: new THREE.Matrix4(),
-      }))
-    : null;
+  if (!parts) return null;
+  const of = (stuff: string) => (typeof tint === 'string' ? tint : (tint[stuff] ?? '#ffffff'));
+  return parts.map((p) => ({
+    geo: p.geo,
+    mat: stuffMaterial(p.stuff, p.tint ? of(p.stuff) : '#ffffff'),
+    m: new THREE.Matrix4(),
+  }));
+}
+
+/**
+ * Stand a model somewhere, as a group of its own. `mats` puts another material on some of its
+ * parts. Null if the models never loaded: draw something plain instead.
+ */
+export function standModel(
+  into: THREE.Object3D,
+  name: string,
+  tint?: string | Record<string, string>,
+  mats: Record<string, THREE.Material> = {},
+): THREE.Group | null {
+  const parts = models.get(name);
+  if (!parts) return null;
+  const g = new THREE.Group();
+  propModel(name, tint)!.forEach((p, i) => {
+    const m = new THREE.Mesh(p.geo, mats[parts[i].stuff] ?? p.mat);
+    m.name = parts[i].stuff;
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  });
+  into.add(g);
+  return g;
 }

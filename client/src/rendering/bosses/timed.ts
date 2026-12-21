@@ -14,6 +14,7 @@ import { canvasTexture } from '../materials';
 import { bake } from '../landmarks';
 import { rng } from '../diorama/kit';
 import { V, clamp01, mix, shop, type Own } from './kit';
+import { dress } from '../surfaces';
 
 /** The look of what comes and goes: gates, tentacles, fists, cogs, tails, and the cloud bridges. */
 
@@ -238,7 +239,11 @@ function limbSlam(o: Of<'shutter'>, own: Own, look: 'tentacle' | 'tail'): Timed 
   hinge.position.set(0, sy * 0.42, sz / 2 + (kraken ? 0.12 : 0.55));
   root.add(hinge);
   const L = sz + (kraken ? 0.2 : 0.6);
-  const skin = k.paint('#ffffff', { vertexColors: true, roughness: 0.4 });
+  const skin = dress(k.paint('#ffffff', { vertexColors: true, roughness: 0.4 }), 'candy', {
+    size: 0.6,
+    relief: 0.6,
+    tone: 0.8,
+  });
   const a = new THREE.Color(kraken ? '#7c2a78' : '#0f5d72'),
     b = new THREE.Color(kraken ? '#e2608f' : '#1f9d86'),
     under = new THREE.Color(kraken ? '#ffc2c9' : '#ffe2a3');
@@ -377,8 +382,8 @@ function cogGate(o: Of<'shutter'>, _theme: Theme, own: Own): Timed {
   const k = shop(own);
   const root = new THREE.Group();
   const [sx, sy, sz] = o.size;
-  const brass = k.paint('#d9a441', { metalness: 0.85, roughness: 0.28 });
-  const steel = k.paint('#59616d', { metalness: 0.85, roughness: 0.4 });
+  const brass = dress(k.paint('#d9a441', { metalness: 0.85, roughness: 0.28 }), 'metal', { size: 0.8 });
+  const steel = dress(k.paint('#59616d', { metalness: 0.85, roughness: 0.4 }), 'metal', { size: 0.8 });
   const slot = k.mesh(root, new THREE.BoxGeometry(sx + 0.12, 0.02, sz), steel, 0, 0.004, 0);
   slot.castShadow = false;
   const gate = new THREE.Group();

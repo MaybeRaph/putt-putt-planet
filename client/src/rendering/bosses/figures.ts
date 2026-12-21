@@ -4,6 +4,7 @@ import { canvasTexture } from '../materials';
 import { bake } from '../landmarks';
 import { rng } from '../diorama/kit';
 import { TAU, V, clamp01, mix, shop, type Figure, type Own, type Shop } from './kit';
+import { dress } from '../surfaces';
 
 /**
  * The bosses themselves (v2.0), one for every planet, all made in code. Each looks along its own
@@ -53,9 +54,9 @@ function cog(k: Shop, r: number, teeth: number, depth: number): THREE.BufferGeom
 function mill(own: Own): Figure {
   const k = shop(own);
   const root = new THREE.Group();
-  const wood = k.paint('#5b3a26', { roughness: 0.85 });
+  const wood = dress(k.paint('#5b3a26', { roughness: 0.85 }), 'wood', { along: 'y' });
   const lid = k.paint('#8f3f2c', { roughness: 0.7 });
-  const bone = k.paint('#f6ecd2', { roughness: 0.6 });
+  const bone = dress(k.paint('#f6ecd2', { roughness: 0.6 }), 'wood', { along: 'y' });
   const eyes = [1, -1].map((s) => k.eye(root, V(0.5, 1.68, s * 0.4), 0.27, s, { iris: '#ffb42e', lid }));
   for (const s of [1, -1])
     k.mesh(root, new THREE.TorusGeometry(0.3, 0.045, 10, 28), wood, 0.52, 1.68, s * 0.4).rotation.y =
@@ -97,7 +98,7 @@ function candy(own: Own): Figure {
   const body = new THREE.Group();
   root.add(body);
   const red = k.paint('#e8304f', { roughness: 0.28 });
-  const gold = k.paint('#ffc53d', { metalness: 0.75, roughness: 0.25 });
+  const gold = dress(k.paint('#ffc53d', { metalness: 0.75, roughness: 0.25 }), 'metal', { size: 0.8 });
   const cream = k.paint('#fff4df', { roughness: 0.4 });
   const dark = k.paint('#35101d', { roughness: 0.9 });
   const lathe = (pts: [number, number][], mat: THREE.Material, y = 0) =>
@@ -334,8 +335,8 @@ function king(own: Own): Figure {
       emissiveIntensity: 0.2,
     }),
   );
-  const snow = k.paint('#ffffff', { roughness: 0.95 });
-  const gold = k.paint('#ffcf4d', { metalness: 0.85, roughness: 0.25 });
+  const snow = dress(k.paint('#ffffff', { roughness: 0.95 }), 'snow');
+  const gold = dress(k.paint('#ffcf4d', { metalness: 0.85, roughness: 0.25 }), 'metal', { size: 0.8 });
   const gem = k.glow('#ff4f7b', 0.7);
   const r = rng(41);
   /** Hewn ice: few facets, pushed about. */
@@ -488,10 +489,10 @@ function king(own: Own): Figure {
 function clock(own: Own): Figure {
   const k = shop(own);
   const root = new THREE.Group();
-  const brass = k.paint('#d9a441', { metalness: 0.85, roughness: 0.28 });
-  const copper = k.paint('#b8652f', { metalness: 0.8, roughness: 0.35 });
-  const steel = k.paint('#7d8796', { metalness: 0.85, roughness: 0.35 });
-  const wood = k.paint('#6d3f24', { roughness: 0.6 });
+  const brass = dress(k.paint('#d9a441', { metalness: 0.85, roughness: 0.28 }), 'metal', { size: 0.8 });
+  const copper = dress(k.paint('#b8652f', { metalness: 0.8, roughness: 0.35 }), 'metal', { size: 0.8 });
+  const steel = dress(k.paint('#7d8796', { metalness: 0.85, roughness: 0.35 }), 'metal', { size: 0.8 });
+  const wood = dress(k.paint('#6d3f24', { roughness: 0.6 }), 'wood', { along: 'y' });
   const dark = k.paint('#1c1410', { roughness: 0.8 });
   const still = new THREE.Group();
   root.add(still);
@@ -846,7 +847,11 @@ function hollow(own: Own): Figure {
 function fox(own: Own): Figure {
   const k = shop(own);
   const root = new THREE.Group();
-  const fur = k.paint('#ffffff', { vertexColors: true, roughness: 0.92 });
+  const fur = dress(k.paint('#ffffff', { vertexColors: true, roughness: 0.92 }), 'moss', {
+    size: 0.6,
+    relief: 0.6,
+    tone: 0.8,
+  });
   const red = k.paint('#d8402c', { roughness: 0.8 });
   const ink = k.ink;
   const white = new THREE.Color('#fffaf2'),
@@ -1085,7 +1090,7 @@ function kraken(own: Own): Figure {
   china.wrapS = THREE.RepeatWrapping;
   china.repeat.set(2, 1);
   const cup = k.paint('#ffffff', { map: china, roughness: 0.16 });
-  const gold = k.paint('#ffcb4a', { metalness: 0.85, roughness: 0.22 });
+  const gold = dress(k.paint('#ffcb4a', { metalness: 0.85, roughness: 0.22 }), 'metal', { size: 0.8 });
   const outer = [
     [1.38, -1.1],
     [1.4, -0.8],
@@ -1134,7 +1139,11 @@ function kraken(own: Own): Figure {
   );
   tea.rotation.x = -Math.PI / 2;
   // The beast.
-  const skin = k.paint('#ffffff', { vertexColors: true, roughness: 0.42 });
+  const skin = dress(k.paint('#ffffff', { vertexColors: true, roughness: 0.42 }), 'candy', {
+    size: 0.6,
+    relief: 0.6,
+    tone: 0.8,
+  });
   const plum = new THREE.Color('#7c2a78'),
     rose = new THREE.Color('#e2608f'),
     night = new THREE.Color('#3d1450');
@@ -1277,9 +1286,17 @@ function dragon(own: Own): Figure {
   );
   scales.wrapS = scales.wrapT = THREE.RepeatWrapping;
   scales.repeat.set(26, 3);
-  const skin = k.paint('#ffffff', { map: scales, vertexColors: true, roughness: 0.34, metalness: 0.15 });
-  const plain = k.paint('#ffffff', { vertexColors: true, roughness: 0.4 });
-  const gold = k.paint('#ffc648', { metalness: 0.8, roughness: 0.26 });
+  const skin = dress(
+    k.paint('#ffffff', { map: scales, vertexColors: true, roughness: 0.34, metalness: 0.15 }),
+    'candy',
+    { size: 0.6, relief: 0.6, tone: 0.8 },
+  );
+  const plain = dress(k.paint('#ffffff', { vertexColors: true, roughness: 0.4 }), 'candy', {
+    size: 0.6,
+    relief: 0.6,
+    tone: 0.8,
+  });
+  const gold = dress(k.paint('#ffc648', { metalness: 0.8, roughness: 0.26 }), 'metal', { size: 0.8 });
   const fire = k.paint('#ff6a2b', { roughness: 0.75, emissive: '#ff3a10', emissiveIntensity: 0.25 });
   const jade = new THREE.Color('#1f9d86'),
     teal = new THREE.Color('#0f5d72'),

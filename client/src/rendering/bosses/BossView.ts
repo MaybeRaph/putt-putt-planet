@@ -3,6 +3,8 @@ import { DT, lockAt, yawFor, type Boss, type BrokenLock, type Hole } from '@ppp/
 import { canvasTexture } from '../materials';
 import { buildFigure } from './figures';
 import { V, clamp01, mix, shop, type BossMood, type Figure, type Own } from './kit';
+import { standModel } from '../props';
+import { dress } from '../surfaces';
 
 /** The colour a boss's locks, chains and name are lit in. */
 export const BOSS_COLOURS: Record<Boss['figure'], string> = {
@@ -51,7 +53,7 @@ const lift = (m: THREE.MeshStandardMaterial): void => {
 interface LockView {
   root: THREE.Group;
   body: THREE.Group;
-  bits: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; from: THREE.Vector3 }[];
+  bits: { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; from: THREE.Vector3 }[];
   chain: THREE.InstancedMesh;
   /** Hole time it broke at (-1: whole). */
   broke: number;
@@ -71,7 +73,7 @@ export class BossView {
   private readonly locks: LockView[];
   private readonly lid = new THREE.Group();
   private readonly lidGems: THREE.MeshStandardMaterial[] = [];
-  private readonly beam: THREE.Mesh;
+  private readonly beam: THREE.Object3D;
   private readonly beamMat: THREE.MeshBasicMaterial;
   private roarT = 0;
   private beatenT = -1;
@@ -120,7 +122,7 @@ export class BossView {
       emissive: '#c87400',
       emissiveIntensity: 0.35,
     });
-    const iron = k.paint('#7b8299', { metalness: 0.5, roughness: 0.35 });
+    const iron = dress(k.paint('#7b8299', { metalness: 0.5, roughness: 0.35 }), 'metal');
     const chainMat = k.paint('#ffd36b', {
       metalness: 0.4,
       roughness: 0.3,
@@ -178,26 +180,27 @@ export class BossView {
       const body = new THREE.Group();
       root.add(body);
       const bits: LockView['bits'] = [];
-      const bit = (m: THREE.Mesh, vx: number, vy: number, vz: number): void => {
+      const bit = (m: THREE.Object3D, vx: number, vy: number, vz: number): void => {
         bits.push({ m, v: V(vx, vy, vz), w: V(vz * 5, vx * 4, vy * 3), from: m.position.clone() });
       };
       // A fat padlock, in two halves that fly apart.
       for (const s of [1, -1]) {
-        const half = new THREE.CylinderGeometry(0.3, 0.3, 0.13, 30);
-        half.rotateZ(Math.PI / 2);
-        bit(k.mesh(body, half, gold, s * 0.068, 0.36, 0), s * 2.6, 3.2, s * 0.7);
-        const rim = new THREE.TorusGeometry(0.3, 0.035, 8, 34);
-        rim.rotateY(Math.PI / 2);
-        bit(k.mesh(body, rim, iron, s * 0.13, 0.36, 0), s * 3.1, 2.4, -s * 0.9);
+        const half = standModel(body, 'set_lock_half');
+        if (half) {
+          half.rotation.y = s > 0 ? 0 : Math.PI;
+          bit(half, s * 2.6, 3.2, s * 0.7);
+        }
         const key = new THREE.CircleGeometry(0.075, 20);
         key.rotateY((s * Math.PI) / 2);
         bit(k.mesh(body, key, lit, s * 0.136, 0.4, 0), s * 1.8, 3.6, 0.4);
         const slot = new THREE.BoxGeometry(0.008, 0.16, 0.05);
         bit(k.mesh(body, slot, lit, s * 0.134, 0.31, 0), s * 1.5, 3.1, -0.3);
       }
-      const bow = new THREE.TorusGeometry(0.19, 0.048, 10, 26, Math.PI);
-      bow.rotateY(Math.PI / 2);
-      bit(k.mesh(body, bow, iron, 0, 0.62, 0), 0.3, 5, 0.5);
+      const bow = standModel(body, 'set_lock_bow');
+      if (bow) {
+        bow.position.y = 0.66;
+        bit(bow, 0.3, 5, 0.5);
+      }
       const chain = new THREE.InstancedMesh(link, chainMat, links);
       chain.castShadow = false;
       chain.frustumCulled = false;

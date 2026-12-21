@@ -4,10 +4,13 @@
  * and the drop pipes. All scenery: whatever a ball can hit is an ordinary solid in the hole.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASALT, PHYSICS, pipeLine, pipeRadius, windmillVisual, yawFor, type Obstacle, type Theme, type Vec3 } from '@ppp/shared';
 import { canvasTexture } from './materials';
 import type { Machine } from './machines';
+import { standModel } from './props';
+import { dress, type Dress, type SurfaceName } from './surfaces';
 
 type Own = <T extends { dispose(): void }>(x: T) => T;
 type Kit = Theme['decorKit'];
@@ -66,7 +69,7 @@ export function bench(own: Own) {
     y = 0,
     z = 0,
   ): THREE.Mesh => {
-    const m = new THREE.Mesh(own(geo), mat);
+    const m = new THREE.Mesh(own(eased(geo)), mat);
     m.position.set(x, y, z);
     m.castShadow = !mat.transparent;
     m.receiveShadow = true;
@@ -75,9 +78,26 @@ export function bench(own: Own) {
   };
   const paint = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
     own(new THREE.MeshStandardMaterial({ color, roughness: 0.72, ...extra }));
+  /** Paint on something with a grain: wood, stone, brass... */
+  const made = (
+    of: SurfaceName,
+    color: string,
+    extra: THREE.MeshStandardMaterialParameters = {},
+    lay: Dress = {},
+  ) => dress(paint(color, extra), of, lay);
   const glow = (color: string, k = 0.9, extra: THREE.MeshStandardMaterialParameters = {}) =>
     paint(color, { emissive: color, emissiveIntensity: k, roughness: 0.4, ...extra });
-  return { mesh, paint, glow };
+  return { mesh, paint, made, glow };
+}
+
+/** Nothing real has a knife edge: a plain box gets its edges eased, so they catch the light. */
+function eased(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (geo.type !== 'BoxGeometry') return geo;
+  const { width: w, height: h, depth: d } = (geo as THREE.BoxGeometry).parameters;
+  const thin = Math.min(w, h, d);
+  if (thin < 0.035) return geo;
+  geo.dispose();
+  return new RoundedBoxGeometry(w, h, d, 1, Math.min(0.025, thin * 0.16));
 }
 
 /**
@@ -118,34 +138,6 @@ export function bake(group: THREE.Object3D, own: Own, keep: THREE.Object3D[] = [
     for (const m of meshes) m.removeFromParent();
     group.add(one);
   }
-}
-
-/** Brick courses, for castle walls and towers. */
-function bricks(own: Own, base: string, mortar: string, u: number, v: number): THREE.CanvasTexture {
-  const tex = own(
-    canvasTexture(128, (c, s) => {
-      c.fillStyle = base;
-      c.fillRect(0, 0, s, s);
-      c.strokeStyle = mortar;
-      c.lineWidth = 3;
-      for (let row = 0; row < 4; row++) {
-        const y = (row * s) / 4;
-        c.beginPath();
-        c.moveTo(0, y);
-        c.lineTo(s, y);
-        c.stroke();
-        for (let k = 0; k < 3; k++) {
-          const x = (k * s) / 2 + (row % 2 ? s / 4 : 0);
-          c.beginPath();
-          c.moveTo(x, y);
-          c.lineTo(x, y + s / 4);
-          c.stroke();
-        }
-      }
-    }),
-  );
-  tex.repeat.set(u, v);
-  return tex;
 }
 
 /** Segments round the playable mound: the same as its green, so the skin lies flat on it. */
@@ -370,100 +362,38 @@ function volcano(o: Landmark, kit: Kit, own: Own, cupScale: number): LandmarkMod
   lip.scale.z = 0.4;
 
   // ── The mountain itself, smoking behind the green.
-  const rock = paint(L.rock, { flatShading: true });
-  const stone = own(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
-  const dark = new THREE.Color(BASALT[kit]),
-    warm = new THREE.Color(L.rock),
-    cap = new THREE.Color(kit === 'frozen' ? '#ffffff' : BASALT[kit]).multiplyScalar(kit === 'frozen' ? 1 : 0.6);
   const peakAt = 6.3;
   const H = 4.2,
-    foot = 2.35,
     rim = 0.72;
-  const cols = 44,
-    rows = 14;
-  // Rings up the outside, then over the rim and down into the throat.
-  const profile: [number, number][] = [];
-  for (let i = 0; i <= rows; i++) {
-    const t = i / rows;
-    profile.push([rim + (foot - rim) * Math.pow(1 - t, 1.35), t * H - 0.3 * (1 - t)]);
-  }
-  profile.push([rim * 0.78, H - 0.08], [rim * 0.62, H - 0.45]);
-  const ridge = (a: number) => Math.sin(a * 5 + 1.3) * 0.085 + Math.sin(a * 9 + 4) * 0.05;
-  const peak = (s: number, r: number) => {
-    const a = (s / cols) * TAU;
-    const [rad, y] = profile[r];
-    const up = Math.min(1, r / rows);
-    const jag = 1 + ridge(a) * (1.1 - up * 0.6) + (hash(s * 31 + r * 7) - 0.5) * 0.11 * (r > 0 && r < rows ? 1 : 0.4);
-    const bite = r === rows ? (hash(s * 13) - 0.5) * 0.26 : 0;
-    return new THREE.Vector3(peakAt + Math.cos(a) * rad * jag, y + bite, Math.sin(a) * rad * jag);
-  };
-  const band = (s: number, r: number) => {
-    const up = r / rows;
-    const c = dark.clone().lerp(warm, Math.max(0, Math.sin(up * Math.PI)) * 0.75);
-    if (up > (kit === 'frozen' ? 0.62 : 0.8) + (hash(s * 3) - 0.5) * 0.14) c.copy(cap);
-    return c.multiplyScalar(0.88 + hash(s * 17 + r * 53) * 0.24 + (r % 3 === 0 ? -0.07 : 0));
-  };
-  const mountain = mesh(still, skin(cols, profile.length - 1, peak, () => true, band), stone);
-  // Lava spilling over the rim and finding its way down: whole facets of the rock, lit up.
-  const lit = new Set<string>();
-  for (const [from, low] of [
-    [16, 0.18],
-    [20, 0.5],
-    [24, 0.07],
-    [30, 0.42],
-    [9, 0.55],
-    [40, 0.3],
-  ]) {
-    let s = from;
-    for (let r = rows + 1; r >= Math.floor(low * rows); r--) {
-      lit.add(`${(s + cols) % cols},${r}`);
-      if (r < rows && hash(from * 41 + r) > 0.4) {
-        s += hash(from * 5 + r) > 0.5 ? 1 : -1;
-        lit.add(`${(s + cols) % cols},${r}`);
-      }
+  const tone = { rock: `#${new THREE.Color(BASALT[kit]).lerp(new THREE.Color(L.rock), 0.6).multiplyScalar(1.5).getHexString()}` };
+  const tall: THREE.Object3D[] = [];
+  const lay = (name: string, x: number, z: number, wide: number, high: number, turn: number) => {
+    const g = standModel(still, name, tone, { lava: hot });
+    if (!g) return;
+    g.position.set(x, 0, z);
+    g.scale.set(wide, high, wide);
+    g.rotation.y = turn;
+    for (const m of g.children as THREE.Mesh[]) {
+      if (m.name === 'lava') {
+        m.geometry = own(flowing(m.geometry));
+        m.castShadow = false;
+      } else if (kit === 'frozen') m.geometry = own(snowed(m.geometry));
     }
-  }
-  const spill = mesh(
-    still,
-    skin(cols, profile.length - 1, peak, (s, r) => lit.has(`${s},${r}`), undefined, 0.018),
-    hot,
-  );
-  spill.castShadow = false;
+    tall.push(g);
+  };
+  lay('set_volcano', peakAt, 0, 1, 1, 0);
   const pool = mesh(still, new THREE.CircleGeometry(rim * 0.8, 24), hot, peakAt, H - 0.32, 0);
   pool.rotation.x = -Math.PI / 2;
   pool.castShadow = false;
-  const tall: THREE.Object3D[] = [mountain];
-
   // Jagged crags either side of it.
-  for (const [a, d, r, ht] of [
+  [
     [-1.6, 4.85, 0.62, 1.5],
     [-1.12, 5.05, 0.95, 2.8],
     [-0.62, 5.2, 0.6, 1.7],
     [0.66, 5.2, 0.7, 2.0],
     [1.14, 5.0, 0.98, 2.6],
     [1.6, 4.8, 0.55, 1.3],
-  ]) {
-    const x = Math.cos(a) * d,
-      z = Math.sin(a) * d;
-    const n = 9,
-      up = 5;
-    const spire = (s: number, k: number) => {
-      const t = k / up;
-      const turn = (s / n) * TAU + a;
-      const rad = r * Math.pow(1 - t, 0.85) * (k === up ? 0 : 0.78 + hash(s * 19 + k * 5 + d * 100) * 0.46);
-      const lean = (hash(d * 57 + a) - 0.5) * 0.5 * t * r;
-      return new THREE.Vector3(x + Math.cos(turn) * rad + lean, t * ht - 0.35, z + Math.sin(turn) * rad + lean);
-    };
-    const tone = (s: number, k: number) => {
-      const c = dark.clone().lerp(warm, 0.35 + (k / up) * 0.5);
-      if (kit === 'frozen' && k >= up - 2) c.copy(cap);
-      return c.multiplyScalar(0.86 + hash(s * 11 + k * 29 + d * 10) * 0.28);
-    };
-    tall.push(mesh(still, skin(n, up, spire, () => true, tone), stone));
-    // Boulders heaped round its foot.
-    for (const k of [-1, 1])
-      mesh(still, new THREE.DodecahedronGeometry(r * 0.4, 0), rock, x + Math.cos(a + k) * r * 0.8, 0, z + Math.sin(a + k) * r * 0.8).rotation.set(k, a * 3, 0);
-  }
+  ].forEach(([a, d, r, ht], i) => lay(`set_crag_${1 + (i % 2)}`, Math.cos(a) * d, Math.sin(a) * d, r * 1.05, ht, i * 2.2));
 
   // ── Smoke rolling off the top: dark where it leaves the throat, pale as it thins.
   const soft = own(
@@ -531,97 +461,74 @@ function volcano(o: Landmark, kit: Kit, own: Own, cupScale: number): LandmarkMod
   return { still, update, solid: [], tall };
 }
 
+/** Texture coordinates for lava running down a mountain standing at the middle. */
+function flowing(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geo = from.clone();
+  const p = geo.attributes.position;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) uv.set([(Math.atan2(p.getZ(i), -p.getX(i)) / TAU) * 5, p.getY(i) * 0.45], i * 2);
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+/** Snow lying on whatever faces up. */
+function snowed(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geo = from.clone();
+  const n = geo.attributes.normal,
+    c = geo.attributes.color,
+    p = geo.attributes.position;
+  const out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const k = THREE.MathUtils.smoothstep(n.getY(i) + Math.sin(p.getX(i) * 7 + p.getZ(i) * 9) * 0.08, 0.3, 0.55);
+    out.set([c.getX(i), c.getY(i), c.getZ(i)].map((v) => v + (1.35 - v) * k), i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(out, 3));
+  return geo;
+}
+
 function castle(o: Landmark, kit: Kit, own: Own): LandmarkModel {
-  const { mesh, paint, glow } = bench(own);
+  const { mesh, paint, made } = bench(own);
   const L = LOOKS[kit];
   const still = new THREE.Group();
   still.position.set(...o.pos);
   const [, H, span] = o.size;
-  const stone = paint('#ffffff', { map: bricks(own, L.stone, 'rgba(0,0,0,0.22)', 4, 3) });
-  const roof = paint(L.roof);
-  const trim = paint(L.trim);
-  const dark = paint('#2c2836', { roughness: 0.9 });
-  const flag = paint(L.flag, { side: THREE.DoubleSide });
+  const tints = { wall: L.stone, roof: L.roof, trim: L.trim, cloth: L.flag };
   const tall: THREE.Object3D[] = [];
+  const flags: THREE.Object3D[] = [];
   const top = H - 0.2;
   for (const z of [-span / 2, span / 2]) {
     const tower = new THREE.Group();
     tower.position.set(0, 0, z);
     still.add(tower);
-    // A brick drum round the solid tower, a corbelled crown, merlons and a pointed roof.
-    mesh(tower, new THREE.CylinderGeometry(0.77, 0.8, top, 28, 1, true), stone, 0, top / 2, 0);
-    mesh(tower, new THREE.CylinderGeometry(0.9, 0.78, 0.22, 28), trim, 0, top + 0.05, 0);
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * TAU;
-      mesh(tower, new THREE.BoxGeometry(0.2, 0.22, 0.2), trim, Math.cos(a) * 0.78, top + 0.26, Math.sin(a) * 0.78).rotation.y = -a;
-    }
-    mesh(tower, new THREE.ConeGeometry(0.72, 1.25, 28), roof, 0, top + 0.78, 0);
-    mesh(tower, new THREE.CylinderGeometry(0.018, 0.018, 0.55, 8), dark, 0, top + 1.65, 0);
-    mesh(tower, new THREE.PlaneGeometry(0.42, 0.22), flag, 0.22, top + 1.8, 0);
-    for (const [x, y] of [
-      [-0.79, 1.2],
-      [-0.79, 1.75],
-    ])
-      mesh(tower, new THREE.BoxGeometry(0.06, 0.28, 0.14), dark, x, y, 0);
+    // Blocks round the solid tower, battlements, a turret with a pointed roof and a pennant.
+    if (!standModel(tower, 'set_tower', tints)) mesh(tower, new THREE.CylinderGeometry(0.77, 0.8, top, 28), paint(L.stone), 0, top / 2, 0);
+    const flag = standModel(tower, 'set_pennant', tints);
+    flag?.position.set(0.01, top + 2.55, 0);
+    if (flag) flags.push(flag);
     tall.push(tower);
   }
   // Battlements over the arch, and a shield on its face.
-  for (let k = -3; k <= 3; k++) mesh(still, new THREE.BoxGeometry(0.82, 0.2, 0.18), trim, 0, 1.9, k * 0.3);
-  const shield = mesh(still, new THREE.CylinderGeometry(0.24, 0.24, 0.06, 6), glow(L.flag, 0.25), -0.43, 1.52, 0);
-  shield.rotation.z = Math.PI / 2;
+  const walk = standModel(still, 'set_battlement', tints);
+  walk?.position.set(0, 1.84, 0);
   // Timber frame the gate slides in.
-  const wood = paint('#6d4a2f');
+  const wood = made('wood', '#8a5c38', {}, { along: 'y' });
   for (const z of [-1, 1]) mesh(still, new THREE.BoxGeometry(0.42, 1.22, 0.1), wood, 0, 0.6, z * 1.04);
-  for (const t of tall) bake(t, own);
-  bake(still, own, tall);
-  return { still, solid: [], tall };
+  const update = (t: number) => {
+    flags.forEach((f, i) => (f.rotation.y = 0.5 + Math.sin(t * 1.3 + i * 2) * 0.28 + Math.sin(t * 3.1 + i) * 0.08));
+  };
+  update(0);
+  return { still, update, solid: [], tall };
 }
 
 function lighthouse(o: Landmark, kit: Kit, own: Own): LandmarkModel {
-  const { mesh, paint, glow } = bench(own);
+  const { mesh, paint } = bench(own);
   const L = LOOKS[kit];
   const still = new THREE.Group();
   still.position.set(...o.pos);
   const tower = new THREE.Group();
   still.add(tower);
-  const stripes = own(
-    canvasTexture(128, (c, s) => {
-      for (let i = 0; i < 4; i++) {
-        c.fillStyle = L.tower[i % 2];
-        c.fillRect(0, (i * s) / 4, s, s / 4);
-      }
-    }),
-  );
-  const shell = paint('#ffffff', { map: stripes, roughness: 0.5 });
-  const trim = paint(L.trim);
-  const iron = paint('#4a4d5c', { metalness: 0.6, roughness: 0.4 });
-  // The base: rocks heaped on the round plinth.
-  const rock = paint(L.rock, { flatShading: true });
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * TAU;
-    const m = mesh(still, new THREE.DodecahedronGeometry(0.34 + (k % 3) * 0.07, 0), rock, Math.cos(a) * 1.02, 1.02, Math.sin(a) * 1.02);
-    m.rotation.set(k, k * 2, 0);
-    m.scale.y = 0.62;
-  }
-  mesh(tower, new THREE.CylinderGeometry(0.62, 0.92, 2.7, 24), shell, 0, 2.3, 0);
-  mesh(tower, new THREE.CylinderGeometry(0.88, 0.88, 0.14, 24), trim, 0, 3.72, 0);
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * TAU;
-    mesh(tower, new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), iron, Math.cos(a) * 0.83, 3.93, Math.sin(a) * 0.83);
-  }
-  const rail = mesh(tower, new THREE.TorusGeometry(0.83, 0.022, 6, 40), iron, 0, 4.08, 0);
-  rail.rotation.x = Math.PI / 2;
-  mesh(tower, new THREE.CylinderGeometry(0.44, 0.44, 0.55, 16), glow(L.lamp, 0.9, { transparent: true, opacity: 0.85 }), 0, 4.06, 0);
-  mesh(tower, new THREE.ConeGeometry(0.62, 0.62, 16), paint(L.roof), 0, 4.64, 0);
-  mesh(tower, new THREE.SphereGeometry(0.09, 14, 10), trim, 0, 5.0, 0);
-  // Door and windows, facing the tee.
-  const dark = paint('#2c2836');
-  for (const [y, r] of [
-    [1.35, 0.9],
-    [2.35, 0.8],
-    [3.05, 0.72],
-  ])
-    mesh(tower, new THREE.BoxGeometry(0.08, y < 2 ? 0.5 : 0.26, y < 2 ? 0.34 : 0.2), dark, -r, y, 0);
+  const tints = { tower_a: L.tower[0], tower_b: L.tower[1], roof: L.roof, trim: L.trim, rock: L.rock, lamp: L.lamp };
+  if (!standModel(tower, 'set_lighthouse', tints)) mesh(tower, new THREE.CylinderGeometry(0.62, 0.92, 2.7, 24), paint(L.tower[1]), 0, 2.3, 0);
   // Two soft beams sweeping overhead.
   const beamMat = own(
     new THREE.MeshBasicMaterial({ color: L.lamp, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
@@ -637,20 +544,18 @@ function lighthouse(o: Landmark, kit: Kit, own: Own): LandmarkModel {
     m.castShadow = false;
     m.receiveShadow = false;
   }
-  bake(tower, own);
-  bake(still, own, [tower, beams]);
   return { still, update: (t) => (beams.rotation.y = t * 0.55), solid: [], tall: [tower] };
 }
 
 /** Stone legs and a beam under a bridge. `pos` is the middle of the span, on the bridge's deck. */
 function piers(o: Landmark, kit: Kit, own: Own): LandmarkModel {
-  const { mesh, paint } = bench(own);
+  const { mesh, made } = bench(own);
   const L = LOOKS[kit];
   const still = new THREE.Group();
   still.position.set(o.pos[0], 0, o.pos[2]);
   const [w, H] = o.size;
-  const stone = paint('#ffffff', { map: bricks(own, L.stone, 'rgba(0,0,0,0.22)', 1, 3) });
-  const trim = paint(L.trim);
+  const stone = made('brick', L.stone, { roughness: 0.9 }, { size: 0.9 });
+  const trim = made('stone', L.trim, {}, { relief: 0.5, tone: 0.6 });
   const under = H - FLOOR_T;
   const sunk = 0.34;
   for (const x of [-w / 2 + 0.12, w / 2 - 0.12])
@@ -682,13 +587,13 @@ const FALLS: Record<Kit, string> = {
  * green; `size` is [top height, tier length, which side].
  */
 function falls(o: Landmark, kit: Kit, own: Own): LandmarkModel {
-  const { mesh, paint, glow } = bench(own);
+  const { mesh, made, glow } = bench(own);
   const L = LOOKS[kit];
   const [H, len, side] = o.size;
   const still = new THREE.Group();
   still.position.set(o.pos[0], 0, o.pos[2] + side * 0.78);
-  const stone = paint('#ffffff', { map: bricks(own, L.stone, 'rgba(0,0,0,0.22)', 3, 1) });
-  const rock = paint(L.rock, { flatShading: true });
+  const stone = made('brick', L.stone, { roughness: 0.9 }, { size: 0.9 });
+  const rock = made('stone', L.rock, { roughness: 0.92 });
   const streaks = own(
     canvasTexture(128, (c, s) => {
       c.fillStyle = FALLS[kit];
@@ -722,7 +627,7 @@ function falls(o: Landmark, kit: Kit, own: Own): LandmarkModel {
     // Kerb stones along both banks.
     for (let x = s.x0 + 0.25; x < s.x1; x += 0.52)
       for (const z of [-0.41, 0.41]) {
-        const m = mesh(still, new THREE.DodecahedronGeometry(0.17 + ((x * 7 + z * 3) % 1) * 0.03, 0), rock, x, s.y + 0.02, z);
+        const m = mesh(still, pebble(0.19 + ((x * 7 + z * 3) % 1) * 0.03, x * 3 + z), rock, x, s.y + 0.02, z);
         m.rotation.set(x * 3, x * 5 + z, 0);
         m.scale.y = 0.75;
       }
@@ -746,13 +651,13 @@ function falls(o: Landmark, kit: Kit, own: Own): LandmarkModel {
  * ordinary solids in the hole.
  */
 function stall(o: Landmark, kit: Kit, own: Own): LandmarkModel {
-  const { mesh, paint, glow } = bench(own);
+  const { mesh, paint, made, glow } = bench(own);
   const C = LOOKS[kit];
   const still = new THREE.Group();
   still.position.set(...o.pos);
-  const wood = paint('#7a4f30', { roughness: 0.82 });
-  const top = paint('#c58b55', { roughness: 0.6 });
-  const [light, dark] = [paint(C.tower[0]), paint(C.tower[1])];
+  const wood = made('wood', '#8f5f3a', { roughness: 0.82 }, { along: 'y' });
+  const top = made('wood', '#d09a62', { roughness: 0.55 }, { along: 'z' });
+  const [light, dark] = [made('cloth', C.tower[0]), made('cloth', C.tower[1])];
   const gold = glow('#ffc83d', 0.45, { metalness: 0.4 });
   const ink = paint('#2a2230', { roughness: 0.5 });
 
@@ -870,7 +775,7 @@ export function buildLandmark(o: Landmark, theme: Theme, own: Own, cupScale = 1)
  * physics has them (see the obstacle's solids and blades).
  */
 export function buildWindmill(o: Windmill, kit: Kit, own: Own): LandmarkModel & { sails: THREE.Group } {
-  const { mesh, paint, glow } = bench(own);
+  const { mesh, paint, made, glow } = bench(own);
   const C = MILLS[kit];
   const { depth, tunnelH, hubH, height } = windmillVisual(o);
   const W = o.baseWidth;
@@ -880,14 +785,14 @@ export function buildWindmill(o: Windmill, kit: Kit, own: Own): LandmarkModel & 
   const mill = new THREE.Group();
   still.add(mill);
 
-  const stone = paint('#ffffff', { map: bricks(own, C.stone, 'rgba(0,0,0,0.3)', 1.1, 1.3), roughness: 0.9 });
-  const cobble = paint(C.cobble, { flatShading: true, roughness: 0.92 });
-  const wall = paint('#ffffff', { map: boards(own, C.body), roughness: 0.66 });
-  const trim = paint(C.trim, { roughness: 0.55 });
-  const wood = paint('#6b4a33', { roughness: 0.8 });
-  const roof = paint(C.roof, { flatShading: true, roughness: 0.7 });
-  const roofDark = paint(shade(C.roof, 0.72), { flatShading: true, roughness: 0.7 });
-  const iron = paint('#4a4750', { metalness: 0.55, roughness: 0.45 });
+  const stone = made('blocks', C.stone, { roughness: 0.92 }, { size: 1.2 });
+  const cobble = made('stone', C.cobble, { roughness: 0.9 }, { size: 0.9 });
+  const wall = made('planks', C.body, { roughness: 0.68 }, { size: 0.85 });
+  const trim = made('wood', C.trim, { roughness: 0.55 }, { along: 'y', relief: 0.6, tone: 0.6 });
+  const wood = made('wood', '#8a6043', { roughness: 0.8 }, { along: 'y' });
+  const roof = made('shingle', C.roof, { roughness: 0.75 }, { size: 0.8 });
+  const roofDark = made('shingle', shade(C.roof, 0.78), { roughness: 0.75 }, { size: 0.8 });
+  const iron = made('metal', '#5d5a66', { metalness: 0.6, roughness: 0.45 });
   const lit = glow('#ffd27a', 0.7);
   const dark = paint('#2a2230', { roughness: 1 });
 
@@ -1031,7 +936,7 @@ export function buildWindmill(o: Windmill, kit: Kit, own: Own): LandmarkModel & 
 
   // ── The sails, drawn round the hub and turned by the physics' own pose.
   const sails = new THREE.Group();
-  const cloth = paint(C.sail, { roughness: 0.85 });
+  const cloth = made('cloth', C.sail, { roughness: 0.85 });
   const tip = o.bladeLength + 0.04;
   for (let k = 0; k < 4; k++) {
     const sail = new THREE.Group();
@@ -1053,21 +958,18 @@ export function buildWindmill(o: Windmill, kit: Kit, own: Own): LandmarkModel & 
   return { still, solid, tall: [], sails };
 }
 
-/** Painted weatherboarding. */
-function boards(own: Own, base: string): THREE.CanvasTexture {
-  const tex = own(
-    canvasTexture(128, (c, s) => {
-      c.fillStyle = base;
-      c.fillRect(0, 0, s, s);
-      for (let i = 0; i < 8; i++) {
-        c.fillStyle = 'rgba(0,0,0,0.26)';
-        c.fillRect(0, ((i + 1) * s) / 8 - 3, s, 3);
-        c.fillStyle = 'rgba(255,255,255,0.14)';
-        c.fillRect(0, (i * s) / 8, s, 2);
-      }
-    }),
-  );
-  return tex;
+/** A worn stone, a little different for each seed. */
+function pebble(r: number, seed: number): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(r, 2);
+  const p = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const k = 1 + 0.11 * Math.sin(v.x * 9 / r * 0.2 + seed) + 0.1 * Math.sin(v.z * 11 / r * 0.2 + seed * 2 + v.y * 6);
+    p.setXYZ(i, v.x * k, v.y * k, v.z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** A colour, darkened. */
@@ -1128,13 +1030,7 @@ export function buildCave(o: Teleporter, kit: Kit, own: Own, faces: Vec3): THREE
   mouth.position.set(...o.a);
   mouth.rotation.y = Math.atan2(faces[0] - o.a[0], faces[2] - o.a[2]);
   group.add(mouth);
-  const rock = paint(L.rock, { flatShading: true });
-  const r = o.radius + 0.14;
-  for (let k = 0; k <= 8; k++) {
-    const t = (k / 8) * Math.PI;
-    const m = mesh(mouth, new THREE.DodecahedronGeometry(0.17 + (k % 3) * 0.035, 0), rock, Math.cos(t) * r, Math.sin(t) * r + 0.04, -0.14);
-    m.rotation.set(k * 1.7, k, 0);
-  }
+  standModel(mouth, 'set_cave', { rock: L.rock })?.scale.setScalar(o.radius);
   const dark = paint('#171320', { roughness: 1 });
   const back = mesh(mouth, new THREE.CircleGeometry(o.radius + 0.06, 24, 0, Math.PI), dark, 0, 0.01, -0.22);
   back.castShadow = false;

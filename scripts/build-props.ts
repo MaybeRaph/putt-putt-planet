@@ -53,6 +53,7 @@ for (const p of doc
   .flatMap((m) => m.listPrimitives()))
   if (!LEAVES.has(p.getMaterial()!.getName())) p.getAttribute('TEXCOORD_0')?.dispose();
 for (const node of scene.listChildren()) {
+  if (node.getName().startsWith('set_')) continue; // (these only ever stand on the course)
   const far = doc.createMesh(`${node.getName()}_far`);
   // (Leaves hang under their tree as a second piece and can't be thinned out: the game shares them.)
   for (const p of node.getMesh()!.listPrimitives()) {
@@ -77,5 +78,5 @@ await meshopt({
 })(doc);
 await io.write(out, doc);
 console.log(
-  `${scene.listChildren().length / 2} models, ${full} triangles (${light} in the light copies), ${Math.round(fs.statSync(out).size / 1024)} KB`,
+  `${scene.listChildren().filter((n) => !n.getName().endsWith('_far')).length} models, ${full} triangles (${light} in the light copies), ${Math.round(fs.statSync(out).size / 1024)} KB`,
 );
