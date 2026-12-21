@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURSES, stageHole, type StageSpec } from '@ppp/shared';
+import { COURSES, hashString, stageHole, type StageSpec } from '@ppp/shared';
 import { buildDiorama, type Diorama } from './diorama/Diorama';
 import type { Renderer } from './Renderer';
 import { stageMap } from '../ui/holeMap';
@@ -68,7 +68,7 @@ export function runHoleShots(r: Renderer): void {
       return;
     }
     queue.shift();
-    shot = take(r, job.built);
+    shot = take(r, job.built, job.spec.wrong === 'upside');
   } catch (e) {
     queue.shift();
     job.built?.dispose();
@@ -94,18 +94,18 @@ export function runHoleShots(r: Renderer): void {
 function build(r: Renderer, job: Job): Diorama {
   const hole = stageHole(job.seed, job.index, job.spec);
   const theme = hole.theme ?? COURSES[0].theme;
-  return buildDiorama(hole, theme.decorKit, (job.seed ^ (job.index * 2654435761)) >>> 0, r.scene.environment);
+  return buildDiorama(hole, theme.decorKit, hashString(job.key), r.scene.environment);
 }
 
 /** Photograph a built diorama (and dispose of it). */
-function take(r: Renderer, d: Diorama): HTMLCanvasElement {
+function take(r: Renderer, d: Diorama, over = false): HTMLCanvasElement {
   const gl = r.gl;
 
   // Seen from the front, a little above, through a long lens, like a product photo of a model;
-  // moved in until the whole block just fits the card, a little low so the peak has room.
+  // moved in until the hole itself just fits the card. The island around it runs off the edges.
   const cam = new THREE.PerspectiveCamera(22, W / H, 0.5, 300);
-  const yaw = THREE.MathUtils.degToRad(-40),
-    tilt = THREE.MathUtils.degToRad(26);
+  const yaw = THREE.MathUtils.degToRad(8),
+    tilt = THREE.MathUtils.degToRad(31);
   const aim = d.focus.clone();
   const corners = d.outline;
   const place = (dist: number) => {
@@ -125,7 +125,7 @@ function take(r: Renderer, d: Diorama): HTMLCanvasElement {
       const mid = (lo + hi) / 2;
       place(mid);
       const ok = corners.every(
-        (c) => (v.copy(c).project(cam), Math.abs(v.x) < 0.96 && v.y < 0.92 && v.y > -0.92),
+        (c) => (v.copy(c).project(cam), Math.abs(v.x) < 0.9 && v.y < 0.88 && v.y > -0.82),
       );
       if (ok) hi = mid;
       else lo = mid;
@@ -178,6 +178,11 @@ function take(r: Renderer, d: Diorama): HTMLCanvasElement {
   sharp.height = H * 2;
   const g = sharp.getContext('2d')!;
   g.imageSmoothingQuality = 'high';
+  if (over) {
+    // Upside Down: so is its picture.
+    g.translate(sharp.width, sharp.height);
+    g.rotate(Math.PI);
+  }
   g.drawImage(gl.domElement, 0, size.y - ph, pw, ph, 0, 0, sharp.width, sharp.height);
   gl.setScissorTest(prevScissorTest);
   gl.setScissor(prevScissor);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Hole } from '@ppp/shared';
+import { toys } from './toys';
 import { Flock, fbm, merge, paint, rng, rock, tree } from './kit';
 
 /**
@@ -179,8 +180,9 @@ export interface Diorama {
   scene: THREE.Scene;
   /** Where the camera should look, and how big the model is. */
   focus: THREE.Vector3;
-  /** The model itself (block, island, peak), for framing. */
+  /** The model itself (block, island, peak). */
   bounds: THREE.Box3;
+  /** Points the picture has to hold. */
   outline: THREE.Vector3[];
   sun: THREE.DirectionalLight;
   dispose(): void;
@@ -245,11 +247,13 @@ export function buildDiorama(hole: Hole, world: string, seed: number, env: THREE
     return y;
   };
   const peak = new THREE.Vector3(-1.9, 0, -2.3);
+  // Every island gets its own coast.
+  const shore = (seed % 89) * 1.7;
 
   // ---- The island: a height field, high where the route and the peak are, sea all round. ----
   const landExact = (x: number, z: number, dr: number): number => {
     const dp = Math.hypot(x - peak.x, z - peak.z);
-    const n = fbm(x * 0.45 + 3, 0, z * 0.45 + 7, 4);
+    const n = fbm(x * 0.45 + 3 + shore, 0, z * 0.45 + 7, 4);
     // Island shape: round the route and round the peak, with a ragged coast.
     const blob = 1 - Math.hypot(x * 0.85, z * 0.9) / (4.4 + n * 1.1);
     const mask = Math.max(1 - dr / (2.9 + n * 0.6), 1 - dp / (3.3 + n * 0.6), blob);
@@ -441,6 +445,12 @@ export function buildDiorama(hole: Hole, world: string, seed: number, env: THREE
     scene.add(m);
   }
   owned.push(course);
+  const machines = toys(hole, route);
+  if (machines) {
+    scene.add(machines);
+    own(machines.geometry);
+    own(machines.material as THREE.Material);
+  }
 
   // ---- Flock, trees and foam. ----
   const flock = new Flock();
@@ -686,20 +696,15 @@ export function buildDiorama(hole: Hole, world: string, seed: number, env: THREE
 
   const bounds = new THREE.Box3();
   for (const o of [groundMesh, rockMesh, plinthMesh, resinMesh]) bounds.expandByObject(o);
-  // Points that outline the model, for framing: the block's corners and the peak's box.
-  const outline: THREE.Vector3[] = [];
-  const B = HALF + 0.25;
-  // (The block's top and the peak: its sides and base may run off the bottom of the card.)
-  for (const x of [-B, B]) for (const z of [-B, B]) outline.push(new THREE.Vector3(x, 0.1, z));
-  outline.push(new THREE.Vector3(0, FLOOR * 0.55, B));
-  const rb = new THREE.Box3().setFromObject(rockMesh);
-  for (const x of [rb.min.x, rb.max.x])
-    for (const z of [rb.min.z, rb.max.z]) outline.push(new THREE.Vector3(x, rb.max.y, z));
+  // What the picture must show: the fairway and what stands on it.
+  const outline = route
+    .filter((_, i) => i % 6 === 0 || i === route.length - 1)
+    .flatMap((p) => [p.clone().setY(p.y - 0.25), p.clone().setY(p.y + 1.2)]);
   return {
     scene,
     bounds,
     outline,
-    focus: bounds.getCenter(new THREE.Vector3()),
+    focus: new THREE.Box3().setFromPoints(route).getCenter(new THREE.Vector3()),
     sun,
     dispose: () => owned.forEach((o) => o.dispose()),
   };

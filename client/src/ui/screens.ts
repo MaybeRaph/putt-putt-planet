@@ -3832,15 +3832,7 @@ export class Screens {
       );
     for (const id of grant.unlocked) {
       const c = COSMETIC_BY_ID.get(id);
-      if (c)
-        unlocks.append(
-          h(
-            'div',
-            { class: 'unlock' },
-            h('i', { class: 'swatch', style: `background:${c.color}` }),
-            `New ${c.slot}: ${c.name}`,
-          ),
-        );
+      if (c) unlocks.append(h('div', { class: 'unlock' }, skinSwatch(c, 38), `New ${c.slot}: ${c.name}`));
     }
     if (grant.newCollectibles.length)
       unlocks.append(

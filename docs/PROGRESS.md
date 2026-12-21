@@ -95,7 +95,10 @@
 - **Photos in the menus:** balls, putters and hats are photographed from the game's own models
   (`itemPhoto.ts`, one per frame, kept until the game closes). The case reel only uses photos that are ready.
 - **Putter sounds:** every special putter adds its own sound to the strike (`Audio.putterVoice`).
-- Fixed: the Festive hat's bobble floated beside its tip.
+- **Route doors show their hole:** the model islands (`diorama/`) are framed on the fairway, each has its own
+  coast, and toy versions of the hole's machines, loops and pins stand on it (`toys.ts`). Upside Down's picture
+  hangs upside down. Before, two straight holes on one planet got the same picture.
+- Fixed: the Festive hat's bobble floated beside its tip. The weather dial ran off the lobby's side panel.
 
 ## Unreleased — the Lagoon and Temple Cases open
 

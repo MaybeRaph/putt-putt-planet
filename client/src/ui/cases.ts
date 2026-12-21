@@ -137,11 +137,28 @@ export function skinSwatch(c: Cosmetic, px = 64, wait = true): HTMLElement {
     ctx.stroke();
   } else if (c.slot === 'trail') {
     const g = ctx.createLinearGradient(s * 0.1, 0, s * 0.9, 0);
-    g.addColorStop(0, `${b}00`);
-    g.addColorStop(0.5, b);
-    g.addColorStop(1, a);
-    ctx.strokeStyle = g;
+    if (c.pattern === 'rainbow') {
+      g.addColorStop(0, '#e040fb00');
+      ['#e040fb', '#40c4ff', '#4cd97b', '#ffd23f', '#ff5252'].forEach((k, i) =>
+        g.addColorStop(0.25 + i * 0.18, k),
+      );
+    } else {
+      g.addColorStop(0, `${b}00`);
+      g.addColorStop(0.5, b);
+      g.addColorStop(1, a);
+    }
     ctx.lineCap = 'round';
+    // A soft dark edge, so that white trails show on a white tile.
+    const edge = ctx.createLinearGradient(s * 0.1, 0, s * 0.9, 0);
+    edge.addColorStop(0, 'rgba(42, 31, 92, 0)');
+    edge.addColorStop(1, 'rgba(42, 31, 92, 0.45)');
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = s * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.1, s * 0.69);
+    ctx.bezierCurveTo(s * 0.35, s * 0.24, s * 0.6, s * 0.84, s * 0.85, s * 0.4);
+    ctx.stroke();
+    ctx.strokeStyle = g;
     for (let i = 0; i < 3; i++) {
       ctx.lineWidth = s * (0.16 - i * 0.04);
       ctx.beginPath();
