@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Theme } from '@ppp/shared';
+import leavesUrl from '../assets/leaves.webp?url';
 import propsUrl from '../assets/props.glb?url';
+import { canopyMaterial, PALETTES } from './nature';
 import { dress, loadSurfaces, type Dress, type SurfaceName } from './surfaces';
 
 /**
@@ -43,6 +45,7 @@ const STUFF: Record<string, Stuff> = {
   icing: { surface: 'candy', opts: { relief: 0.4, tone: 0.4 }, rough: 0.28 },
   cake: { surface: 'stone', opts: { size: 0.5, relief: 0.35, tone: 0.4 }, rough: 0.9 },
   cloth: { surface: 'cloth', rough: 0.9 },
+  cliff: { surface: 'stone', opts: { size: 7, world: true, relief: 1.1 }, rough: 0.94 },
   snow: { surface: 'snow', rough: 0.8, glow: 0.06 },
   ice: { surface: 'ice', rough: 0.14, glow: 0.12 },
   crystal: { surface: 'ice', opts: { relief: 0.3, tone: 0.9 }, rough: 0.1, glow: 0.2 },
@@ -50,6 +53,8 @@ const STUFF: Record<string, Stuff> = {
   skin: { surface: 'candy', opts: { relief: 0.5 }, rough: 0.38, glow: 0.08 },
   moss: { surface: 'moss', rough: 0.95 },
   cap: { surface: 'candy', opts: { size: 0.5, relief: 0.4, tone: 0.6 }, rough: 0.42 },
+  leafy: { rough: 0.55, glow: 0.05 },
+  petal: { rough: 0.6, glow: 0.12 },
 };
 
 export interface PropPart {
@@ -64,6 +69,7 @@ interface Loaded {
 }
 
 const models = new Map<string, Loaded[]>();
+let leaves: THREE.Texture | null = null;
 let enabled = true;
 
 /** Never rejects: without them the plain shapes in decor.ts stand in. */
@@ -72,7 +78,13 @@ export async function loadProps(): Promise<void> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   try {
-    const gltf = await loader.loadAsync(propsUrl);
+    const [gltf, sheet] = await Promise.all([
+      loader.loadAsync(propsUrl),
+      new THREE.TextureLoader().loadAsync(leavesUrl),
+    ]);
+    sheet.flipY = false;
+    sheet.anisotropy = 4;
+    leaves = sheet;
     gltf.scene.updateMatrixWorld(true);
     for (const root of gltf.scene.children) {
       const parts: Loaded[] = [];
@@ -88,17 +100,29 @@ export async function loadProps(): Promise<void> {
       });
       models.set(root.name, parts);
     }
+    for (const [name, parts] of models)
+      if (name.endsWith('_far'))
+        parts.push(
+          ...(models.get(name.slice(0, -4)) ?? []).filter((p) => p.stuff === 'leaf' || p.stuff === 'needle'),
+        );
   } catch (e) {
     console.warn('[boot] prop models failed to load; using the plain ones', e);
   }
 }
 
 /** The file packs positions into small numbers; surfaces are laid by position, so undo that. */
-function metres(geo: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
-  const p = geo.attributes.position;
+function metres(from: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
+  // (A copy: a part that is the same in two models is one geometry in the file.)
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(from.index);
+  for (const [k, v] of Object.entries(from.attributes)) geo.setAttribute(k, v);
+  const p = from.attributes.position;
   const v = new THREE.Vector3();
   const out = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(out, i * 3);
+  for (let i = 0; i < p.count; i++)
+    v.fromBufferAttribute(p, i)
+      .applyMatrix4(m)
+      .toArray(out, i * 3);
   geo.setAttribute('position', new THREE.BufferAttribute(out, 3));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
@@ -113,8 +137,14 @@ export const propsActive = () => enabled && models.size > 0;
 const mats = new Map<string, THREE.Material>();
 
 /** A shared material for something the props are made of. */
-export function stuffMaterial(stuff: string, tint = '#ffffff', extraGlow = 0): THREE.Material {
-  const key = `${stuff}:${tint}:${extraGlow}`;
+export function stuffMaterial(
+  stuff: string,
+  tint = '#ffffff',
+  extraGlow = 0,
+  /** Take only the light and dark of its own paint. */
+  repaint = false,
+): THREE.Material {
+  const key = `${stuff}:${tint}:${extraGlow}:${repaint}`;
   let m = mats.get(key);
   if (m) return m;
   const S = STUFF[stuff] ?? { rough: 0.8 };
@@ -124,6 +154,7 @@ export function stuffMaterial(stuff: string, tint = '#ffffff', extraGlow = 0): T
     vertexColors: true,
     roughness: S.rough,
     metalness: S.metal ?? 0,
+    side: stuff === 'petal' ? THREE.DoubleSide : THREE.FrontSide,
   });
   if (glow > 0) {
     mat.onBeforeCompile = (shader) => {
@@ -131,19 +162,37 @@ export function stuffMaterial(stuff: string, tint = '#ffffff', extraGlow = 0): T
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uSelf;')
         .replace(
+          '#include <color_fragment>',
+          repaint
+            ? 'diffuseColor.rgb *= 0.25 + 2.2 * dot(vColor.rgb, vec3(0.3, 0.55, 0.15));'
+            : '#include <color_fragment>',
+        )
+        .replace(
           '#include <emissivemap_fragment>',
           '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uSelf;',
         );
     };
-    mat.customProgramCacheKey = () => 'self';
+    mat.customProgramCacheKey = () => `self${repaint}`;
   }
   m = S.surface ? dress(mat, S.surface, S.opts) : mat;
   mats.set(key, m);
   return m;
 }
 
+export function cliffModels(): THREE.BufferGeometry[] {
+  if (!propsActive()) return [];
+  return ['cliff_1', 'cliff_2', 'cliff_3'].flatMap((n) => models.get(n)?.map((p) => p.geo) ?? []);
+}
+
 /** What stands in for each kind of decor (more than once: more often). */
 const PICKS: Record<string, string[]> = {
+  tree: ['tree_1', 'tree_2', 'tree_3', 'tree_4', 'tree_5'],
+  pine: ['pine_1', 'pine_2', 'pine_3', 'pine_4'],
+  snowpine: ['snowpine_1', 'snowpine_2', 'snowpine_3'],
+  deadtree: ['deadtree_1', 'deadtree_2', 'stump_1'],
+  bush: ['bush_1', 'bush_2', 'bush_1', 'bush_2', 'bush_3', 'bush_4'],
+  fern: ['fern_1', 'fern_2', 'fern_1', 'plant_1', 'plant_2'],
+  flower: ['flower_1', 'flower_2', 'flower_3', 'flower_4'],
   crate: ['crate_1', 'crate_2', 'barrel_1', 'barrel_2'],
   chimney: ['chimney_1', 'chimney_2'],
   pipe: ['pipe_1', 'pipe_2'],
@@ -162,7 +211,17 @@ const PICKS: Record<string, string[]> = {
   spacerock: ['rock_1', 'rock_2', 'rock_3', 'rock_4'],
   pebble: ['pebble_1', 'pebble_2'],
 };
-const SIZE: Record<string, number> = { mushroom: 1.15, pebble: 1.5, rock: 0.62, spacerock: 0.72, alienplant: 1.2 };
+const SIZE: Record<string, number> = {
+  bush: 1.2,
+  fern: 0.85,
+  flower: 1.1,
+  deadtree: 1.15,
+  mushroom: 1.15,
+  pebble: 1.5,
+  rock: 0.62,
+  spacerock: 0.72,
+  alienplant: 1.2,
+};
 
 /** What colour a world's stone is. */
 export const STONE: Record<Kit, string> = {
@@ -179,6 +238,14 @@ const SWEETS = ['#ff3f86', '#ffb52e', '#8a55e0', '#19c3a4', '#ff6b3d', '#4aa8ff'
 const GEMS: Partial<Record<Kit, string[]>> = {
   frozen: ['#8fd4ff', '#a9e4ff', '#7fb8ff'],
   space: ['#7df0ff', '#d58bff', '#ff8bd8', '#8b9bff'],
+};
+
+/** Worlds where stems and leaves aren't green. */
+const ODD_GREEN: Partial<Record<Kit, string>> = {
+  candy: '#f58ac6',
+  frozen: '#8fc9cf',
+  clockwork: '#c98c3e',
+  space: '#7a5cf0',
 };
 
 const pickOf = <T>(r: () => number, a: readonly T[]) => a[Math.floor(r() * a.length) % a.length];
@@ -204,10 +271,18 @@ export function propPartsFor(
     else if (kind === 'crystal') tint = pickOf(r, GEMS[kit] ?? GEMS.space!);
     else if (kind === 'rock' || kind === 'spacerock' || kind === 'pebble') tint = STONE[kit];
   }
+  const P = PALETTES[kit];
   const shine = kind === 'crystal' && kit === 'space' ? 0.5 : 0;
   return parts.map((p) => ({
     geo: p.geo,
-    mat: stuffMaterial(p.stuff, p.tint ? tint : '#ffffff', p.tint ? shine : 0),
+    mat:
+      p.stuff === 'leaf' || p.stuff === 'needle'
+        ? canopyMaterial(kit, leaves, p.stuff === 'needle', true)
+        : p.stuff === 'bark'
+          ? stuffMaterial('bark', P.bark)
+          : p.stuff === 'leafy' && ODD_GREEN[kit]
+            ? stuffMaterial('leafy', ODD_GREEN[kit], 0, true)
+            : stuffMaterial(p.stuff, p.tint ? tint : '#ffffff', p.tint ? shine : 0),
     m,
   }));
 }

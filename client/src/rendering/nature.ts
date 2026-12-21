@@ -5,7 +5,7 @@ import type { Theme } from '@ppp/shared';
 import natureUrl from '../assets/nature.glb?url';
 import cliffUrl from '../assets/rocks-cliff.webp?url';
 import { addTranslucency } from './lighting';
-import { loadProps } from './props';
+import { cliffModels, loadProps, stuffMaterial, STONE } from './props';
 
 /**
  * Stylised scenery models (Quaternius' Stylized Nature MegaKit, CC0; see scripts/build-nature.ts)
@@ -112,7 +112,7 @@ export function tickNature(time: number): void {
 // --------------------------------------------------------------------------------------------
 // Per-world palettes
 
-interface Palette {
+export interface Palette {
   /** Canopy colours: inside/bottom -> outside/top. */
   leafLow: string;
   leafHigh: string;
@@ -128,7 +128,7 @@ interface Palette {
   cliff: boolean;
 }
 
-const PALETTES: Record<Kit, Palette> = {
+export const PALETTES: Record<Kit, Palette> = {
   meadow: {
     leafLow: '#24631f',
     leafHigh: '#a9d63c',
@@ -246,7 +246,13 @@ const MASK_ONLY = `
     diffuseColor.a *= texture2D(map, vMapUv).a;
   #endif${ALPHA_SHARPEN}`;
 
-function canopyMaterial(kit: Kit, tex: THREE.Texture | null, pine: boolean): THREE.Material {
+/** `sheet`: the leaf sheet from scripts/art/plants.py, which also says how light each leaf is. */
+export function canopyMaterial(
+  kit: Kit,
+  tex: THREE.Texture | null,
+  pine: boolean,
+  sheet = false,
+): THREE.Material {
   const key = `canopy:${kit}:${tex?.uuid}:${pine}`;
   const cached = matCache.get(key);
   if (cached) return cached;
@@ -271,12 +277,14 @@ function canopyMaterial(kit: Kit, tex: THREE.Texture | null, pine: boolean): THR
         attribute vec4 color;
         uniform float uWind;
         varying vec2 vShade;
+        varying float vOwn;
         varying float vVar;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vShade = color.rg;
+        vOwn = color.b;
         #ifdef USE_INSTANCING
           vec3 ip = instanceMatrix[3].xyz;
         #else
@@ -293,6 +301,7 @@ function canopyMaterial(kit: Kit, tex: THREE.Texture | null, pine: boolean): THR
         `#include <common>
         uniform vec3 uLow; uniform vec3 uHigh; uniform float uGlow;
         varying vec2 vShade;
+        varying float vOwn;
         varying float vVar;`,
       )
       .replace(
@@ -301,6 +310,13 @@ function canopyMaterial(kit: Kit, tex: THREE.Texture | null, pine: boolean): THR
         float g = clamp(vShade.x * 0.75 + vShade.y * 0.45 - 0.12, 0.0, 1.0);
         vec3 leaf = mix(uLow, uHigh, g * g * (3.0 - 2.0 * g));
         leaf *= mix(0.62, 1.0, vShade.y) * (0.92 + vVar * 0.16);
+        ${
+          sheet
+            ? `float lt = texture2D(map, vMapUv).r * 2.0;
+        leaf *= lt * mix(lt, 1.0, 0.4) * (0.86 + 0.28 * vOwn);
+        leaf = mix(leaf, leaf.gbr * vec3(1.2, 0.8, 0.9), (vOwn - 0.5) * 0.12);`
+            : ''
+        }
         diffuseColor.rgb *= leaf;`,
       )
       .replace('#include <map_fragment>', MASK_ONLY)
@@ -313,7 +329,7 @@ function canopyMaterial(kit: Kit, tex: THREE.Texture | null, pine: boolean): THR
       );
     addTranslucency(shader, 0.55);
   };
-  mat.customProgramCacheKey = () => `canopy${kit}${pine}`;
+  mat.customProgramCacheKey = () => `canopy${kit}${pine}${sheet}`;
   matCache.set(key, mat);
   return mat;
 }
@@ -394,6 +410,13 @@ export function naturePartsFor(name: string, kit: Kit, height: number, scale = 1
 
 /** Big rock models (for cliffs and spires in the landscape): geometry, decode matrix and size. */
 export function rockModels(): { geo: THREE.BufferGeometry; local: THREE.Matrix4; size: THREE.Vector3 }[] {
+  const cut = cliffModels();
+  if (cut.length)
+    return cut.map((geo) => ({
+      geo,
+      local: new THREE.Matrix4(),
+      size: geo.boundingBox!.getSize(new THREE.Vector3()),
+    }));
   const out: { geo: THREE.BufferGeometry; local: THREE.Matrix4; size: THREE.Vector3 }[] = [];
   for (const name of ['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3']) {
     const p = models.get(name)?.parts[0];
@@ -406,6 +429,7 @@ export function rockModels(): { geo: THREE.BufferGeometry; local: THREE.Matrix4;
 }
 
 export function rockMaterial(kit: Kit): THREE.Material | null {
+  if (cliffModels().length) return stuffMaterial('cliff', STONE[kit]);
   const p = models.get('Rock_Medium_1')?.parts[0];
   return p ? plainMaterial(kit, 'rock', p.tex) : null;
 }

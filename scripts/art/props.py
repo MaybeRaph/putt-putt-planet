@@ -574,7 +574,7 @@ def rock_shape(seed, size, cuts=15, flat_=0.72, sub=5, ledge=0.5):
     return bm
 
 
-def rock(seed, name='rock', size=(1.25, 1.0, 0.85), tris=1400, sink=0.35, extra=True):
+def rock(seed, name='rock', size=(1.25, 1.0, 0.85), tris=1400, sink=0.35, extra=True, ledge=0.5):
     m = Model(f'{name}_{seed}', seed)
     g = m.r
     col = lambda z1: lambda p, n: mix(mix('#8e8a86', '#ffffff', 0.5 + 0.9 * fbm(p, 1.6, 4)), '#6a6560', smooth(0.25, -0.05, p.z / z1) * 0.7)
@@ -585,11 +585,54 @@ def rock(seed, name='rock', size=(1.25, 1.0, 0.85), tris=1400, sink=0.35, extra=
             s = g.uniform(0.28, 0.46)
             sizes.append((math.cos(a) * size[0] * 0.92, math.sin(a) * size[1] * 0.92, tuple(q * s for q in size)))
     for k, (x, y, s) in enumerate(sizes):
-        bm = rock_shape(seed * 13 + k, s, 13 + seed % 5)
+        bm = rock_shape(seed * 13 + k, s, 13 + seed % 5, ledge=ledge)
+        if name == 'cliff':
+            # It stands on the ground: straight down from its waist, and spreading a little.
+            push(bm, lambda p, n: Vector((p.x, p.y, p.z)) if p.z > 0.1 else Vector((*(Vector((p.x, p.y)).normalized() * max(math.hypot(p.x, p.y), 0.82 + 0.12 * fbm(p, 2, 3)) * (1 + 0.35 * min(0.5, 0.1 - p.z))), max(p.z, -0.45))))
         want = tris if k == 0 else tris // 4
         reduce(bm, want)
         m.add(bm, 'stone_tint', col(s[2]), T(x, y, s[2] * (1 - sink) * 0.8, rz=g.uniform(0, TAU)), sharp=0.75)
     return m.build(reach=0.8)
+
+
+def sign(seed):
+    """The tee sign's woodwork: two turned posts, a framed board and a little shingled roof (the game writes on it)."""
+    m = Model('sign', seed)
+    W, H = 2.0, 1.3
+    dark, mid_, pale = '#7a4a28', '#a86a38', '#c98f55'
+    for s in (-1, 1):
+        x = s * (W / 2 + 0.02)
+        m.add(lathe([(0.085, -1.75), (0.085, 0.3), (0.1, 0.33), (0.1, 0.4), (0.075, 0.45), (0.07, 0.95), (0.09, 1.0), (0.09, 1.9), (0.075, 1.95), (0.105, 2.0), (0.11, 2.05), (0.09, 2.1), (0.055, 2.13), (0.085, 2.19), (0.09, 2.25), (0.06, 2.31), (0, 2.33)], 14), 'timber_y', mix(dark, mid_, 0.35), T(x, 0.04, 0))
+        m.add(lathe([(0.092, 0.62), (0.098, 0.64), (0.098, 0.7), (0.092, 0.72)], 14, False), 'iron', '#5a524c', T(x, 0.04, 0))
+    B = T(0, 0, 1.32, rx=-0.14)
+    n = 6
+    for i in range(n):
+        h = (H + 0.06) / n
+        c = mix(mid_, (dark, pale)[i % 2], m.r.random() * 0.5)
+        m.add(box(W + 0.02, 0.05, h - 0.008), 'timber', c, B @ T(0, 0.012, -H / 2 - 0.03 + h * (i + 0.5)), bevel=0.008)
+    for z in (-1, 1):
+        m.add(box(W + 0.24, 0.12, 0.1), 'timber', mix(mid_, pale, 0.4), B @ T(0, 0, z * (H / 2 + 0.05)), bevel=0.02, seg=3)
+    for s in (-1, 1):
+        m.add(box(0.1, 0.115, H + 0.02), 'timber_y', mix(mid_, pale, 0.4), B @ T(s * (W / 2 + 0.05), 0, 0), bevel=0.02, seg=3)
+        for z in (-1, 1):
+            m.add(lathe([(0.03, 0), (0.03, 0.01), (0.018, 0.022), (0, 0.025)], 10), 'brass', '#d9a94a', B @ T(s * (W / 2 + 0.05), -0.058, z * (H / 2 + 0.05), rx=PI / 2))
+    # The roof: two rows of shingles a side on a ridge beam.
+    for side in (-1, 1):
+        R_ = B @ T(0, 0, H / 2 + 0.27) @ T(rx=side * 0.62)
+        for row in range(3):
+            k = 13
+            for i in range(k):
+                w = (W + 0.5) / k
+                x = -(W + 0.5) / 2 + w * (i + 0.5) + (w / 2 if row % 2 else 0)
+                if row % 2 and i == k - 1:
+                    continue
+                c = mix('#a5482c', ('#7c2f20', '#c96a3c')[m.r.random() > 0.5], m.r.random() * 0.6)
+                m.add(box(w - 0.012, 0.15, 0.026), 'timber_z', c, R_ @ T(x, side * (0.075 + row * 0.085) * 1.0, -0.004 + 0.012 * (2 - row) + m.r.random() * 0.006, rx=-side * 0.09, rz=m.r.uniform(-0.02, 0.02)), bevel=0.007, seg=1)
+    m.add(tube([(-(W + 0.54) / 2, 0, 0), ((W + 0.54) / 2, 0, 0)], 0.036, 10), 'timber', dark, B @ T(0, 0, H / 2 + 0.285), bevel=0.01, seg=1)
+    for s in (-1, 1):
+        m.add(box(0.06, 0.3, 0.06), 'timber_z', dark, B @ T(s * (W / 2 + 0.05), 0, H / 2 + 0.15), bevel=0.01)
+        m.add(box(0.06, 0.06, 0.2), 'timber_y', dark, B @ T(s * (W / 2 + 0.05), 0, H / 2 + 0.18), bevel=0.01)
+    return m.build(ground=False, reach=0.3)
 
 
 def reduce(bm, want):
@@ -670,7 +713,9 @@ MODELS = {
     'antenna_1': lambda: antenna(1), 'alienplant_1': lambda: alienplant(1), 'alienplant_2': lambda: alienplant(2), 'alienplant_3': lambda: alienplant(3),
     'mushroom_1': lambda: mushroom(1), 'mushroom_2': lambda: mushroom(2), 'stump_1': lambda: stump(1),
     'rock_1': lambda: rock(1), 'rock_2': lambda: rock(2, size=(1.0, 1.1, 1.05)), 'rock_3': lambda: rock(3, size=(1.45, 1.0, 0.7)),
-    'rock_4': lambda: rock(4, size=(0.9, 0.85, 1.35)), 'pebble_1': lambda: pebble(1), 'pebble_2': lambda: pebble(2),
+    'rock_4': lambda: rock(4, size=(0.9, 0.85, 1.35)), 'cliff_1': lambda: rock(5, 'cliff', (1.2, 1.0, 1.0), 1500, 0, False, 1.5), 'cliff_2': lambda: rock(8, 'cliff', (1.0, 1.0, 1.0), 1500, 0, False, 1.8),
+    'cliff_3': lambda: rock(11, 'cliff', (1.1, 0.9, 1.1), 1500, 0, False, 1.3), 'sign': lambda: sign(1),
+    'pebble_1': lambda: pebble(1), 'pebble_2': lambda: pebble(2),
 }
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { woodTexture } from './materials';
+import { propModel } from './props';
+import { dress } from './surfaces';
 
 /** The wooden sign beside the tee: hole number, name, par, strokes, and the hole's tip note. */
 
@@ -100,32 +101,16 @@ export class TeeSign {
     this.root.position.set(spot.x, teeY, spot.z);
     this.root.rotation.y = spot.yaw;
     this.root.scale.setScalar(SCALE);
-    const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), color: '#b5763f', roughness: 0.85 });
-    this.owned.push(wood);
-
-    const bottom = (Math.max(groundY - 0.5, teeY - 1.4) - teeY) / SCALE;
-    const top = 2.05;
-    const postGeo = new THREE.CylinderGeometry(0.07, 0.08, top - bottom, 10);
-    this.owned.push(postGeo);
-    for (const x of [-W / 2 - 0.02, W / 2 + 0.02]) {
-      const post = new THREE.Mesh(postGeo, wood);
-      post.position.set(x, (top + bottom) / 2, -0.04);
-      post.castShadow = true;
-      this.root.add(post);
-    }
-
+    const carved = propModel('sign');
     const panel = new THREE.Group();
     panel.position.y = 1.32;
     panel.rotation.x = -0.14;
-    const boardGeo = new THREE.BoxGeometry(W + 0.12, H + 0.1, 0.09);
-    const roofGeo = new THREE.BoxGeometry(W + 0.42, 0.09, 0.24);
-    this.owned.push(boardGeo, roofGeo);
-    const board = new THREE.Mesh(boardGeo, wood);
-    board.castShadow = true;
-    const roof = new THREE.Mesh(roofGeo, wood);
-    roof.position.y = H / 2 + 0.1;
-    roof.castShadow = true;
-    panel.add(board, roof);
+    for (const p of carved ?? []) {
+      const mesh = new THREE.Mesh(p.geo, p.mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.root.add(mesh);
+    }
+    if (!carved) this.plainWood(panel, teeY, groundY);
 
     this.face.width = 768;
     this.face.height = 500;
@@ -142,6 +127,32 @@ export class TeeSign {
     this.noteMesh.rotation.z = -0.025;
     this.noteMesh.visible = false;
     this.root.add(panel, this.noteMesh);
+  }
+
+  /** Boards and posts made here, for when the carved one isn't loaded. */
+  private plainWood(panel: THREE.Group, teeY: number, groundY: number): void {
+    const wood = dress(new THREE.MeshStandardMaterial({ color: '#b5763f', roughness: 0.85 }), 'wood');
+    this.owned.push(wood);
+    const bottom = (Math.max(groundY - 0.5, teeY - 1.4) - teeY) / SCALE;
+    const top = 2.05;
+    const postGeo = new THREE.CylinderGeometry(0.07, 0.08, top - bottom, 10);
+    this.owned.push(postGeo);
+    for (const x of [-W / 2 - 0.02, W / 2 + 0.02]) {
+      const post = new THREE.Mesh(postGeo, wood);
+      post.position.set(x, (top + bottom) / 2, -0.04);
+      post.castShadow = true;
+      this.root.add(post);
+    }
+
+    const boardGeo = new THREE.BoxGeometry(W + 0.12, H + 0.1, 0.09);
+    const roofGeo = new THREE.BoxGeometry(W + 0.42, 0.09, 0.24);
+    this.owned.push(boardGeo, roofGeo);
+    const board = new THREE.Mesh(boardGeo, wood);
+    board.castShadow = true;
+    const roof = new THREE.Mesh(roofGeo, wood);
+    roof.position.y = H / 2 + 0.1;
+    roof.castShadow = true;
+    panel.add(board, roof);
   }
 
   private texture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
@@ -270,7 +281,7 @@ export class TeeSign {
     lines.forEach((l, i) => c.fillText(l, w / 2, 14 + 26 + lh * (i + 0.5)));
     this.noteTex.needsUpdate = true;
     // Hang the note just under the board.
-    this.noteMesh.position.y = 0.66 - (1.9 * (h / w)) / 2;
+    this.noteMesh.position.y = 0.57 - (1.9 * (h / w)) / 2;
   }
 
   dispose(): void {
