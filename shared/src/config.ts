@@ -150,12 +150,12 @@ export const COINS = {
 export const UNFINISHED_WORLDS: readonly string[] = ['lagoon', 'temple'];
 export const isFinishedWorld = (world: string): boolean => !UNFINISHED_WORLDS.includes(world);
 /**
- * Cases whose skins are still being drawn (docs/CASES.md lists them). The case itself is ready, but
+ * Cases whose skins are still being made (none now; docs/CASES.md). The case itself may be ready, but
  * players never see it or its skins, and Planet Hopper hides a Meadow Case in its place. Taking a
  * case off this list is all it needs to go live, whether or not its world has courses yet (and a
  * new CONTENT_VERSION, because the hidden cases change).
  */
-export const UNFINISHED_CASES: readonly string[] = ['lagoon', 'temple'];
+export const UNFINISHED_CASES: readonly string[] = [];
 export const isFinishedCase = (id: string): boolean => !UNFINISHED_CASES.includes(id);
 /**
  * Unfinished worlds that Planet Hopper already visits (its holes are made up as you go, so a world

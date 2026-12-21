@@ -18,6 +18,7 @@ import {
 import type { Game } from '../core/Game';
 import { audio } from '../audio/Audio';
 import { skinTexture } from '../rendering/BallView';
+import { skinThumb } from '../rendering/caseSkins';
 import { stickerCanvas } from '../rendering/stickers';
 import { h, clear } from './dom';
 import { LockerPreview } from './LockerPreview';
@@ -72,7 +73,23 @@ export function skinSwatch(c: Cosmetic, px = 64): HTMLElement {
   const ctx = cv.getContext('2d')!;
   const a = c.color,
     b = c.color2 ?? '#ffffff';
-  if (c.slot === 'sticker') {
+  const baked = skinThumb(c.id);
+  if (baked) {
+    // A picture of the real thing, with the same dark edge as every other swatch.
+    const img = new Image();
+    img.onload = () => {
+      if (c.slot === 'ball') {
+        ctx.fillStyle = '#2a1f5c';
+        ctx.beginPath();
+        ctx.arc(s / 2, s / 2, s * 0.4375, 0, 7);
+        ctx.fill();
+        // The ball fills 1/1.04 of its picture; the Sky Dragon's leaves room for the dragon.
+        const w = s * 0.8736 * (c.id === 'ball.skydragon' ? 1.15 : 1);
+        ctx.drawImage(img, (s - w) / 2, (s - w) / 2, w, w);
+      } else ctx.drawImage(img, 0, 0, s, s);
+    };
+    img.src = baked;
+  } else if (c.slot === 'sticker') {
     const art = stickerCanvas(c.id);
     if (art) ctx.drawImage(art, s * 0.04, s * 0.04, s * 0.92, s * 0.92);
   } else if (c.slot === 'ball') {

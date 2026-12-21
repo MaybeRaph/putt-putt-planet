@@ -9,7 +9,7 @@ const metal = (color: string, roughness = 0.27) => toon(color, { roughness, meta
 
 // Bake repeated rings, teeth and windings together once. Each ball gets its own
 // transforms but shares the geometry and materials with the locker preview.
-class Parts {
+export class Parts {
   batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
   add(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) {
     g.translate(x, y, z);

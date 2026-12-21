@@ -4,6 +4,7 @@ import type { CosmeticSlot, Loadout } from '@ppp/shared';
 import { BallView } from '../rendering/BallView';
 import { Particles } from '../rendering/Particles';
 import { checkerMaterial } from '../rendering/materials';
+import { LATE_LAYER } from '../rendering/scenePass';
 
 const HIO_COLORS: Record<string, string[]> = {
   'hio.confetti': ['#ff5252', '#ffeb3b', '#40c4ff', '#69f0ae', '#e040fb'],
@@ -44,6 +45,8 @@ export class LockerPreview {
   constructor(private readonly hero = false, private readonly calm = false) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'locker-canvas';
+    // Auras, sparks and trails: the game draws those after its water.
+    this.camera.layers.enable(LATE_LAYER);
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
     this.gl.setPixelRatio(Math.min(2, devicePixelRatio));
     this.gl.shadowMap.enabled = true;

@@ -45,7 +45,20 @@ export type SkinPattern =
   | 'koi'
   | 'lantern'
   | 'kintsugi'
-  | 'blossom';
+  | 'blossom'
+  // The Lagoon and Temple Cases' (baked by scripts/art/case_skins.py, client: rendering/caseSkins.ts)
+  | 'coconut'
+  | 'starfish'
+  | 'reef'
+  | 'jellyfish'
+  | 'pearl'
+  | 'leviathan'
+  | 'jade'
+  | 'mosaic'
+  | 'mandala'
+  | 'sunstone'
+  | 'bronze'
+  | 'skydragon';
 
 export interface Cosmetic {
   id: string;
@@ -396,45 +409,45 @@ function caseSkins(): Cosmetic[] {
       fx: 'mythic',
     }),
     // 🏝️ Lagoon Case
-    l('ball.coconut', 'ball', 'Coconut', 'common', '#6d4c41', { color2: '#d7ccc8', pattern: 'marble' }),
-    l('ball.starfish', 'ball', 'Starfish', 'common', '#ff8a65', { color2: '#ffe0b2', pattern: 'star' }),
+    l('ball.coconut', 'ball', 'Coconut', 'common', '#6d4c41', { color2: '#d7ccc8', pattern: 'coconut' }),
+    l('ball.starfish', 'ball', 'Starfish', 'common', '#ff8a65', { color2: '#ffe0b2', pattern: 'starfish' }),
     l('trail.seafoam', 'trail', 'Sea Foam', 'common', '#b2ebf2', { color2: '#ffffff' }),
-    l('ball.reef', 'ball', 'Coral Reef', 'rare', '#ff6e6e', { color2: '#26c6da', pattern: 'sprinkles' }),
+    l('ball.reef', 'ball', 'Coral Reef', 'rare', '#ff6e6e', { color2: '#26c6da', pattern: 'reef' }),
     l('putter.paddle', 'putter', 'Canoe Paddle', 'rare', '#c98a4b', { color2: '#00acc1', shape: 'hockey' }),
     l('ball.jellyfish', 'ball', 'Jellyfish', 'epic', '#18ffff', {
       color2: '#b388ff',
-      pattern: 'gradient',
+      pattern: 'jellyfish',
       fx: 'glow',
     }),
     l('ball.pearl', 'ball', 'Black Pearl', 'legendary', '#3a3f58', {
       color2: '#b7c4e8',
-      pattern: 'gradient',
+      pattern: 'pearl',
       fx: 'metal',
     }),
     l('ball.leviathan', 'ball', 'Leviathan', 'mythic', '#00796b', {
       color2: '#64ffda',
-      pattern: 'hex',
+      pattern: 'leviathan',
       fx: 'mythic',
     }),
     // 🏯 Temple Case
-    t('ball.jade', 'ball', 'Jade', 'common', '#4db38a', { color2: '#c8f0dc', pattern: 'marble' }),
-    t('ball.mosaic', 'ball', 'Mosaic', 'common', '#e8dcc0', { color2: '#2f9a94', pattern: 'hex' }),
+    t('ball.jade', 'ball', 'Jade', 'common', '#4db38a', { color2: '#c8f0dc', pattern: 'jade' }),
+    t('ball.mosaic', 'ball', 'Mosaic', 'common', '#e8dcc0', { color2: '#2f9a94', pattern: 'mosaic' }),
     t('trail.incense', 'trail', 'Incense', 'common', '#d9d2c5', { color2: '#b39ddb' }),
-    t('ball.mandala', 'ball', 'Mandala', 'rare', '#7e57c2', { color2: '#ffd54f', pattern: 'petals' }),
+    t('ball.mandala', 'ball', 'Mandala', 'rare', '#7e57c2', { color2: '#ffd54f', pattern: 'mandala' }),
     t('putter.gong', 'putter', 'Gong Mallet', 'rare', '#8d3b2a', { color2: '#ffc94a', shape: 'hammer' }),
     t('ball.sunstone', 'ball', 'Sunstone', 'epic', '#ff9800', {
       color2: '#fff59d',
-      pattern: 'rings',
+      pattern: 'sunstone',
       fx: 'glow',
     }),
     t('ball.bronze', 'ball', 'Temple Bronze', 'legendary', '#8c6239', {
       color2: '#3fa796',
-      pattern: 'marble',
+      pattern: 'bronze',
       fx: 'metal',
     }),
     t('ball.skydragon', 'ball', 'Sky Dragon', 'mythic', '#1e88e5', {
       color2: '#ffd740',
-      pattern: 'hex',
+      pattern: 'skydragon',
       fx: 'mythic',
     }),
   ];
@@ -443,11 +456,16 @@ function caseSkins(): Cosmetic[] {
 export const COSMETIC_BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 
 export const SABER_COLORS = {
-  Red: '#ff1744', Purple: '#a238ff', Blue: '#287bff', Cyan: '#00eaff', Green: '#19ed70', Amber: '#ff960c',
+  Red: '#ff1744',
+  Purple: '#a238ff',
+  Blue: '#287bff',
+  Cyan: '#00eaff',
+  Green: '#19ed70',
+  Amber: '#ff960c',
 } as const;
 export type SaberColor = keyof typeof SABER_COLORS;
 export function saberColor(value?: string): SaberColor {
-  return value && Object.hasOwn(SABER_COLORS, value) ? value as SaberColor : 'Red';
+  return value && Object.hasOwn(SABER_COLORS, value) ? (value as SaberColor) : 'Red';
 }
 
 /** Star Saber builder parts. Older clients drop these and show the stock saber. */

@@ -5,6 +5,7 @@ import { BallView } from '../rendering/BallView';
 import { Particles } from '../rendering/Particles';
 import { FloatingIsland, stageLights } from '../rendering/FloatingIsland';
 import { smoothstep } from '../rendering/noise';
+import { LATE_LAYER } from '../rendering/scenePass';
 import { h } from './dom';
 import { podiumLayout, stackTags, type PodiumLayout, type Standings } from './standings';
 
@@ -47,6 +48,8 @@ export class Podium {
   ) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'podium-canvas';
+    // Auras, sparks and trails: the game draws those after its water.
+    this.camera.layers.enable(LATE_LAYER);
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
     this.gl.setPixelRatio(Math.min(2, devicePixelRatio));
     this.gl.setClearColor(0x000000, 0);

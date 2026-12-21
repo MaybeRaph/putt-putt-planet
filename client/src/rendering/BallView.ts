@@ -3,11 +3,13 @@ import { animateCoil } from './ToolPutters';
 import { animateIcePick } from './IcePick';
 import type { RollingCup } from './wrong/cup';
 import { drawSakuraPattern } from './sakura/skins';
+import { CaseSkin, isCaseSkin } from './caseSkins';
+import { StrandTrail, type Trail } from './caseTrails';
 import { buildPutter } from './Putter';
 export { buildPutter } from './Putter';
 import { buildSticker } from './stickers';
 import { markLate } from './scenePass';
-import { COSMETIC_BY_ID, PHYSICS, type Loadout } from '@ppp/shared';
+import { COSMETIC_BY_ID, PHYSICS, type Cosmetic, type Loadout } from '@ppp/shared';
 import { canvasTexture, dimpleTexture, toon } from './materials';
 
 const R = PHYSICS.ballRadius;
@@ -15,7 +17,8 @@ const R = PHYSICS.ballRadius;
 const skinCache = new Map<string, THREE.Texture>();
 export function skinTexture(id: string): THREE.Texture | null {
   const c = COSMETIC_BY_ID.get(id);
-  if (!c || !c.pattern || c.pattern === 'solid') return null;
+  // (Baked skins put on their own paint: see caseSkins.ts.)
+  if (!c || !c.pattern || c.pattern === 'solid' || isCaseSkin(c.pattern)) return null;
   let t = skinCache.get(id);
   if (t) return t;
   // Painted on a 128 grid, rendered at 256 so stripes and speckles stay crisp up close.
@@ -271,6 +274,37 @@ function glowTexture(): THREE.Texture {
 }
 
 /**
+ * A glow round a ball that sits on the ground: it thins out towards the grass instead of being
+ * cut off by it in a straight line.
+ */
+function softSprite(params: THREE.SpriteMaterialParameters): THREE.SpriteMaterial {
+  const mat = new THREE.SpriteMaterial({
+    map: glowTexture(),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    ...params,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying float vHigh;\nvoid main() {')
+      .replace(
+        'mvPosition.xy += rotatedPosition;',
+        'mvPosition.xy += rotatedPosition;\nvHigh = dot(viewMatrix[1].xy, rotatedPosition);',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying float vHigh;\nvoid main() {')
+      .replace(
+        '#include <opaque_fragment>',
+        `diffuseColor.a *= smoothstep(${(-R * 1.02).toFixed(4)}, ${(R * 0.9).toFixed(4)}, vHigh);
+        #include <opaque_fragment>`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'ball-glow';
+  return mat;
+}
+
+/**
  * Mythic balls: a holographic shell whose pattern drifts and whose glow slides between the
  * skin's two colours, a breathing aura, sparks orbiting on two tilted rings, and a wake of
  * stardust while it rolls.
@@ -300,9 +334,7 @@ class MythicFx {
     this.c1 = new THREE.Color(color);
     this.c2 = new THREE.Color(color2);
     const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } as const;
-    this.aura = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: glowTexture(), color: this.c2, opacity: ghost ? 0.3 : 1, ...additive }),
-    );
+    this.aura = new THREE.Sprite(softSprite({ color: this.c2, opacity: ghost ? 0.3 : 1 }));
     this.aura.scale.setScalar(R * 7);
     const sparkGeo = new THREE.BufferGeometry();
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(14 * 3), 3));
@@ -343,7 +375,8 @@ class MythicFx {
     this.t += dt;
     const t = this.t;
     // The glow follows the skin's pattern (emissiveMap); its tint slides from white to the accent colour.
-    this.mat.emissive.setRGB(1, 1, 1).lerp(this.c2, 0.35 + 0.35 * Math.sin(t * 1.6));
+    // (A baked skin has painted its own light: caseSkins.ts.)
+    if (this.map) this.mat.emissive.setRGB(1, 1, 1).lerp(this.c2, 0.35 + 0.35 * Math.sin(t * 1.6));
     this.mat.emissiveIntensity = 0.55 + 0.4 * Math.sin(t * 3.1) ** 2;
     if (this.map) this.map.offset.x = (this.map.offset.x + dt * 0.08) % 1;
     this.mat.iridescenceThicknessRange = [180 + 120 * Math.sin(t), 700 + 200 * Math.cos(t * 0.7)];
@@ -672,7 +705,8 @@ export class BallView {
   private readonly body: THREE.Mesh;
   private readonly hat: THREE.Group;
   private readonly putter: THREE.Group;
-  private readonly trail: TrailRibbon;
+  private readonly trail: Trail;
+  private readonly baked: CaseSkin | null;
   private readonly bodyMat: THREE.MeshPhysicalMaterial;
   private readonly sticker: THREE.Mesh | null;
   private contact: THREE.Mesh | null = null;
@@ -709,30 +743,11 @@ export class BallView {
       map.wrapS = THREE.RepeatWrapping;
       map.needsUpdate = true;
     }
-    // Glossy clear-coated ball with a dimple bump map; case skins add metal, glow or mythic.
-    this.bodyMat = new THREE.MeshPhysicalMaterial({
-      color: tex ? 0xffffff : skin.color,
-      map,
-      roughness: fx === 'metal' ? 0.22 : fx === 'mythic' ? 0.18 : 0.42,
-      metalness: fx === 'metal' ? 0.85 : fx === 'mythic' ? 0.25 : 0,
-      clearcoat: fx ? 1 : 0.8,
-      clearcoatRoughness: 0.18,
-      iridescence: fx === 'mythic' ? 1 : 0,
-      iridescenceIOR: 1.7,
-      emissive: fx === 'glow' ? new THREE.Color(skin.color2 ?? skin.color) : new THREE.Color(0x000000),
-      // Glowing and mythic skins light up along their own pattern (dark parts stay dark).
-      emissiveMap: fx === 'glow' ? tex : fx === 'mythic' ? map : null,
-      emissiveIntensity: fx === 'glow' ? 0.6 : 0,
-      bumpMap: dimpleTexture(),
-      // The map's cups are gentle slopes over many pixels: this makes them read as real dents.
-      bumpScale: 14,
-      transparent: ghost,
-      opacity: ghost ? 0.5 : 1,
-    });
-    this.bodyMat.onBeforeCompile = rimLight;
-    this.bodyMat.customProgramCacheKey = () => 'ball-rim';
-    this.body = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 28), this.bodyMat);
+    this.baked = isCaseSkin(skin.pattern) ? new CaseSkin(skin.pattern, skin.color, ghost) : null;
+    this.bodyMat = this.baked?.mat ?? this.plainMaterial(skin, tex, map);
+    this.body = new THREE.Mesh(this.baked?.geometry ?? new THREE.SphereGeometry(R, 40, 28), this.bodyMat);
     this.body.castShadow = !ghost;
+    if (this.baked?.extra) this.body.add(this.baked.extra.group);
     this.root.add(this.body);
     if (!ghost) {
       this.contact = new THREE.Mesh(
@@ -756,14 +771,7 @@ export class BallView {
       this.root.add(this.mythic.group);
     } else if (fx === 'glow') {
       this.glow = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: glowTexture(),
-          color: skin.color2 ?? skin.color,
-          transparent: true,
-          opacity: ghost ? 0.2 : 0.45,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
+        softSprite({ color: skin.color2 ?? skin.color, opacity: ghost ? 0.2 : 0.45 }),
       );
       this.glow.scale.setScalar(R * 4);
       this.root.add(this.glow);
@@ -776,7 +784,12 @@ export class BallView {
     this.putter = buildPutter(loadout.putter, loadout);
     this.putter.visible = false;
     this.root.add(this.putter);
-    this.trail = new TrailRibbon(loadout.trail, ghost);
+    this.trail =
+      loadout.trail === 'trail.seafoam'
+        ? new StrandTrail('foam', '#7fd8e4', '#ffffff', ghost)
+        : loadout.trail === 'trail.incense'
+          ? new StrandTrail('smoke', '#f1e7d6', '#a892d6', ghost)
+          : new TrailRibbon(loadout.trail, ghost);
     if (cup) {
       this.cup = new cup(skin.color, ghost);
       for (const o of [this.body, this.hat, this.glow, this.mythic?.group]) if (o) o.visible = false;
@@ -787,9 +800,45 @@ export class BallView {
   private readonly cup: RollingCup | null = null;
   /** What a Club Card has done to the ball, until it next comes to rest. */
   private worn: CardLook | null = null;
-  private wornLook: { color: THREE.Color; opacity: number; rough: number; metal: number; glow: number } | null =
-    null;
+  private wornLook: {
+    color: THREE.Color;
+    opacity: number;
+    rough: number;
+    metal: number;
+    glow: number;
+  } | null = null;
   private wornT = 0;
+
+  /** Glossy clear-coated ball with a dimple bump map; case skins add metal, glow or mythic. */
+  private plainMaterial(
+    skin: Cosmetic,
+    tex: THREE.Texture | null,
+    map: THREE.Texture | null,
+  ): THREE.MeshPhysicalMaterial {
+    const fx = skin.fx;
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: tex ? 0xffffff : skin.color,
+      map,
+      roughness: fx === 'metal' ? 0.22 : fx === 'mythic' ? 0.18 : 0.42,
+      metalness: fx === 'metal' ? 0.85 : fx === 'mythic' ? 0.25 : 0,
+      clearcoat: fx ? 1 : 0.8,
+      clearcoatRoughness: 0.18,
+      iridescence: fx === 'mythic' ? 1 : 0,
+      iridescenceIOR: 1.7,
+      emissive: fx === 'glow' ? new THREE.Color(skin.color2 ?? skin.color) : new THREE.Color(0x000000),
+      // Glowing and mythic skins light up along their own pattern (dark parts stay dark).
+      emissiveMap: fx === 'glow' ? tex : fx === 'mythic' ? map : null,
+      emissiveIntensity: fx === 'glow' ? 0.6 : 0,
+      bumpMap: dimpleTexture(),
+      // The map's cups are gentle slopes over many pixels: this makes them read as real dents.
+      bumpScale: 14,
+      transparent: this.ghost,
+      opacity: this.ghost ? 0.5 : 1,
+    });
+    mat.onBeforeCompile = rimLight;
+    mat.customProgramCacheKey = () => 'ball-rim';
+    return mat;
+  }
 
   /** Dress the ball for a card that is on it: see-through, iron, honey. */
   wear(look: CardLook | null): void {
@@ -842,7 +891,7 @@ export class BallView {
     return this.worn;
   }
 
-  get trailMesh(): THREE.Mesh {
+  get trailMesh(): THREE.Object3D {
     return this.trail.mesh;
   }
 
@@ -1037,6 +1086,7 @@ export class BallView {
         this.root.visible && !holed,
       );
     }
+    this.baked?.update(reducedMotion ? dt * 0.3 : dt);
     if (this.glow) {
       this.fxT += dt;
       (this.glow.material as THREE.SpriteMaterial).opacity =
@@ -1049,6 +1099,7 @@ export class BallView {
     this.cup?.dispose();
     this.body.geometry.dispose();
     this.bodyMat.dispose();
+    this.baked?.dispose();
     (this.contact?.material as THREE.Material | undefined)?.dispose();
     this.trail.dispose();
     this.mythic?.dispose();
@@ -1061,7 +1112,7 @@ export class BallView {
 }
 
 /** Flat ribbon trail on the ground plane with fading vertex alpha. */
-class TrailRibbon {
+class TrailRibbon implements Trail {
   readonly mesh: THREE.Mesh;
   private readonly pts: THREE.Vector3[] = [];
   private readonly N = 36;

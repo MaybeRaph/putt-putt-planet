@@ -34,8 +34,8 @@ haze over everything, grass made of big flat shards, water like painted cardboar
 | **Sky Temple** | Zhangjiajie, Huangshan's sea of clouds, Meteora, Angkor | Stone pillars standing in cloud; waterfalls that blow away to mist; pale stone, gold inlay and teal roofs; wind-bent pines; floating stones; prayer flags |
 
 All three have a vista (`rendering/vistas/`). Lagoon Isles and Sky Temple are played in Planet Hopper
-only so far (`HOPPER_WORLDS` in `config.ts`): their map islands, courses and case skins are still to
-come (docs/CASES.md), so their holes hide a Meadow Case. `vistas/stage.ts` holds what a new world needs to set its
+only so far (`HOPPER_WORLDS` in `config.ts`): their map islands and courses are still to come. Their cases
+are out (docs/CASES.md). `vistas/stage.ts` holds what a new world needs to set its
 scenery out; `shared/src/hopper/{lagoon,temple}.ts` dress the Hopper holes. Preview one with
 `?hopStage=2&seed=3&world=lagoon&mood=day`.
 
