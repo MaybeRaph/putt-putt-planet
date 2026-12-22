@@ -87,6 +87,21 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
+## Unreleased — new models, materials, balls and music
+
+- **Models:** trees, bushes, flowers, rocks, crystals, sweets, machines, landmarks and cliffs are now made in
+  Blender by `scripts/art/` (`props.py`, `plants.py`, `landmarks.py` on `kit.py`) and packed into
+  `client/src/assets/props.glb` by `scripts/build-props.ts`. `rendering/props.ts` loads them; the ones built in
+  code stand in where a model is missing. Leaves are cards wearing one picture sheet (`leaves.webp`).
+- **Materials:** 17 surfaces baked by `scripts/art/surfaces.py` (wood, brick, ice, metal, fur, scales…).
+  `dress()` in `rendering/surfaces.ts` puts one on any material: rails, blocks, machines, bosses.
+- **Sakura:** four cherry trees, maples and azaleas with modelled blossom.
+- **Balls:** the older skins are remade in Blender like the case balls (`scripts/art/ball_skins.py`).
+- **Music:** Lagoon plays Mendelssohn's Hebrides overture and Temple Grieg's Morning Mood, both by the Musopen
+  Symphony, public domain, from Wikimedia Commons.
+- Frame time at 1080p High, old and new on the same holes: Meadow 10.6 and 9.2 ms, Sakura 11.6 and 10.1 ms,
+  Candy 10.8 and 8.7 ms.
+
 ## Unreleased — boss trophies, photos and putter sounds
 
 - **Boss trophies:** each of the eight bosses has a hat with moving parts (`BossHats.ts`), won the first time it

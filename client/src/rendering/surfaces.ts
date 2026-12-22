@@ -68,10 +68,9 @@ plain.needsUpdate = true;
 const pictures = new Map<SurfaceName, { value: THREE.Texture }>();
 
 export function surfacePicture(name: SurfaceName): { value: THREE.Texture } {
-  let u = pictures.get(name);
+  const u = pictures.get(name);
   if (u) return u;
   const slot = { value: plain as THREE.Texture };
-  u = slot;
   pictures.set(name, slot);
   const url = urls[`../assets/surfaces/${name}.webp`];
   if (url)

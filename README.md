@@ -232,6 +232,7 @@ Packaged apps have no online server built in unless you set `VITE_SERVER_URL=wss
 ## Credits
 
 - Scenery trees, plants and rocks: [Stylized Nature MegaKit](https://quaternius.com/packs/stylizednaturemegakit.html) by Quaternius, CC0 (public domain). `npx tsx scripts/build-nature.ts <unzipped pack>` rebuilds `client/src/assets/nature.glb` from the free Standard pack (picks the models, bakes the canopy shading, shrinks textures to WebP, compresses the meshes).
+- Music: public domain recordings from Wikimedia Commons, listed in `client/src/audio/classical.ts`. Lagoon: [Hebrides overture](https://commons.wikimedia.org/wiki/File:Mendelssohn_-_Hebrides_Overture_Fingal%27s_Cave.ogg); Temple: [Morning Mood](https://commons.wikimedia.org/wiki/File:Grieg_-_Peer_Gynt_Suite_No._1,_Op._46_-_I._Morning_Mood_(Musopen_Symphony).flac), both by the Musopen Symphony.
 - Fonts: [Baloo 2](https://fonts.google.com/specimen/Baloo+2) and [Lilita One](https://fonts.google.com/specimen/Lilita+One), SIL Open Font License 1.1, bundled from `@fontsource`.
 - Putter strike: "putt.wav" by [170129 on freesound.org](https://freesound.org/people/170129/sounds/408260/), CC0 (public domain).
 
