@@ -87,7 +87,7 @@
 - Bug bash fixes: Esc couldn't resume (controls disabled while paused); solo sim kept running while paused; three r187 shadow-map deprecation.
 - Production: vendor chunk split (app 94 KB gz, three 150 KB, rapier 1.67 MB), inline boot splash for instant first paint, single-process server (static + ws), path-traversal guarded, standalone server bundle verified from an empty dir. Dockerfile written (Docker not installed on the dev machine, so the image build itself is untested).
 
-## Unreleased — new models, materials, balls and music
+## v2.0.0-beta.2 — new models, materials, balls and music
 
 - **Models:** trees, bushes, flowers, rocks, crystals, sweets, machines, landmarks and cliffs are now made in
   Blender by `scripts/art/` (`props.py`, `plants.py`, `landmarks.py` on `kit.py`) and packed into
@@ -102,7 +102,7 @@
 - Frame time at 1080p High, old and new on the same holes: Meadow 10.6 and 9.2 ms, Sakura 11.6 and 10.1 ms,
   Candy 10.8 and 8.7 ms.
 
-## Unreleased — boss trophies, photos and putter sounds
+## v2.0.0-beta.2 — boss trophies, photos and putter sounds
 
 - **Boss trophies:** each of the eight bosses has a hat with moving parts (`BossHats.ts`), won the first time it
   is beaten in a run, by a new achievement (`boss_<world>`; all eight: Giant Slayer). The Clubhouse has a shelf
@@ -115,7 +115,7 @@
   hangs upside down. Before, two straight holes on one planet got the same picture.
 - Fixed: the Festive hat's bobble floated beside its tip. The weather dial ran off the lobby's side panel.
 
-## Unreleased — the Lagoon and Temple Cases open
+## v2.0.0-beta.2 — the Lagoon and Temple Cases open
 
 - All 16 skins are made and both cases are live (`docs/CASES.md`): twelve balls baked in Blender with real
   relief that shows on their outline, two putters, two trails. The Leviathan has an eye that looks round and
@@ -124,7 +124,7 @@
 - Fixed for every glowing and mythic ball: the glow no longer ends in a straight line at the grass, and it
   shows in the Locker, the menu and on the podium too.
 
-## Unreleased — Daily Run and storm levels (V2.0 step F)
+## v2.0.0-beta.2 — Daily Run and storm levels (V2.0 step F)
 
 - **Storm levels** (`hopper/storm.ts`, `ui/runWeather.ts`): Breeze, Clear Skies and eight storms, picked in the
   Clubhouse or by the host in the lobby. Each keeps the rules below it and adds one: faster machines, smaller
@@ -141,7 +141,7 @@
 - **Balance** (`STORM=n npx tsx scripts/balance-hopper.ts`, an average player without upgrades): Breeze 70%,
   Clear Skies 37%, storm 2 about 25%, storm 4 about 10%, storm 6 about 6%, storm 8 none in 60 runs.
 
-## Unreleased — Wrong Golf and five more cards (V2.0 step E)
+## v2.0.0-beta.2 — Wrong Golf and five more cards (V2.0 step E)
 
 - **Wrong Golf** (`hopper/wronggolf.ts`, `rendering/wrong/`): one fork per planet has a marked last door to a
   hole that breaks golf, for double stardust. All four kinds turn up once in every lap.
@@ -156,7 +156,7 @@
 - Two notes at once now take turns on screen instead of covering each other.
 - `npx tsx scripts/validate-wrong.ts [seeds] [bowling|solve]` measures the lanes and solves the rest.
 
-## Unreleased — boss fights (V2.0 step D)
+## v2.0.0-beta.2 — boss fights (V2.0 step D)
 
 - **Eight arenas, eight bosses** (`hopper/bosses.ts`, `rendering/bosses/`): each planet's boss hole is now a
   fight. Three locks hold the cup shut; a ball breaks one by rolling through it. Every broken lock changes
@@ -170,7 +170,7 @@
   played again. Par follows the crew's size, because the locks are shared work.
 - `npx tsx scripts/validate-bosses.ts [world] [runs]` proves the arenas can be beaten. Content version 9.
 
-## Unreleased — cards and crew roles in runs (V2.0 step C)
+## v2.0.0-beta.2 — cards and crew roles in runs (V2.0 step C)
 
 - **Hands and sparks:** every player holds up to three Club Cards in Planet Hopper (their role's own card
   and two more) and may play one a hole, two on a boss. Forks can offer a Club Card, where everyone picks
